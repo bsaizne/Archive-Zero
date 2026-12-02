@@ -1199,33 +1199,32 @@
   74% { transform: translate3d(-3px, 2px, 0) rotate(-0.25deg); }
 }
 
-/* Full-modal Impact Flash Veil */
+/* Full-viewport Impact Flash Veil (direct child of #packModal so scroll never clips it) */
 .pack-flash-veil {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  border-radius: inherit;
   pointer-events: none;
-  z-index: 30;
+  z-index: 46;
   opacity: 0;
-  background: radial-gradient(circle at 38% 48%, rgba(255, 250, 236, 0.92), rgba(246, 230, 189, 0.35) 55%, transparent 82%);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 250, 236, 0.92), rgba(246, 230, 189, 0.35) 55%, transparent 82%);
 }
 
-.pack-modal-box[data-reveal-tier="TETH"] .pack-flash-veil {
-  background: radial-gradient(circle at 38% 48%, rgba(235, 246, 255, 0.92), rgba(110, 168, 255, 0.34) 55%, transparent 82%);
+.pack-flash-veil[data-reveal-tier="TETH"] {
+  background: radial-gradient(circle at 50% 45%, rgba(235, 246, 255, 0.92), rgba(110, 168, 255, 0.34) 55%, transparent 82%);
 }
 
-.pack-modal-box[data-reveal-tier="HE"] .pack-flash-veil {
-  background: radial-gradient(circle at 38% 48%, rgba(247, 238, 255, 0.95), rgba(183, 140, 255, 0.42) 55%, transparent 84%);
+.pack-flash-veil[data-reveal-tier="HE"] {
+  background: radial-gradient(circle at 50% 45%, rgba(247, 238, 255, 0.95), rgba(183, 140, 255, 0.42) 55%, transparent 84%);
 }
 
-.pack-modal-box[data-reveal-tier="WAW"] .pack-flash-veil {
-  background: radial-gradient(circle at 38% 48%, rgba(255, 250, 224, 0.98), rgba(245, 199, 84, 0.5) 58%, transparent 86%);
+.pack-flash-veil[data-reveal-tier="WAW"] {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 250, 224, 0.98), rgba(245, 199, 84, 0.5) 58%, transparent 86%);
 }
 
-.pack-modal-box[data-reveal-tier="ALEPH"] .pack-flash-veil {
+.pack-flash-veil[data-reveal-tier="ALEPH"] {
   background:
     repeating-linear-gradient(0deg, rgba(181, 50, 46, 0.08) 0 2px, transparent 2px 6px),
-    radial-gradient(circle at 38% 48%, rgba(255, 242, 248, 0.98), rgba(240, 140, 196, 0.52) 48%, rgba(156, 100, 232, 0.28) 74%, transparent 90%);
+    radial-gradient(circle at 50% 45%, rgba(255, 242, 248, 0.98), rgba(240, 140, 196, 0.52) 48%, rgba(156, 100, 232, 0.28) 74%, transparent 90%);
 }
 
 .pack-flash-veil.flash {
@@ -1335,16 +1334,14 @@
   to { transform: rotate(360deg); }
 }
 
-/* High-FPS Particle & Shockwave Canvas Overlay */
+/* Full-Viewport Particle & Shockwave Canvas Overlay (zero clipping / zero scrollbars) */
 .pack-fx-canvas {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 460px;
-  height: 520px;
-  transform: translate(-50%, -50%);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  z-index: 16;
+  z-index: 48;
 }
 
 #packRevealedCardMount {
@@ -1525,12 +1522,13 @@
   flex-direction: column;
   align-items: center;
   gap: 7px;
+  touch-action: none;
 }
 
 .tear-track {
   position: relative;
   width: 100%;
-  height: 38px;
+  height: 40px;
   border-radius: 99px;
   background: rgba(34, 27, 37, 0.09);
   border: 1.5px solid rgba(167, 119, 47, 0.5);
@@ -1543,6 +1541,8 @@
   color: var(--bronze);
   cursor: grab;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   box-shadow: inset 0 1px 4px rgba(34, 27, 37, 0.1);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -1556,7 +1556,9 @@
 .tear-label {
   position: relative;
   z-index: 2;
-  padding-left: 24px;
+  padding-left: 34px;
+  padding-right: 12px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -1642,6 +1644,7 @@
   position: absolute;
   top: 12px;
   right: 12px;
+  z-index: 45;
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -1665,6 +1668,9 @@
 }
 
 @media (max-width: 760px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
   .desk-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1678,59 +1684,111 @@
     min-width: 0;
     width: min(calc(100vw - 16px), 400px);
     max-width: calc(100vw - 16px);
-    max-height: 90dvh;
+    max-height: 92dvh;
     overflow-x: hidden;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     flex-direction: column;
     align-items: center;
-    padding: 16px 14px 18px;
+    padding: 16px 14px 14px;
     gap: 10px;
     text-align: center;
+    border-radius: 18px;
+  }
+  .pack-modal-box.is-revealed {
+    padding: 14px 12px 12px;
+    gap: 8px;
   }
   .pack-stage-wrap,
   .pack-modal-box.is-revealed .pack-stage-wrap {
     min-width: 0;
-    min-height: auto;
+    min-height: 0;
     width: 100%;
+    padding: 4px 0;
+    overflow: visible;
   }
   .pack-modal-box.is-revealed #packRevealedCardMount .archival-card-stage {
-    width: min(198px, 54vw) !important;
+    width: clamp(142px, 41vw, 174px) !important;
   }
+  .pack-info-col,
   .pack-modal-box.is-revealed .pack-info-col {
     min-width: 0;
     width: 100%;
-    align-items: stretch;
+    align-items: center;
+    text-align: center;
     gap: 8px;
+  }
+  .pack-modal-box.is-revealed .pack-info-head {
+    padding: 0 26px;
+  }
+  .pack-modal-box.is-revealed #packModalTitle {
+    font-size: 16.5px !important;
   }
   .pack-modal-box.is-revealed .pack-reveal-summary {
     gap: 7px;
+    text-align: left;
+  }
+  .pack-modal-box.is-revealed #packRevealQuote {
+    font-size: 11.5px !important;
+    line-height: 1.42 !important;
+    text-align: center;
+  }
+  .pack-modal-box.is-revealed #packRevealHint {
+    display: none;
+  }
+  .pack-loot-list {
+    padding: 8px 10px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+  .pack-modal-box.is-revealed #packPostActions {
+    position: sticky;
+    bottom: 0;
+    padding-top: 8px;
+    padding-bottom: 2px;
+    background: linear-gradient(to top, var(--bg) 78%, rgba(239, 238, 233, 0));
+    z-index: 20;
+  }
+  .pack-modal-box.is-revealed #packPostActions .btn {
+    padding: 11px 14px;
+    font-size: 13.5px;
   }
   .pack-hero-canvas {
-    width: 192px;
-    height: 278px;
+    width: 176px;
+    height: 254px;
   }
   .pack-tier-aura {
-    width: 240px;
-    height: 240px;
+    width: 210px;
+    height: 210px;
   }
-  .pack-fx-canvas {
-    width: 340px;
-    height: 380px;
+  .pack-reveal-burst {
+    inset: -14px;
   }
   .pack-stamp-badge {
+    margin-top: 5px;
     margin-left: auto;
     margin-right: auto;
+    font-size: 10px;
   }
   .supply-manifest-card {
     width: 100%;
-    max-width: 320px;
+    max-width: 310px;
+    padding: 14px 14px;
+    text-align: left;
   }
   .tear-slider-wrap {
     width: 100%;
-    max-width: 280px;
+    max-width: 290px;
   }
   .tear-track {
-    height: 42px;
-    font-size: 13px;
+    height: 44px;
+    font-size: 12.5px;
+  }
+  .tear-thumb {
+    width: 34px;
+    height: 34px;
+  }
+  .tear-label {
+    padding-left: 38px;
   }
 }

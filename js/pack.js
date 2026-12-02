@@ -496,6 +496,27 @@ export class PackRevealFX {
     this.motes = [];
     this.rafId = null;
     this.lastTime = 0;
+    this.viewW = 460;
+    this.viewH = 520;
+    this.dpr = 1;
+  }
+
+  syncViewport() {
+    if (!this.canvas || !this.ctx) return;
+    const isBrowser = typeof window !== 'undefined' && window.innerWidth > 0;
+    const w = isBrowser ? window.innerWidth : (this.canvas.width || 460);
+    const h = isBrowser ? window.innerHeight : (this.canvas.height || 520);
+    const dpr = isBrowser ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    this.viewW = w;
+    this.viewH = h;
+    this.dpr = dpr;
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    if (this.canvas.width !== bw) this.canvas.width = bw;
+    if (this.canvas.height !== bh) this.canvas.height = bh;
+    if (typeof this.ctx.setTransform === 'function') {
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
   }
 
   ensureLoop() {
@@ -537,19 +558,26 @@ export class PackRevealFX {
     this.slash = null;
     this.rays = null;
     if (this.ctx && this.canvas) {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.ctx.clearRect(0, 0, this.viewW || this.canvas.width, this.viewH || this.canvas.height);
     }
   }
 
-  emitTearSparks(progress, tier = 'TETH') {
+  emitTearSparks(progress, tier = 'TETH', anchorRect = null) {
     if (!this.canvas) return;
+    this.syncViewport();
     const pal = TIER_FX_PALETTES[tier] || TIER_FX_PALETTES.TETH;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
-    // Map pouch seam into overlay canvas coordinates
-    const pouchW = 220;
-    const x = W * 0.5 - pouchW * 0.44 + pouchW * 0.88 * progress;
-    const y = H * 0.5 - 126;
+    const W = this.viewW;
+    const H = this.viewH;
+    let x = W * 0.5 - 95 + 190 * progress;
+    let y = H * 0.5 - 110;
+    if (anchorRect && anchorRect.width > 0 && anchorRect.height > 0) {
+      const padRatio = 16 / 260;
+      const seamRatio = 35 / 375;
+      const leftEdge = anchorRect.left + anchorRect.width * padRatio;
+      const innerW = anchorRect.width * (1 - padRatio * 2);
+      x = leftEdge + innerW * progress;
+      y = anchorRect.top + anchorRect.height * seamRatio;
+    }
 
     const count = 3 + Math.floor(progress * 3);
     for (let i = 0; i < count; i++) {
@@ -574,19 +602,23 @@ export class PackRevealFX {
     this.ensureLoop();
   }
 
-  burst(tier = 'TETH') {
+  burst(tier = 'TETH', anchorRect = null) {
     if (!this.canvas) return;
+    this.syncViewport();
     const pal = TIER_FX_PALETTES[tier] || TIER_FX_PALETTES.TETH;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
-    const cx = W * 0.5;
-    const cy = H * 0.48;
+    const W = this.viewW;
+    const H = this.viewH;
+    const isCompact = W < 600;
+    const scale = isCompact ? 0.78 : 1;
+    const cx = anchorRect && anchorRect.width > 0 ? anchorRect.left + anchorRect.width * 0.5 : W * 0.5;
+    const cy = anchorRect && anchorRect.height > 0 ? anchorRect.top + anchorRect.height * 0.48 : H * 0.48;
+    const seamY = anchorRect && anchorRect.height > 0 ? anchorRect.top + anchorRect.height * (35 / 375) : cy - 108 * scale;
 
     // 1. Horizontal rip-slash light arc across top seam
     this.slash = {
       x: cx,
-      y: cy - 108,
-      maxW: W * 0.92,
+      y: seamY,
+      maxW: Math.min(W * 0.9, 440 * scale),
       life: 0,
       maxLife: 0.34,
       core: pal.core,
@@ -597,8 +629,8 @@ export class PackRevealFX {
     this.rings.push({
       x: cx,
       y: cy,
-      r: 18,
-      maxR: tier === 'ALEPH' ? 235 : tier === 'WAW' ? 215 : 185,
+      r: 18 * scale,
+      maxR: (tier === 'ALEPH' ? 235 : tier === 'WAW' ? 215 : 185) * scale,
       lineWidth: tier === 'ALEPH' || tier === 'WAW' ? 4 : 2.6,
       dashed: false,
       color: pal.mid,
@@ -610,8 +642,8 @@ export class PackRevealFX {
     this.rings.push({
       x: cx,
       y: cy,
-      r: 28,
-      maxR: tier === 'ALEPH' ? 255 : 210,
+      r: 28 * scale,
+      maxR: (tier === 'ALEPH' ? 255 : 210) * scale,
       lineWidth: 1.6,
       dashed: true,
       color: pal.accent,
@@ -624,8 +656,8 @@ export class PackRevealFX {
       this.rings.push({
         x: cx,
         y: cy,
-        r: 10,
-        maxR: 160,
+        r: 10 * scale,
+        maxR: 160 * scale,
         lineWidth: 2.2,
         dashed: false,
         color: pal.core,
@@ -642,7 +674,7 @@ export class PackRevealFX {
         x: cx,
         y: cy,
         count: pal.rays,
-        maxLen: tier === 'ALEPH' ? 245 : tier === 'WAW' ? 220 : 175,
+        maxLen: (tier === 'ALEPH' ? 245 : tier === 'WAW' ? 220 : 175) * scale,
         color: pal.mid,
         core: pal.core,
         life: 0,
@@ -654,14 +686,14 @@ export class PackRevealFX {
     // 4. Foil shards, Risograph ink diamonds, and 4-point star sparkles
     for (let i = 0; i < pal.count; i++) {
       const angle = (Math.PI * 2 * i) / pal.count + (Math.random() - 0.5) * 0.35;
-      const speed = 130 + Math.random() * (tier === 'ALEPH' ? 340 : tier === 'WAW' ? 280 : 220);
+      const speed = (130 + Math.random() * (tier === 'ALEPH' ? 340 : tier === 'WAW' ? 280 : 220)) * scale;
       const rRoll = Math.random();
       const shape = rRoll < 0.34 ? 'star' : rRoll < 0.72 ? 'foil' : 'diamond';
       this.particles.push({
-        x: cx + (Math.random() - 0.5) * 26,
-        y: cy + (Math.random() - 0.5) * 32,
+        x: cx + (Math.random() - 0.5) * 26 * scale,
+        y: cy + (Math.random() - 0.5) * 32 * scale,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 48,
+        vy: Math.sin(angle) * speed - 48 * scale,
         size: shape === 'star' ? 4 + Math.random() * 5.5 : 3 + Math.random() * 5,
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * 14,
@@ -679,8 +711,8 @@ export class PackRevealFX {
     const moteCount = tier === 'ALEPH' ? 22 : tier === 'WAW' ? 14 : tier === 'HE' ? 8 : 0;
     for (let i = 0; i < moteCount; i++) {
       this.motes.push({
-        x: cx + (Math.random() - 0.5) * 260,
-        y: cy + (Math.random() - 0.5) * 320,
+        x: cx + (Math.random() - 0.5) * 240 * scale,
+        y: cy + (Math.random() - 0.5) * 280 * scale,
         vy: -14 - Math.random() * 22,
         vx: (Math.random() - 0.5) * 10,
         phase: Math.random() * Math.PI * 2,
@@ -743,7 +775,7 @@ export class PackRevealFX {
   draw() {
     if (!this.ctx || !this.canvas) return;
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.clearRect(0, 0, this.viewW || this.canvas.width, this.viewH || this.canvas.height);
 
     // Radial drafting rays
     if (this.rays) {

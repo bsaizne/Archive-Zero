@@ -144,15 +144,15 @@
 
     <!-- Foil Booster Pack Tearing Modal (Side-by-Side Hero Vitrine on Reveal!) -->
     <div class="modal-backdrop" id="packModal">
+      <div class="pack-flash-veil" id="packFlashVeil" aria-hidden="true"></div>
+      <canvas class="pack-fx-canvas" id="packFxCanvas" aria-hidden="true"></canvas>
       <div class="pack-modal-box" id="packModalBox">
-        <div class="pack-flash-veil" id="packFlashVeil" aria-hidden="true"></div>
-        <button class="close-x" id="btnClosePack">×</button>
+        <button class="close-x" id="btnClosePack" aria-label="关闭">×</button>
         <div class="pack-stage-wrap" id="packStageWrap">
           <div class="pack-tier-aura" id="packTierAura" aria-hidden="true"></div>
           <div class="pack-reveal-burst" id="packBurst"></div>
           <canvas class="pack-hero-canvas" id="heroPackCanvas" width="260" height="375"></canvas>
           <div id="packRevealedCardMount" style="display: none;"></div>
-          <canvas class="pack-fx-canvas" id="packFxCanvas" width="460" height="520" aria-hidden="true"></canvas>
         </div>
         <div class="pack-info-col">
           <div class="pack-info-head">
@@ -171,7 +171,7 @@
             <div class="tear-track" id="tearTrack">
               <div class="tear-progress" id="tearProgress"></div>
               <span class="tear-thumb" id="tearThumb" aria-hidden="true">»</span>
-              <span class="tear-label">向右撕开封口 · 或点击袋体</span>
+              <span class="tear-label">向右滑动撕开 · 或点击袋体</span>
             </div>
           </div>
           <div id="packPostActions" style="display: none; gap: 10px;">

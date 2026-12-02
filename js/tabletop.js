@@ -762,11 +762,11 @@ function buyPackFromShelf(packId, spawnX = null) {
   }
   state.shelfStock[packId] -= 1;
   sound.playStamp();
-  const dropX = spawnX !== null ? spawnX : 460 + Math.random() * 420;
-  spawnOrStackCard(makePouchSpec(packId), dropX, 195);
-  pushTicker(`[购包落桌] 消耗 ${def.costEnergy} 能源，【${def.short}】已弹出至桌面！双击即可撕开！`, 'good');
+  pushTicker(`[购包启封] 消耗 ${def.costEnergy} 能源，已取出【${def.short}】—— 滑动或点击即可撕开！`, 'good');
   renderPackShelf();
   renderCards();
+  closeInspectorDrawer();
+  openPackTearModal(packId);
   return true;
 }
 
@@ -930,21 +930,6 @@ function renderCards() {
     }
 
     el.addEventListener('pointerdown', (e) => onCardPointerDown(e, card, el));
-    if (card.kind === 'pouch') {
-      el.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        const pid = card.packId || 'standard';
-        if (card.count > 1) card.count -= 1;
-        else state.cards = state.cards.filter((c) => c.id !== card.id);
-        renderCards();
-        openPackTearModal(pid);
-      });
-    } else if (card.protoId === 'mnestics') {
-      el.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        triggerMnesticPulse(card);
-      });
-    }
     layer.appendChild(el);
   });
   syncMetaUiDom();
@@ -981,7 +966,7 @@ function onCardPointerDown(e, card, el) {
     lastClientX: e.clientX,
     moved: false,
   };
-  el.setPointerCapture(e.pointerId);
+  try { el.setPointerCapture(e.pointerId); } catch {}
   el.addEventListener('pointermove', onCardPointerMove);
   el.addEventListener('pointerup', onCardPointerUp);
   el.addEventListener('pointercancel', onCardPointerUp);
@@ -1123,10 +1108,10 @@ function handleCardClick(card) {
       }
     }
   }
-  // Touch double-tap shortcut for pouches and W-Class mnestics
-  if (card._lastPointerType === 'touch') {
+  // Unified mouse & touch double-click/double-tap shortcut for pouches and W-Class mnestics
+  if (card.kind === 'pouch' || card.protoId === 'mnestics') {
     const now = performance.now();
-    if (state.lastTapCardId === card.id && now - state.lastTapAt < 340) {
+    if (state.lastTapCardId === card.id && now - state.lastTapAt < 440) {
       state.lastTapAt = 0;
       state.lastTapCardId = null;
       if (card.kind === 'pouch') {
@@ -1515,7 +1500,8 @@ let tearVal = 0;
 let isTearing = false;
 let isCanvasSwiping = false;
 let canvasSwipeStartX = 0;
-let canvasSwipeMoved = false;
+let canvasSwipeStartY = 0;
+let canvasSwipeMaxDist = 0;
 let lastTearTickVal = 0;
 let packTilt = { x: 0, y: 0 };
 let packFx = null;
@@ -1527,6 +1513,20 @@ function getPackFx() {
     packFx = new PackRevealFX($('packFxCanvas'));
   }
   return packFx;
+}
+
+function getPackFxAnchorRect() {
+  const hero = $('heroPackCanvas');
+  if (hero && hero.style.display !== 'none') {
+    const r = hero.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return r;
+  }
+  const stage = $('packStageWrap');
+  if (stage) {
+    const r = stage.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return r;
+  }
+  return null;
 }
 
 function cleanupPackModalEffects() {
@@ -1565,7 +1565,8 @@ function updateTearUi(val) {
   const thumb = $('tearThumb');
   const track = $('tearTrack');
   if (thumb && track) {
-    const travel = Math.max(0, track.clientWidth - 36);
+    const thumbW = thumb.offsetWidth || 32;
+    const travel = Math.max(0, track.clientWidth - thumbW - 6);
     thumb.style.left = `${3 + travel * pct}px`;
   }
 }
@@ -1621,6 +1622,9 @@ function openPackTearModal(packId = 'standard', presetAnomaly = null, isMandator
   const box = $('packModalBox');
   box.classList.remove('is-revealed');
   box.dataset.revealTier = revealTier;
+  box.scrollTop = 0;
+  const flashVeil = $('packFlashVeil');
+  if (flashVeil) flashVeil.dataset.revealTier = revealTier;
   $('heroPackCanvas').style.display = 'block';
   $('packRevealedCardMount').style.display = 'none';
   $('packRevealedCardMount').innerHTML = '';
@@ -1671,7 +1675,7 @@ function finishTear() {
 
     if (now - lastSparkAt > 34) {
       lastSparkAt = now;
-      getPackFx()?.emitTearSparks(currentTear, sess.revealTier);
+      getPackFx()?.emitTearSparks(currentTear, sess.revealTier, getPackFxAnchorRect());
     }
     if (currentTear - lastSoundT >= 0.17) {
       lastSoundT = currentTear;
@@ -1689,7 +1693,7 @@ function finishTear() {
     const pal = TIER_FX_PALETTES[tier] || TIER_FX_PALETTES.TETH;
 
     sound.playFoilRip(tier);
-    getPackFx()?.burst(tier);
+    getPackFx()?.burst(tier, getPackFxAnchorRect());
     $('packBurst').classList.add('boom');
     $('packFlashVeil')?.classList.add('flash');
     $('tearControls').style.display = 'none';
@@ -1792,7 +1796,9 @@ function presentRevealedPackContents(sess) {
   sound.playCardWhoosh();
   sound.playReveal(tier);
   mount.style.display = 'block';
-  $('packModalBox').classList.add('is-revealed');
+  const box = $('packModalBox');
+  box.classList.add('is-revealed');
+  box.scrollTop = 0;
   $('packPostActions').style.display = 'flex';
 
   // Slam Risograph classification rubber stamp right as card finishes landing
@@ -2138,6 +2144,10 @@ function openInspectorDrawer(cardId) {
     if (card.kind === 'pouch') {
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold';
+      btn.style.width = '100%';
+      btn.style.justifyContent = 'center';
+      btn.style.padding = '10px 14px';
+      btn.style.fontSize = '13.5px';
       btn.innerHTML = `${sigil('unseal')} 立即撕开此收容袋`;
       btn.addEventListener('click', () => {
         const pid = card.packId || 'standard';
@@ -2484,12 +2494,13 @@ function bindEvents() {
 
   $('btnClosePack').addEventListener('click', closePackModal);
 
-  // Interactive foil pouch hover tilt + direct swipe-to-rip + click-to-open
+  // Interactive foil pouch hover tilt + direct swipe-to-rip + foolproof tap/click-to-open
   const heroPack = $('heroPackCanvas');
   heroPack.addEventListener('pointermove', (e) => {
     const sess = state.activePackSession;
     if (!sess || sess.isCompleting || sess.rolled) return;
     const rect = heroPack.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
     packTilt.x = (nx - 0.5) * 2;
@@ -2497,28 +2508,31 @@ function bindEvents() {
 
     if (isCanvasSwiping) {
       const dx = e.clientX - canvasSwipeStartX;
-      if (Math.abs(dx) > 8) canvasSwipeMoved = true;
-      const nextTear = Math.max(0.05, Math.min(1, dx / (rect.width * 0.72)));
+      const dy = e.clientY - canvasSwipeStartY;
+      canvasSwipeMaxDist = Math.max(canvasSwipeMaxDist, Math.hypot(dx, dy));
+      const nextTear = Math.max(0.05, Math.min(1, Math.abs(dx) / (rect.width * 0.65)));
       if (nextTear > tearVal) {
         tearVal = nextTear;
         updateTearUi(tearVal);
         if (tearVal - lastTearTickVal >= 0.1) {
           lastTearTickVal = tearVal;
           sound.playFoilTick(tearVal);
-          getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
+          getPackFx()?.emitTearSparks(tearVal, sess.revealTier, rect);
         }
       }
       renderActivePackPouch(tearVal * 0.85, 0);
-      if (tearVal >= 0.72) {
+      if (tearVal >= 0.70) {
         isCanvasSwiping = false;
         finishTear();
       }
       return;
     }
 
-    heroPack.classList.add('is-interactive');
-    heroPack.style.transform = `perspective(680px) rotateY(${(packTilt.x * 11).toFixed(2)}deg) rotateX(${(-packTilt.y * 8).toFixed(2)}deg) scale(1.03)`;
-    renderActivePackPouch(tearVal * 0.85, 0);
+    if (e.pointerType === 'mouse') {
+      heroPack.classList.add('is-interactive');
+      heroPack.style.transform = `perspective(680px) rotateY(${(packTilt.x * 11).toFixed(2)}deg) rotateX(${(-packTilt.y * 8).toFixed(2)}deg) scale(1.03)`;
+      renderActivePackPouch(tearVal * 0.85, 0);
+    }
   });
 
   heroPack.addEventListener('pointerleave', () => {
@@ -2534,19 +2548,21 @@ function bindEvents() {
   heroPack.addEventListener('pointerdown', (e) => {
     const sess = state.activePackSession;
     if (!sess || sess.isCompleting || sess.rolled) return;
+    e.preventDefault();
     isCanvasSwiping = true;
-    canvasSwipeMoved = false;
     canvasSwipeStartX = e.clientX;
+    canvasSwipeStartY = e.clientY;
+    canvasSwipeMaxDist = 0;
     heroPack.classList.add('is-ripping');
-    heroPack.setPointerCapture(e.pointerId);
+    try { heroPack.setPointerCapture(e.pointerId); } catch {}
   });
 
   const endCanvasSwipe = () => {
     if (!isCanvasSwiping) return;
     isCanvasSwiping = false;
     heroPack.classList.remove('is-ripping');
-    // Both clean click and swipe-release complete the tear smoothly
-    if (!canvasSwipeMoved || tearVal >= 0.22) {
+    // Both taps (even with finger wiggle up to 32px) and any meaningful swipe complete the tear!
+    if (canvasSwipeMaxDist < 32 || tearVal >= 0.12) {
       finishTear();
     } else {
       tearVal = 0;
@@ -2557,35 +2573,40 @@ function bindEvents() {
   };
   heroPack.addEventListener('pointerup', endCanvasSwipe);
   heroPack.addEventListener('pointercancel', endCanvasSwipe);
+  heroPack.addEventListener('click', () => {
+    const sess = state.activePackSession;
+    if (sess && !sess.isCompleting && !sess.rolled) finishTear();
+  });
 
   const track = $('tearTrack');
   track.addEventListener('pointerdown', (e) => {
     const sess = state.activePackSession;
     if (!sess || sess.isCompleting || sess.rolled) return;
+    e.preventDefault();
     isTearing = true;
     track.classList.add('is-tearing');
-    track.setPointerCapture(e.pointerId);
+    try { track.setPointerCapture(e.pointerId); } catch {}
     const rect = track.getBoundingClientRect();
-    tearVal = Math.max(0.08, Math.min(1, (e.clientX - rect.left) / rect.width));
+    tearVal = Math.max(0.1, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     updateTearUi(tearVal);
     renderActivePackPouch(tearVal * 0.85, 0);
     sound.playFoilTick(tearVal);
-    getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
+    getPackFx()?.emitTearSparks(tearVal, sess.revealTier, getPackFxAnchorRect());
   });
   track.addEventListener('pointermove', (e) => {
     if (!isTearing) return;
     const sess = state.activePackSession;
     if (!sess || sess.isCompleting || sess.rolled) return;
     const rect = track.getBoundingClientRect();
-    tearVal = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    tearVal = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     updateTearUi(tearVal);
     renderActivePackPouch(tearVal * 0.85, 0);
     if (tearVal - lastTearTickVal >= 0.1) {
       lastTearTickVal = tearVal;
       sound.playFoilTick(tearVal);
-      getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
+      getPackFx()?.emitTearSparks(tearVal, sess.revealTier, getPackFxAnchorRect());
     }
-    if (tearVal > 0.74) {
+    if (tearVal > 0.70) {
       isTearing = false;
       finishTear();
     }
@@ -2598,6 +2619,10 @@ function bindEvents() {
   };
   track.addEventListener('pointerup', finishTearPointer);
   track.addEventListener('pointercancel', finishTearPointer);
+  track.addEventListener('click', () => {
+    const sess = state.activePackSession;
+    if (sess && !sess.isCompleting && !sess.rolled) finishTear();
+  });
   $('btnPlaceOnDesk').addEventListener('click', deployPackSessionToDesk);
 
   window.addEventListener('keydown', (e) => {
