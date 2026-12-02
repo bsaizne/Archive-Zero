@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### v0.4.1 Mobile Responsive & Touch Adaptation
+- Updated `index.html` with `viewport-fit=cover` / `user-scalable=no`, `.desktop-only-hint` span on `.paused-indicator`, and a mobile-only floating zoom dock (`#mobileZoomDock`: `+` / `−` / `全览↔聚焦`).
+- Implemented multi-touch 2-finger pinch-to-zoom (`0.30×–1.45×`), 1-finger pan with seamless pointer handoff, `pointercancel` cleanup on cards/viewport/tear slider, touch double-tap for pouches & W-Class Mnestics, and dynamic HUD-aware `centerCamera()` (`focus` readable default at ~0.54× vs `overview` full-desk fit) in `js/tabletop.js`.
+- Added responsive stylesheets in `css/tabletop.css` & `css/layout.css` (`touch-action: none`, `env(safe-area-inset-*)`, 2-row compact mobile HUD, Bottom Sheet `.inspect-drawer`, vertically stacked `.pack-modal-box.is-revealed` with `198×396` `1:2` card, 1-column horizontal `.choice-pouch-card`, single-column `.codex-grid`, and compact `.verb-drawer` / `.desk-ticker`).
+- Verified across `390×844` portrait phone, `844×390` landscape phone, and `1280×800` desktop (`0` console errors, `0` failed requests, `0px` horizontal overflow, zero desktop regression) plus `node --check` on all 15 JS/MJS files.
+
 ### v0.4 SCP Meta UI Anomalies (Memetic Corruption + Antimemetic Fade & W-Class Mnestics)
 - Added declarative `js/registries/meta-ui-registry.js` defining per-anomaly memetic text corruption profiles (`mimic`, `redshoes`, `stairwell`), ticker whispers, and 3-stage antimemetic cognitive fade/cloaking rules (`clear` → `fading` after 12s untouched → `cloaked` after 1 untouched cycle).
 - Added 5th official containment protocol `W级记忆强化剂` (`mnestics`) across `js/data.js`, `js/sigils.js` (etched eye-ampoule SVG), `js/pixel-art.js` (`SPRITE_MNESTICS`), and `js/audio.js` (`playMnesticPulse`, `playMemeticGlitch`).

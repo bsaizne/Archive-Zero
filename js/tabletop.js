@@ -84,6 +84,9 @@ const state = {
   tick: 0,
   zCounter: 20,
   camera: { x: -120, y: -115, scale: 0.92 },
+  mobileViewMode: 'focus',
+  lastTapAt: 0,
+  lastTapCardId: null,
   openVerbId: null,
   focusedSlotKey: null,
   selectedCardId: null,
@@ -163,13 +166,66 @@ function applyCamera() {
   $('deskWorld').style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
 }
 
-function centerCamera() {
+function isMobileViewport() {
+  return window.innerWidth <= 900 || window.innerHeight <= 520;
+}
+
+function updateMobileZoomToggleLabel() {
+  const btn = $('btnZoomToggle');
+  if (!btn) return;
+  btn.textContent = state.mobileViewMode === 'overview' ? '聚焦' : '全览';
+}
+
+function zoomCameraBy(factor, clientX = window.innerWidth / 2, clientY = window.innerHeight / 2) {
+  const oldScale = state.camera.scale;
+  const minScale = isMobileViewport() ? 0.30 : 0.62;
+  const newScale = Math.max(minScale, Math.min(1.45, oldScale * factor));
+  const wx = (clientX - state.camera.x) / oldScale;
+  const wy = (clientY - state.camera.y) / oldScale;
+  state.camera.scale = newScale;
+  state.camera.x = clientX - wx * newScale;
+  state.camera.y = clientY - wy * newScale;
+  applyCamera();
+}
+
+function centerCamera(mode = 'auto') {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const scale = Math.min(0.90, Math.max(0.68, Math.min(vw / 1260, (vh - 106) / 820)));
-  state.camera.scale = scale;
-  state.camera.x = Math.round(vw / 2 - 752 * scale);
-  state.camera.y = Math.round(64 + (vh - 106 - 820 * scale) / 2 - 44 * scale);
+
+  if (!isMobileViewport()) {
+    const scale = Math.min(0.90, Math.max(0.68, Math.min(vw / 1260, (vh - 106) / 820)));
+    state.camera.scale = scale;
+    state.camera.x = Math.round(vw / 2 - 752 * scale);
+    state.camera.y = Math.round(64 + (vh - 106 - 820 * scale) / 2 - 44 * scale);
+    applyCamera();
+    return;
+  }
+
+  const hudEl = document.querySelector('.hud-bar');
+  const hudBottom = hudEl ? Math.ceil(hudEl.getBoundingClientRect().bottom) : 84;
+  const topSafe = hudBottom + 10;
+  const bottomSafe = 46;
+  const availH = Math.max(180, vh - topSafe - bottomSafe);
+
+  const effectiveMode = mode === 'auto' ? (state.mobileViewMode || 'focus') : mode;
+  state.mobileViewMode = effectiveMode;
+
+  if (effectiveMode === 'overview') {
+    const scale = Math.max(0.30, Math.min(0.75, Math.min((vw - 16) / 1148, availH / 836)));
+    state.camera.scale = scale;
+    state.camera.x = Math.round(vw / 2 - 752 * scale);
+    state.camera.y = Math.round(topSafe + (availH - 820 * scale) / 2 - 44 * scale);
+  } else {
+    const isPortrait = vw <= 600;
+    const scale = isPortrait
+      ? Math.max(0.46, Math.min(0.60, vw / 720))
+      : Math.max(0.48, Math.min(0.74, Math.min(vw / 1080, availH / 540)));
+    const focusWorldX = isPortrait ? 555 : 740;
+    state.camera.scale = scale;
+    state.camera.x = Math.round(vw / 2 - focusWorldX * scale);
+    state.camera.y = Math.round(topSafe - 44 * scale);
+  }
+  updateMobileZoomToggleLabel();
   applyCamera();
 }
 
@@ -903,6 +959,7 @@ function onCardPointerDown(e, card, el) {
     return;
   }
   touchAntimemeCard(card);
+  card._lastPointerType = e.pointerType || 'mouse';
   state.zCounter += 1;
   card.z = state.zCounter;
   el.style.zIndex = String(card.z);
@@ -920,6 +977,7 @@ function onCardPointerDown(e, card, el) {
   el.setPointerCapture(e.pointerId);
   el.addEventListener('pointermove', onCardPointerMove);
   el.addEventListener('pointerup', onCardPointerUp);
+  el.addEventListener('pointercancel', onCardPointerUp);
 }
 
 function onCardPointerMove(e) {
@@ -967,6 +1025,7 @@ function onCardPointerUp(e) {
   const d = state.dragging;
   d.el.removeEventListener('pointermove', onCardPointerMove);
   d.el.removeEventListener('pointerup', onCardPointerUp);
+  d.el.removeEventListener('pointercancel', onCardPointerUp);
   d.el.classList.remove('is-dragging');
   d.el.style.transform = '';
 
@@ -1057,6 +1116,30 @@ function handleCardClick(card) {
       }
     }
   }
+  // Touch double-tap shortcut for pouches and W-Class mnestics
+  if (card._lastPointerType === 'touch') {
+    const now = performance.now();
+    if (state.lastTapCardId === card.id && now - state.lastTapAt < 340) {
+      state.lastTapAt = 0;
+      state.lastTapCardId = null;
+      if (card.kind === 'pouch') {
+        const pid = card.packId || 'standard';
+        if (card.count > 1) card.count -= 1;
+        else state.cards = state.cards.filter((c) => c.id !== card.id);
+        closeInspectorDrawer();
+        renderCards();
+        openPackTearModal(pid);
+        return;
+      }
+      if (card.protoId === 'mnestics') {
+        triggerMnesticPulse(card);
+        return;
+      }
+    }
+    state.lastTapAt = now;
+    state.lastTapCardId = card.id;
+  }
+
   sound.playClick();
   openInspectorDrawer(card.id);
 }
@@ -2036,41 +2119,93 @@ function gameLoop(now) {
 
 function bindEvents() {
   const vp = $('deskViewport');
+  const activePointers = new Map();
+  let pinchState = null;
+
   vp.addEventListener('pointerdown', (e) => {
     if (e.target !== vp && e.target !== $('deskWorld') && !e.target.classList.contains('bp-sector') && !e.target.closest('.bp-sector')) return;
-    if (state.openVerbId) closeVerbDrawer();
-    if (state.selectedCardId) closeInspectorDrawer();
-    state.panning = { startX: e.clientX, startY: e.clientY, origX: state.camera.x, origY: state.camera.y };
-    vp.classList.add('is-panning');
-    vp.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { vp.setPointerCapture(e.pointerId); } catch {}
+
+    if (activePointers.size === 1) {
+      if (state.openVerbId) closeVerbDrawer();
+      if (state.selectedCardId) closeInspectorDrawer();
+      state.panning = { startX: e.clientX, startY: e.clientY, origX: state.camera.x, origY: state.camera.y };
+      vp.classList.add('is-panning');
+    } else if (activePointers.size === 2) {
+      state.panning = null;
+      const pts = Array.from(activePointers.values());
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      pinchState = {
+        startDist: dist,
+        startScale: state.camera.scale,
+        worldMidX: (midX - state.camera.x) / state.camera.scale,
+        worldMidY: (midY - state.camera.y) / state.camera.scale,
+      };
+    }
   });
+
   vp.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointers.size >= 2 && pinchState) {
+      const pts = Array.from(activePointers.values());
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const newScale = Math.max(0.30, Math.min(1.45, pinchState.startScale * (dist / pinchState.startDist)));
+      state.camera.scale = newScale;
+      state.camera.x = midX - pinchState.worldMidX * newScale;
+      state.camera.y = midY - pinchState.worldMidY * newScale;
+      applyCamera();
+      return;
+    }
     if (!state.panning) return;
     state.camera.x = state.panning.origX + (e.clientX - state.panning.startX);
     state.camera.y = state.panning.origY + (e.clientY - state.panning.startY);
     applyCamera();
   });
-  vp.addEventListener('pointerup', () => {
-    state.panning = null;
-    vp.classList.remove('is-panning');
-  });
+
+  const endViewportPointer = (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchState = null;
+    if (activePointers.size === 1) {
+      const [rem] = activePointers.values();
+      state.panning = { startX: rem.x, startY: rem.y, origX: state.camera.x, origY: state.camera.y };
+    } else {
+      state.panning = null;
+      vp.classList.remove('is-panning');
+    }
+  };
+  vp.addEventListener('pointerup', endViewportPointer);
+  vp.addEventListener('pointercancel', endViewportPointer);
+
   vp.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.09 : 0.92;
-    const oldScale = state.camera.scale;
-    const newScale = Math.max(0.62, Math.min(1.42, oldScale * factor));
-    const wx = (e.clientX - state.camera.x) / oldScale;
-    const wy = (e.clientY - state.camera.y) / oldScale;
-    state.camera.scale = newScale;
-    state.camera.x = e.clientX - wx * newScale;
-    state.camera.y = e.clientY - wy * newScale;
-    applyCamera();
+    zoomCameraBy(e.deltaY < 0 ? 1.09 : 0.92, e.clientX, e.clientY);
   }, { passive: false });
 
   $('btnPause').addEventListener('click', () => setSpeed(state.speed === 0 ? 1 : 0));
   $('btnSpeed1').addEventListener('click', () => setSpeed(1));
   $('btnSpeed2').addEventListener('click', () => setSpeed(2));
-  $('btnResetView').addEventListener('click', () => { sound.playClick(); centerCamera(); });
+  $('btnResetView').addEventListener('click', () => {
+    sound.playClick();
+    if (isMobileViewport()) {
+      centerCamera(state.mobileViewMode === 'overview' ? 'focus' : 'overview');
+    } else {
+      centerCamera();
+    }
+  });
+  $('btnZoomIn')?.addEventListener('click', () => { sound.playClick(); zoomCameraBy(1.18); });
+  $('btnZoomOut')?.addEventListener('click', () => { sound.playClick(); zoomCameraBy(0.84); });
+  $('btnZoomToggle')?.addEventListener('click', () => {
+    sound.playClick();
+    centerCamera(state.mobileViewMode === 'overview' ? 'focus' : 'overview');
+  });
   $('btnSpawnBreach').addEventListener('click', spawnBreachVerb);
   $('btnNextCycleNow').addEventListener('click', () => {
     const timeVerb = state.verbs.find((v) => v.kind === 'time');
@@ -2109,11 +2244,13 @@ function bindEvents() {
       finishTear();
     }
   });
-  track.addEventListener('pointerup', () => {
+  const finishTearPointer = () => {
     if (!isTearing) return;
     isTearing = false;
     finishTear();
-  });
+  };
+  track.addEventListener('pointerup', finishTearPointer);
+  track.addEventListener('pointercancel', finishTearPointer);
   $('btnPlaceOnDesk').addEventListener('click', deployPackSessionToDesk);
 
   window.addEventListener('keydown', (e) => {
@@ -2129,7 +2266,7 @@ function bindEvents() {
     }
   });
 
-  window.addEventListener('resize', centerCamera);
+  window.addEventListener('resize', () => centerCamera('auto'));
 }
 
 function hydrateHudSigils() {

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ARCHIVE ZERO — 密教式自由桌面原型 (SCP × 脑叶 × 100B)</title>
     <link rel="stylesheet" href="./css/tokens.css" />
     <link rel="stylesheet" href="./css/card.css" />
@@ -46,7 +46,7 @@
       </div>
     </header>
 
-    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容拖拽排布桌面与插槽（按 Space 继续）</div>
+    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容拖拽排布桌面与插槽<span class="desktop-only-hint">（按 Space 继续）</span></div>
     <div class="kclass-banner" id="kclassBanner">
       <span>CK 级现实重构预警 — 站点休谟濒临崩溃！请立即部署稳定锚 / 记忆删除剂或镇压突破</span>
       <strong id="kclassCountdown">20.0s</strong>
@@ -105,6 +105,13 @@
 
     <!-- Bottom-Left Live Archival Ticker -->
     <div class="desk-ticker" id="deskTicker"></div>
+
+    <!-- Mobile Floating Touch Zoom Controls (visible on mobile/tablet <= 900px) -->
+    <div class="mobile-zoom-dock" id="mobileZoomDock" role="group" aria-label="缩放控制">
+      <button class="mz-btn" id="btnZoomIn" title="放大桌面">+</button>
+      <button class="mz-btn" id="btnZoomOut" title="缩小桌面">−</button>
+      <button class="mz-btn mz-wide" id="btnZoomToggle" title="切换全桌概览 / 聚焦中枢">全览</button>
+    </div>
 
     <!-- Bottom-Center Cultist-Style Verb Drawer -->
     <section class="verb-drawer" id="verbDrawer">

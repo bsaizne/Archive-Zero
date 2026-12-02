@@ -1271,6 +1271,7 @@
   font-weight: 700;
   color: var(--bronze);
   cursor: pointer;
+  touch-action: none;
 }
 
 .tear-progress {
@@ -1336,5 +1337,53 @@
     flex-direction: column;
     max-height: 92vh;
     overflow-y: auto;
+  }
+  .pack-modal-box,
+  .pack-modal-box.is-revealed {
+    min-width: 0;
+    width: min(calc(100vw - 16px), 400px);
+    max-width: calc(100vw - 16px);
+    max-height: 90dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 14px 18px;
+    gap: 10px;
+    text-align: center;
+  }
+  .pack-stage-wrap,
+  .pack-modal-box.is-revealed .pack-stage-wrap {
+    min-width: 0;
+    min-height: auto;
+    width: 100%;
+  }
+  .pack-modal-box.is-revealed #packRevealedCardMount .archival-card-stage {
+    width: min(198px, 54vw) !important;
+  }
+  .pack-modal-box.is-revealed .pack-info-col {
+    min-width: 0;
+    width: 100%;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .pack-modal-box.is-revealed .pack-reveal-summary {
+    gap: 7px;
+  }
+  .pack-hero-canvas {
+    width: 192px;
+    height: 278px;
+  }
+  .supply-manifest-card {
+    width: 100%;
+    max-width: 320px;
+  }
+  .tear-slider-wrap {
+    width: 100%;
+    max-width: 280px;
+  }
+  .tear-track {
+    height: 42px;
+    font-size: 13px;
   }
 }
