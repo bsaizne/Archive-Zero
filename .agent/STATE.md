@@ -6,41 +6,43 @@ ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09`) — a zero-dependency pur
 
 ## Current Phase
 
-v0.5.1 Playable Vertical Slice (Scheme A Dual-Wing + Open Action Strip, Decoupled Pack Economy, Automatic Qliphoth Breaches, SCP Meta UI Anomalies, Mobile Touch Support, Tactile Pack-Opening Ceremony).
+v0.6.0 Blueprint Facility Management Framework (Automated Containment Rooms, Room Build/Upgrade/Repair, Agent SAN & Rest Bay, Direct Recruitment, Room Breaches & One-Click Dispatch, Tactile Pack Opening).
 
 ## Current Task
 
-Upgraded pack-opening ceremony (`js/pack.js`, `js/audio.js`, `js/card.js`, `js/tabletop.js`, CSS) and pushed to GitHub; ready for user's next instruction.
+Built v0.6 Blueprint Facility Management framework (`facility-registry.js`, 6 expandable containment rooms in B1/B2, automated production & SAN/Rest Bay/Security Office, breach door damage & repair) and synced to GitHub; ready for user playtest and detail tuning.
 
 ## Completed
 
 - Locked Art Direction to **Style A (Risograph Archival Print)** with 0 external images, 0 emojis (`js/sigils.js`), `96×52` concrete Containment Cell pixel art (`js/pixel-art.js`), and `1:2` 3D linen archival cards (`css/card.css`, `js/card.js`).
-- Built 4 extensible declarative registries (`packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`) + `eventBus` in `js/tabletop.js`, with 16 hidden Pure-Cultist recipes, CK-Class meltdown, and `localStorage` Codex (`archive_zero_meta_v3`).
-- Implemented **v0.4 SCP Meta UI Anomalies**: unshielded memetic neighbor text corruption (restored via B2/Faraday), 3-stage antimemetic `T-08-204` fade/cloaking, and `W级记忆强化剂` (`mnestics`) 260px reveal field + full-desk sonar pulse.
-- Implemented **v0.4.1 Mobile Responsive & Touch Adaptation**: 2-finger pinch-to-zoom, touch double-tap, floating zoom dock, 2-row compact mobile HUD (`75px` at `390×844`), Bottom Sheet inspector, vertical pack reveal, and horizontal 3-Choose-1 cards.
-- Implemented **v0.5 Core Loop & Scheme A Redesign**: rebuilt desktop into symmetrical upper `B1`/`B2` wings + open unboxed horizontal 3-Verb Action Strip (`WORK`/`STUDY`/`TALK` + dynamic right-flank `BREACH`) + full-width `B3` deck; decoupled Pack Shelf from even-cycle anomaly-only 3-Choose-1 directive; wired automatic Qliphoth stability countdown & auto-breach triggers.
-- Implemented **v0.5.1 Tactile Pack-Opening Ceremony**: direct swipe-to-rip & 3D pointer tilt on foil pouch, progressive jagged peel with rarity light-leakage slit, Canvas 2D `PackRevealFX` (rip slash, blueprint compass rings, foil confetti/stars, ambient motes), tier-scaled shake/flash/aura, embossed 3D archival `.card-back` 180° flip-in, Risograph classification rubber stamp slam, tiered Web Audio rip/whoosh/chords, and desk card landing pop.
+- Built 5 extensible declarative registries (`packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`, `facility-registry.js`) + `eventBus` in `js/tabletop.js`, with 16 hidden Pure-Cultist recipes, CK-Class meltdown, and `localStorage` Codex (`archive_zero_meta_v3`).
+- Implemented **v0.4.1 Mobile Responsive & Touch Adaptation** + **v0.5.1 Tactile Pack-Opening Ceremony** (instant Pack Shelf unseal, direct swipe/tap foil tearing, full-viewport HiDPI `PackRevealFX`, embossed 3D card back flip, Risograph stamp slam, mobile sticky CTA).
+- Implemented **v0.6.0 Blueprint Facility Management Framework**:
+  - Replaced manual `WORK` verb grinding with 6 expandable Blueprint Containment Rooms (`B1-01..03` fast observation + `B2-01..03` double-shielded isolation; 2 pre-built, 4 expandable plots).
+  - Rooms support drag-and-drop & 1-click assignment for Anomaly / Agent / Device slots, automatic PE Energy + Funds (`₵`) production loops, Lv.1→Lv.3 upgrades, and auto-housing newly unpacked anomalies.
+  - Added Agent SAN bars, B3 **心理休养室** (Lv.1→Lv.2 auto SAN recovery), and B3 **安保招募处** (direct Agent/D-Class/MTF hiring + one-click breach dispatch).
+  - Wired Containment Room breaches: SAN panic / stability 0 breaks the blast door (`BREACHED · 门锁损毁`), spawns `BREACH` crisis, and suppression escorts the anomaly back for `₵80` bonus + `₵55` door repair.
 
 ## Current Problem
 
-- No active runtime or syntax errors (`node --check` passed on all JS/MJS files; Pack FX/DOM/invariant ESM assertions passed). Live Chrome DevTools visual check skipped because remote debugging was not enabled in Chrome.
+- No active runtime or syntax errors (`node --check` passed on all JS/MJS files; v0.6 facility math, SAN, Verb, and DOM assertions passed). Live browser playtest & balance tuning pending user feedback.
 
 ## Current Implementation
 
 - **Entry**: `index.html` → ES module `js/tabletop.js` served via `node server.mjs` (`http://127.0.0.1:5178/`).
-- **Registries**: `packs-registry.js` (4 real-cost packs, no refund energy), `recipes-registry.js` (16 hidden recipes), `spatial-rules.js` (3 sectors `B1`/`B2`/`B3` + `redHazardCardIds` + memetic/mnestic graph), `meta-ui-registry.js` (memetic profiles + antimeme fade).
+- **Registries**: `facility-registry.js` (6 rooms, Lv.1–3 upgrades, Rest Bay, economy/SAN rates), `packs-registry.js`, `recipes-registry.js` (16 hidden recipes), `spatial-rules.js`, `meta-ui-registry.js`.
 - **Persistence**: `localStorage` key `archive_zero_meta_v3` stores best cycle, discovered anomalies (10), and discovered recipe count (16). No mid-run board save yet.
 - **Git / Packages**: Git initialized on `main` with remote `origin` (`https://github.com/bsaizne/Archive-Zero.git`); no `package.json` or test suite.
 
 ## Current Decision
 
 - Locked **Risograph Archival Print (Style A)** with 0 external images and 0 emojis.
-- Locked **Scheme A Dual-Wing + Open Horizontal Action Strip**, **Decoupled Pack Economy** (real-cost shelf vs. even-cycle anomaly-only directive), and **Automatic Qliphoth Breach Loop** (see `.agent/DECISIONS.md`).
+- Pivoted core loop to **v0.6 Blueprint Facility Management**: automated containment rooms + room build/upgrade/repair + SAN rotation + breach crisis response, while keeping Pack Shelf tearing as supply/expansion and `STUDY`/`TALK` for hidden recipes & funds conversion (see `.agent/DECISIONS.md`).
 - Keep extensible declarative Registry Pattern for all future content additions.
 
 ## Next Actions
 
-1. Sync `PRD.md` to v0.5 if desired, or pick the next feature: PWA `manifest.json` / LAN `server.mjs` for phone play, Agent SAN sanity & mutation, or tabletop QoL (auto-tidy, mid-run auto-save/resume, Codex reset).
+1. Playtest v0.6 facility loop (desktop + mobile) and iterate on management details: daily/cycle KPI quotas, GoI contracts/orders, room-specific specialized facilities, breach visual drama, or mid-run save/load.
 
 ## Important Constraints
 
@@ -56,4 +58,4 @@ Upgraded pack-opening ceremony (`js/pack.js`, `js/audio.js`, `js/card.js`, `js/t
 
 ## Last Updated
 
-2026-12-02 19:42
+2026-12-02 21:33

@@ -33,7 +33,13 @@
 - **Rejected**: Overlapping free packs neutralized Energy tension; manual breach button broke game immersion.
 
 ## 6. Pure-Cultist Zero-Spoiler Discovery + Declarative Registry Pattern
-- **Decision**: Hide undiscovered recipes from the UI/Codex (clues live only in card quotes and redacted rules) and isolate packs, recipes, and spatial rules in `js/registries/` plus an `eventBus` in `js/tabletop.js`.
-- **Reason**: Preserves authentic Cultist Simulator discovery mystery while ensuring future scaling (50+ anomalies, packs, recipes, GoI events) requires minimal or zero edits to core engine loops.
+- **Decision**: Hide undiscovered recipes from the UI/Codex (clues live only in card quotes and redacted rules) and isolate packs, recipes, spatial rules, and facility rooms in `js/registries/` plus an `eventBus` in `js/tabletop.js`.
+- **Reason**: Preserves authentic Cultist Simulator discovery mystery while ensuring future scaling (50+ anomalies, packs, recipes, rooms, GoI events) requires minimal or zero edits to core engine loops.
 - **Alternatives**: Explicit recipe handbook UI; hardcoded `if/else` chains inside `js/tabletop.js`.
 - **Rejected**: Recipe handbook spoils discovery; hardcoded logic does not scale cleanly.
+
+## 7. v0.6 Pivot to Blueprint Facility Management Loop
+- **Decision**: Upgrade the core loop from manual Cultist-style `WORK` verb repetition into a **Blueprint Facility Management** game: B1/B2 hold 6 expandable Containment Rooms (2 built at start, 4 buildable plots, Lv.1→Lv.3 upgrades, automated PE Energy & Funds `₵` production, breach door damage & repair), B3 hosts a **心理休养室** (SAN recovery) and **安保招募处** (direct staff hiring & emergency breach dispatch), while preserving Pack Shelf tearing for supply/new monsters and `STUDY`/`TALK` for hidden recipes and economy conversion.
+- **Reason**: User explicitly prefers a facility-management experience ("收容怪物 + 突破收容 + 自动经营 + 扩建升级") over repetitive manual card-to-WORK micromanagement, while keeping the archival blueprint aesthetic, 1:2 3D cards, and pack-opening thrill.
+- **Alternatives**: Pure manual Cultist Simulator verb loop (v0.5); full vertical cross-section side-scroller rebuild discarding tabletop cards.
+- **Rejected**: Manual `WORK` felt tedious; discarding the tabletop card system would waste existing Risograph 3D cards, pack opening, and hidden research recipes.

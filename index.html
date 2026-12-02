@@ -28,6 +28,8 @@
           <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 22%"></i></span>
           <strong id="cycleSecLeft">22s</strong>
         </span>
+        <span class="hud-stat" title="站点运营经费：用于扩建收容室、升级防爆门、招募特工与突破抢修">经费 <strong id="fundsVal" style="color:var(--gold);">₵180</strong></span>
+        <span class="hud-stat" title="当前可用 PE-能源总量（收容室自动产出，用于购包与周期征收）">能源 <strong id="energyVal">2</strong></span>
         <span class="hud-stat">征收 <strong id="upkeepNeed">1 能源</strong></span>
         <span class="hud-stat">休谟 <strong id="humeVal">0.96 Hm</strong></span>
       </div>
@@ -63,30 +65,33 @@
           <div class="pack-shelf-slots" id="packShelfSlots"></div>
         </div>
 
-        <!-- Scheme A (v0.5): Side-by-Side Upper Containment Wings + Open Horizontal Action Strip + Full-Width B3 -->
-        <div class="bp-sector" id="sectorB1" style="left: 192px; top: 170px; width: 546px; height: 300px;">
+        <!-- Scheme A (v0.6 Blueprint Facility Tycoon): Interactive Containment Rooms + Open Research/Breach Strip + B3 Support Bay -->
+        <div class="bp-sector bp-facility-wing" id="sectorB1" style="left: 192px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
-            <span>B1 · 控制与观测翼</span>
-            <span class="bp-sector-buff">作业速度 +20%</span>
+            <span>B1 · 常规观测翼（3 收容房位）</span>
+            <span class="bp-sector-buff">自动作业速度 +20%</span>
           </div>
+          <div class="sector-rooms-grid" id="roomsGridB1"></div>
         </div>
-        <div class="bp-sector sector-isolated" id="sectorB2" style="left: 764px; top: 170px; width: 546px; height: 300px;">
+        <div class="bp-sector bp-facility-wing sector-isolated" id="sectorB2" style="left: 764px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
-            <span>B2 · 双层屏蔽隔离翼</span>
-            <span class="bp-sector-buff">双层铅壁 · 阻断模因</span>
+            <span>B2 · 双层铅壁隔离翼（3 收容房位）</span>
+            <span class="bp-sector-buff">阻断模因 · 减缓高危掉稳</span>
           </div>
+          <div class="sector-rooms-grid" id="roomsGridB2"></div>
         </div>
 
         <!-- Unboxed Cultist-Style Horizontal Action Strip Guide (No Box Clutter!) -->
         <div class="action-strip-guide" aria-hidden="true">
-          <span class="asg-label">ACTION DECK // 行动仪具带 — 拖卡入槽执行作业、交叉研究或组织交涉（稳定度归零将自动爆发突破）</span>
+          <span class="asg-label">OPERATIONS DECK // 收容室驻守自动产电产钱 · 稳度归零将破门突破 · 中枢保留交叉研究与交涉</span>
         </div>
 
-        <div class="bp-sector" id="sectorB3" style="left: 192px; top: 652px; width: 1118px; height: 212px;">
+        <div class="bp-sector bp-support-sector" id="sectorB3" style="left: 192px; top: 652px; width: 1118px; height: 222px;">
           <div class="bp-sector-header">
-            <span>B3 · 人员 · 协议锚点 · 能源整备区</span>
-            <span class="bp-sector-buff">拖卡靠近触发圆规半径连线 · 拖远即物理隔离</span>
+            <span>B3 · 休养轮休 · 安保招募 · 整备区</span>
+            <span class="bp-sector-buff">左翼设施休养/招人 · 右翼整备待命卡与协议</span>
           </div>
+          <div class="b3-support-bay" id="b3SupportBay"></div>
         </div>
 
         <!-- Facility Conduits, Compass Radius Rings & Lines (under cards) -->

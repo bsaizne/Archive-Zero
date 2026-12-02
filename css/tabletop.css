@@ -263,6 +263,578 @@ body::before {
   color: var(--blueprint-blue);
 }
 
+/* =========================================================
+   v0.6 BLUEPRINT FACILITY MANAGEMENT: CONTAINMENT ROOMS & B3 BAYS
+   ========================================================= */
+.bp-facility-wing,
+.bp-support-sector {
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+}
+
+.sector-rooms-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 10px 10px;
+  pointer-events: none;
+}
+
+.facility-room {
+  position: relative;
+  border-radius: 10px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 7px 6px;
+  background: rgba(251, 249, 244, 0.94);
+  border: 1.5px solid rgba(47, 90, 140, 0.34);
+  box-shadow: 0 5px 12px rgba(24, 17, 34, 0.08);
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.15s var(--ease), background 0.2s;
+  overflow: visible;
+}
+
+.facility-room.is-isolated {
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(47, 90, 140, 0.5);
+  background: rgba(243, 247, 252, 0.94);
+}
+
+.facility-room.room-unbuilt {
+  border: 1.5px dashed rgba(47, 90, 140, 0.38);
+  background: rgba(249, 246, 238, 0.45);
+  box-shadow: none;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 12px 8px;
+}
+
+.facility-room.room-unbuilt:hover {
+  border-color: var(--gold);
+  background: rgba(255, 251, 240, 0.85);
+}
+
+.room-unbuilt-code {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(47, 90, 140, 0.72);
+  letter-spacing: 0.08em;
+}
+
+.room-unbuilt-desc {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.room-build-btn {
+  border: 1.5px solid var(--gold);
+  background: linear-gradient(180deg, #fffdf7, #f5e7c7);
+  color: #5b3b0c;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.14s, background 0.14s;
+}
+
+.room-build-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(167, 119, 47, 0.28);
+}
+
+.room-build-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.facility-room.room-accept {
+  border-color: #d6a447 !important;
+  box-shadow: 0 0 0 3px rgba(214, 164, 71, 0.38), 0 8px 18px rgba(167, 119, 47, 0.22);
+}
+
+.facility-room.room-drop-hover {
+  border-color: var(--ink) !important;
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 0 0 4px rgba(167, 119, 47, 0.5), 0 12px 24px rgba(24, 17, 34, 0.2);
+}
+
+.facility-room.room-damaged {
+  border-color: var(--stamp-red) !important;
+  background: linear-gradient(180deg, #fff4f3, #fae4e2);
+  box-shadow: 0 0 0 2px rgba(181, 50, 46, 0.24), 0 8px 18px rgba(181, 50, 46, 0.16);
+}
+
+.facility-room.room-working {
+  border-color: rgba(47, 118, 92, 0.55);
+}
+
+.room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.room-code-pill {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--blueprint-blue);
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.room-lv-tag {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(167, 119, 47, 0.16);
+  color: var(--bronze);
+}
+
+.room-mini-btn {
+  border: 1px solid rgba(34, 27, 37, 0.2);
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.room-mini-btn:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: #fff9ec;
+}
+
+.room-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.room-mini-btn.danger {
+  border-color: var(--stamp-red);
+  background: var(--stamp-red);
+  color: #fff;
+}
+
+/* Anomaly Containment Monitor Slot inside Room */
+.room-anom-slot {
+  position: relative;
+  border-radius: 7px;
+  background: #1c1722;
+  border: 1.5px solid rgba(34, 27, 37, 0.3);
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.room-anom-slot.is-empty {
+  background: rgba(34, 27, 37, 0.045);
+  border: 1.5px dashed rgba(34, 27, 37, 0.22);
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  padding: 6px;
+}
+
+.room-anom-slot.is-empty:hover {
+  border-color: var(--gold);
+  color: var(--bronze);
+}
+
+.room-anom-canvas {
+  width: 100%;
+  height: 58px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.room-anom-bar {
+  flex: 1;
+  background: rgba(250, 247, 239, 0.96);
+  padding: 3px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.room-anom-name {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.room-stab-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(47, 118, 92, 0.16);
+  color: #215b46;
+  flex-shrink: 0;
+}
+
+.room-stab-badge.warn {
+  background: rgba(181, 50, 46, 0.16);
+  color: var(--stamp-red);
+}
+
+.room-eject-x {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 4;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(24, 17, 34, 0.72);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.room-eject-x:hover {
+  background: var(--stamp-red);
+}
+
+.room-tier-chip {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  z-index: 4;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--chip);
+  color: var(--chip-ink);
+}
+
+/* Staff & Device Slots Row inside Containment Room */
+.room-crew-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 4px;
+}
+
+.room-agent-slot,
+.room-dev-slot {
+  position: relative;
+  border-radius: 6px;
+  border: 1px dashed rgba(34, 27, 37, 0.24);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 4px 5px;
+  min-height: 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.room-agent-slot.filled,
+.room-dev-slot.filled {
+  border-style: solid;
+  border-color: rgba(47, 90, 140, 0.34);
+  background: #fffdf8;
+}
+
+.room-slot-placeholder {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.room-agent-name {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 14px;
+}
+
+.san-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(34, 27, 37, 0.14);
+  overflow: hidden;
+}
+
+.san-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2f7d64, #4ca688);
+  transition: width 0.2s linear;
+}
+
+.san-bar-fill.mid {
+  background: linear-gradient(90deg, #c9861d, #e7b54a);
+}
+
+.san-bar-fill.low {
+  background: linear-gradient(90deg, #b5322e, #e55b56);
+}
+
+.room-dev-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--blueprint-blue);
+  text-align: center;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Automated Production Progress Footer */
+.room-prod-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.room-prod-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.room-prod-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(34, 27, 37, 0.12);
+  overflow: hidden;
+}
+
+.room-prod-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #c69137, #2f7d64);
+  transition: width 0.1s linear;
+}
+
+.room-damaged-banner {
+  border-radius: 7px;
+  padding: 8px 6px;
+  background: rgba(181, 50, 46, 0.1);
+  border: 1px dashed rgba(181, 50, 46, 0.55);
+  color: var(--stamp-red);
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: auto 0;
+}
+
+/* Floating Yield Popups (+1 PE / +₵42) */
+.room-float-pop {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(34, 26, 45, 0.92);
+  color: var(--gold-bright);
+  box-shadow: 0 4px 10px rgba(24, 17, 34, 0.25);
+  animation: roomYieldFloat 1.15s var(--ease) forwards;
+}
+
+.room-float-pop.warn {
+  background: var(--stamp-red);
+  color: #fff;
+}
+
+@keyframes roomYieldFloat {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.86); }
+  18% { opacity: 1; transform: translate(-50%, -6px) scale(1.04); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(0.98); }
+}
+
+/* B3 Left Support Facilities: Rest Bay + Security Recruitment */
+.b3-support-bay {
+  position: absolute;
+  left: 10px;
+  top: 34px;
+  bottom: 10px;
+  width: 342px;
+  display: grid;
+  grid-template-columns: 162px 172px;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.b3-facility-card {
+  pointer-events: auto;
+  border-radius: 10px;
+  background: rgba(251, 249, 244, 0.94);
+  border: 1.5px solid rgba(47, 90, 140, 0.34);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 5px 12px rgba(24, 17, 34, 0.08);
+}
+
+.b3-facility-card.room-accept {
+  border-color: #2f7d64 !important;
+  box-shadow: 0 0 0 3px rgba(47, 125, 100, 0.34);
+}
+
+.b3-facility-card.room-drop-hover {
+  border-color: var(--ink) !important;
+  transform: translateY(-2px);
+}
+
+.b3-fac-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--blueprint-blue);
+}
+
+.b3-rest-slot {
+  flex: 1;
+  border-radius: 7px;
+  border: 1.5px dashed rgba(47, 125, 100, 0.38);
+  background: rgba(47, 125, 100, 0.06);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.b3-rest-slot.filled {
+  border-style: solid;
+  border-color: rgba(47, 125, 100, 0.55);
+  background: #f2faf6;
+  text-align: left;
+}
+
+.b3-recruit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+}
+
+.b3-hire-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  border: 1px solid rgba(34, 27, 37, 0.18);
+  background: #fffdf8;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, transform 0.12s;
+}
+
+.b3-hire-btn:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: #fff7e2;
+  transform: translateY(-1px);
+}
+
+.b3-hire-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.b3-hire-btn.breach-dispatch {
+  border-color: var(--stamp-red);
+  background: var(--stamp-red);
+  color: #fff;
+  justify-content: center;
+}
+
+/* Desk Card SAN Strip for Personnel Cards */
+.dc-san-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: #215b46;
+}
+
+.dc-san-strip.low {
+  color: var(--stamp-red);
+}
+
 /* Unboxed Cultist-Style Horizontal Action Strip Guide (v0.5) */
 .action-strip-guide {
   position: absolute;
