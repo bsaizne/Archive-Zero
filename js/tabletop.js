@@ -6,16 +6,23 @@ import { INITIAL_ANOMALIES, PACK_POOL, WEATHERS, PROTOCOLS } from './data.js';
 import { ASPECT_META, createInitialDeskCards, createInitialVerbs } from './tabletop-data.js';
 import { PACK_DEFS, ALL_ANOMALIES, getPackDef, generateThreeChoiceOffers } from './registries/packs-registry.js';
 import { matchAndExecuteRecipe, getTotalRecipeCount, getRandomProtocol } from './registries/recipes-registry.js';
-import { CONDUIT_PIPES, cardCenter, getCardSector, evaluateSpatialGraph } from './registries/spatial-rules.js';
+import { CONDUIT_PIPES, cardCenter, getCardSector, evaluateSpatialGraph, getEffectiveProtocolRadius } from './registries/spatial-rules.js';
 import {
-  FACILITY_ECONOMY,
-  ROOM_UPGRADES,
-  REST_BAY_UPGRADES,
-  getRoomUpgradeDef,
-  createInitialRooms,
-  computeRoomWorkDuration,
-  computeRoomYield,
-  computeRoomSanDrain,
+  DOMAIN_META,
+  TECH_BRANCHES,
+  TECH_NODES,
+  getTechNode,
+  getInsightPool,
+  computeO5Clearance,
+  canUnlockTech,
+  getTechModifiers,
+} from './registries/tech-tree-registry.js';
+import {
+  SCP_ECONOMY,
+  getAnomalyDomain,
+  createInitialWings,
+  computeSiteUpkeep,
+  computeAnomalyCycleStipend,
 } from './registries/facility-registry.js';
 import {
   ANTIMEME_CONFIG,
@@ -79,14 +86,22 @@ const state = {
   meta: loadMeta(),
   cards: createInitialDeskCards(),
   verbs: createInitialVerbs(),
-  rooms: createInitialRooms(),
-  restBay: { level: 1, agentCard: null },
-  funds: FACILITY_ECONOMY.initialFunds,
+  wings: createInitialWings(),
+  restBay: { agentCard: null, damaged: false },
+  funds: SCP_ECONOMY.initialFunds,
+  insights: { reality: 0, memetic: 0, antimeme: 0, entity: 0 },
+  unlockedTechs: new Set(),
+  fieldworks: [],
+  breaches: [],
+  warningLockedThisCycle: new Set(),
+  consecutiveDeficits: 0,
+  victoryShown: false,
+  endlessMode: false,
   recruitCounter: 0,
   speed: 1,
   cycle: 1,
-  cycleDuration: 28,
-  cycleElapsed: 6,
+  cycleDuration: SCP_ECONOMY.cycleDurationSec,
+  cycleElapsed: 5,
   hume: 0.96,
   kclassLeft: null,
   gameOver: false,
@@ -127,40 +142,98 @@ const state = {
 };
 
 const cardDioramaCanvases = new Map();
-const roomDioramaCanvases = new Map();
 let inspectorDioramaCanvas = null;
+
+function getCurrentTechMods() {
+  return getTechModifiers(state.unlockedTechs);
+}
 
 function findCardAnywhere(cardId) {
   const desk = state.cards.find((c) => c.id === cardId);
   if (desk) return desk;
-  for (const r of state.rooms) {
-    if (r.anomalyCard?.id === cardId) return r.anomalyCard;
-    if (r.agentCard?.id === cardId) return r.agentCard;
-    if (r.deviceCard?.id === cardId) return r.deviceCard;
-  }
   if (state.restBay.agentCard?.id === cardId) return state.restBay.agentCard;
+  const fw = state.fieldworks.find((f) => f.agentCard?.id === cardId);
+  if (fw) return fw.agentCard;
   return null;
+}
+
+function getAllStaffCount() {
+  let total = state.cards
+    .filter((c) => c.kind === 'personnel')
+    .reduce((sum, c) => sum + (c.count || 1), 0);
+  if (state.restBay.agentCard) total += 1;
+  total += state.fieldworks.length;
+  state.verbs.forEach((v) => v.slots.forEach((s) => { if (s.card?.kind === 'personnel') total += 1; }));
+  return total;
+}
+
+function getCurrentClearance() {
+  const anomalies = state.cards.filter((c) => c.kind === 'anomaly' && c.anomalyData);
+  const safeAnomalyCount = anomalies.filter((c) => !c.anomalyData.breached && !isCardCloakedAntimeme(c)).length;
+  const decryptedRulesCount = anomalies.reduce(
+    (sum, c) => sum + (c.anomalyData.rules?.filter((r) => r.revealed).length || 0),
+    0,
+  );
+  return computeO5Clearance({
+    safeAnomalyCount,
+    decryptedRulesCount,
+    unlockedTechCount: state.unlockedTechs.size,
+  });
+}
+
+function computeExpectedCycleNet() {
+  const anomalies = state.cards.filter((c) => c.kind === 'anomaly' && c.anomalyData);
+  let stipend = 0;
+  anomalies.forEach((c) => {
+    const sec = getCardSector(c);
+    const wing = sec && state.wings[sec.code] ? state.wings[sec.code] : null;
+    stipend += computeAnomalyCycleStipend(c, {
+      wing,
+      auroraBoosted: state.spatial.auroraBoosted?.has(c.id),
+      cloaked: isCardCloakedAntimeme(c),
+    });
+  });
+  const upkeep = computeSiteUpkeep({
+    cycle: state.cycle,
+    anomalyCount: anomalies.length,
+    staffCount: getAllStaffCount(),
+    techMods: getCurrentTechMods(),
+  });
+  return { stipend, upkeep, net: stipend - upkeep };
 }
 
 function updateEconomyHUD() {
   const fEl = $('fundsVal');
   if (fEl) fEl.textContent = `₵${state.funds}`;
-  const eEl = $('energyVal');
-  if (eEl) eEl.textContent = String(getDeskTotalEnergy());
+
+  const { stipend, upkeep, net } = computeExpectedCycleNet();
+  const netEl = $('netFlowVal');
+  if (netEl) {
+    netEl.textContent = `+${stipend}/-${upkeep}`;
+    netEl.style.color = net < 0 ? 'var(--stamp-red)' : '#215b46';
+  }
+
+  const clearance = getCurrentClearance();
+  const clEl = $('clearanceVal');
+  if (clEl) clEl.textContent = `O5 Lv.${clearance}`;
+
+  const insEl = $('insightSummary');
+  if (insEl) {
+    const ins = state.insights;
+    insEl.textContent = `${ins.reality}·${ins.memetic}·${ins.antimeme}·${ins.entity}`;
+  }
+
+  const tcEl = $('techCountBadge');
+  if (tcEl) tcEl.textContent = `${state.unlockedTechs.size}/${TECH_NODES.length}`;
+
+  const anyReady = TECH_NODES.some(
+    (n) => canUnlockTech(n.id, { funds: state.funds, insights: state.insights, unlockedTechs: state.unlockedTechs, clearance }).ok,
+  );
+  $('btnOpenTech')?.classList.toggle('gold', anyReady);
 }
 
 function uid(prefix = 'id') {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function currentUpkeepNeed() {
-  return Math.min(5, 1 + Math.floor((state.cycle - 1) / 3));
-}
-
-function getDeskTotalEnergy() {
-  return state.cards
-    .filter((c) => c.aspects.includes('energy'))
-    .reduce((sum, c) => sum + c.count * (c.energyValue || 1), 0);
 }
 
 function recordDiscovery(recipeKey, label) {
@@ -173,7 +246,7 @@ function recordDiscovery(recipeKey, label) {
 }
 
 function recordAnomalyCodex(code) {
-  if (!state.meta.discoveredAnomalies.includes(code)) {
+  if (code && !state.meta.discoveredAnomalies.includes(code)) {
     state.meta.discoveredAnomalies.push(code);
     saveMeta();
     updateArchiveHUD();
@@ -181,10 +254,9 @@ function recordAnomalyCodex(code) {
 }
 
 function updateArchiveHUD() {
-  $('codexCount').textContent = `${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}`;
-  $('recipeCount').textContent = `${state.meta.discoveredRecipes.length}/${getTotalRecipeCount()}`;
-  $('upkeepNeed').textContent = `${currentUpkeepNeed()} 能源`;
-  $('cycleNum').textContent = String(state.cycle).padStart(2, '0');
+  if ($('codexCount')) $('codexCount').textContent = `${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}`;
+  if ($('cycleNum')) $('cycleNum').textContent = String(state.cycle).padStart(2, '0');
+  updateEconomyHUD();
 }
 
 function pushTicker(text, type = 'info') {
@@ -376,7 +448,7 @@ function makeFearSpec() {
 }
 
 function makeAgentSpec() {
-  const roster = FACILITY_ECONOMY.agentRoster;
+  const roster = SCP_ECONOMY.agentRoster;
   const pick = roster[state.recruitCounter % roster.length];
   state.recruitCounter += 1;
   return {
@@ -385,10 +457,11 @@ function makeAgentSpec() {
     name: pick.name,
     subtitle: pick.subtitle,
     sigil: 'personnel',
-    desc: '新招募的站点收容特工。可派驻收容室自动循环产电产钱，或在突破时出警镇压。',
+    desc: '站点专业收容员：拖到桌面异常卡上松手可现场巡检解密（稳度+1、赚科研拨款与谱系洞察），也可穿戴 E.G.O 与镇压突破。',
     aspects: ['personnel', 'suppression'],
     san: 100,
     maxSan: 100,
+    equippedEgo: null,
     count: 1,
     stackable: false,
   };
@@ -399,12 +472,13 @@ function makeMtfSpec(name = 'MTF 九尾狐支援') {
     kind: 'personnel',
     tier: 'WAW',
     name,
-    subtitle: '机动特遣队 · 专精镇压',
+    subtitle: '机动特遣队 · 重装镇压',
     sigil: 'suppression',
-    desc: '全副武装的快速反应小队，高理智上限，可驻守高危室或在【收容突破】时瞬间镇压！',
+    desc: '全副武装的快速反应联队，高理智上限，直面 WAW/ALEPH 收容突破的王牌战力！',
     aspects: ['personnel', 'suppression'],
     san: 120,
     maxSan: 120,
+    equippedEgo: null,
     count: 1,
     stackable: false,
   };
@@ -415,12 +489,13 @@ function makeDClassSpec(count = 2) {
     kind: 'personnel',
     tier: 'ZAYIN',
     name: 'D 级消耗人员',
-    subtitle: '高危探雷 · 可堆叠',
+    subtitle: '现场探雷 · 可堆叠',
     sigil: 'personnel',
-    desc: '廉价消耗型实验人员。可派驻收容室自动产电，或投入黄铜四档转化炉试验。',
+    desc: '廉价消耗型实验人员：拖到异常卡上试探解密，或应急阻挡低危突破（会牺牲）。',
     aspects: ['personnel'],
     san: 60,
     maxSan: 60,
+    equippedEgo: null,
     count,
     stackable: true,
     stackKey: 'dclass',
@@ -444,12 +519,14 @@ function makeClueSpec(name = '机密交叉实验报告', subtitle = '限时线�
 }
 
 function makeAnomalyCardSpec(anom) {
+  const dom = getAnomalyDomain(anom);
+  const domLabel = DOMAIN_META[dom]?.short || '异常';
   return {
     kind: 'anomaly',
     tier: anom.tier,
     level: 1,
     name: anom.name,
-    subtitle: `${anom.code} · ${anom.scpClass}`,
+    subtitle: `${anom.code} · ${domLabel}`,
     aspects: [
       'anomaly',
       ...(anom.metaTrait === 'memetic' ? ['memetic'] : []),
@@ -520,71 +597,34 @@ function spawnOrStackCard(cardSpec, nearX, nearY) {
   return created;
 }
 
-/* Deploy Anomaly or Ascend Existing Duplicate (Lv.2+), Auto-Housing into Open Containment Room! */
-function deployOrAscendAnomaly(anom, nearX = 560, nearY = 502) {
+/* Deploy Anomaly or Ascend Existing Duplicate (Lv.2+) onto Open B1/B2 Blueprint Wings! */
+function deployOrAscendAnomaly(anom, nearX = 420, nearY = 236) {
   recordAnomalyCodex(anom.code);
-
-  // 1. Check housed rooms first for duplicate ascension
-  const housedRoom = state.rooms.find((r) => r.anomalyCard?.anomalyData?.code === anom.code);
-  if (housedRoom?.anomalyCard) {
-    const existing = housedRoom.anomalyCard;
-    existing.level = (existing.level || 1) + 1;
-    existing.anomalyData.energyYield = Math.round(existing.anomalyData.energyYield * 1.3);
-    existing.anomalyData.maxStability += 1;
-    existing.anomalyData.stability = existing.anomalyData.maxStability;
-    existing.subtitle = `${existing.anomalyData.code} · Lv.${existing.level} 升阶`;
-    renderFacilityRooms();
-    spawnRoomFloatPop(housedRoom.id, `Lv.${existing.level} 升阶!`);
-    pushTicker(`[收容升阶] ${housedRoom.code} 内的 ${existing.name} 重复启封升格为 Lv.${existing.level}（产能 +30%、稳度上限 +1）！`, 'good');
-    return { ascended: true, card: existing, room: housedRoom };
-  }
-
-  // 2. Check loose desk anomalies for duplicate ascension
   const existing = state.cards.find((c) => c.kind === 'anomaly' && c.anomalyData?.code === anom.code);
   if (existing) {
     existing.level = (existing.level || 1) + 1;
-    existing.anomalyData.energyYield = Math.round(existing.anomalyData.energyYield * 1.3);
     existing.anomalyData.maxStability += 1;
     existing.anomalyData.stability = existing.anomalyData.maxStability;
-    existing.subtitle = `${existing.anomalyData.code} · Lv.${existing.level} 升阶`;
+    const domLabel = DOMAIN_META[getAnomalyDomain(existing.anomalyData)]?.short || '异常';
+    existing.subtitle = `${existing.anomalyData.code} · ${domLabel} Lv.${existing.level}`;
     touchAntimemeCard(existing);
     renderCards();
-    pushTicker(`[收容升阶] 重复启封 ${existing.name}！已升格为 Lv.${existing.level}（基础产能 +30%、稳定上限 +1）！`, 'good');
+    updateEconomyHUD();
+    pushTicker(`[收容升阶] 重复接管 ${existing.name}！升格为 Lv.${existing.level}（周期津贴 +30%、稳度上限 +1）！`, 'good');
     return { ascended: true, card: existing };
   }
 
-  // 3. Brand-new anomaly: auto-house into the best open undamaged Containment Room!
-  const spec = {
-    id: uid('card'),
-    count: 1,
-    decayMax: null,
-    decayLeft: null,
-    ...makeAnomalyCardSpec(anom),
-    x: nearX,
-    y: nearY,
-  };
-  const preferIsolated = anom.metaTrait === 'memetic' || anom.tier === 'WAW' || anom.tier === 'ALEPH';
-  const openRooms = state.rooms.filter((r) => r.built && !r.damaged && !r.anomalyCard);
-  const chosenRoom =
-    (preferIsolated ? openRooms.find((r) => r.isolated) : openRooms.find((r) => !r.isolated)) ||
-    openRooms[0];
-
-  if (chosenRoom) {
-    chosenRoom.anomalyCard = spec;
-    chosenRoom.progress = 0;
-    renderFacilityRooms();
-    spawnRoomFloatPop(chosenRoom.id, '已收容入室');
-    pushTicker(`[自动入室] ${spec.name} 已关押进 ${chosenRoom.code}！派驻特工即可自动产电产钱！`, 'good');
-    return { ascended: false, card: spec, room: chosenRoom };
-  }
-
-  const card = spawnOrStackCard(makeAnomalyCardSpec(anom), nearX, nearY);
-  pushTicker(`[收容室已满] ${card.name} 暂落中枢桌面——请花经费 ₵ 扩建新的收容室！`, 'warn');
+  // Place memetic / WAW / ALEPH toward B2 isolated wing, others in B1 observation wing
+  const preferB2 = anom.metaTrait === 'memetic' || anom.tier === 'WAW' || anom.tier === 'ALEPH';
+  const tx = preferB2 ? 840 : nearX;
+  const ty = 236;
+  const card = spawnOrStackCard(makeAnomalyCardSpec(anom), tx, ty);
+  updateEconomyHUD();
   return { ascended: false, card };
 }
 
 /* =========================================================
-   SCHEME D SPATIAL RENDERER (Driven by spatial-rules.js)
+   SCHEME D SPATIAL RENDERER (Driven by spatial-rules.js + Tech Modifiers)
    ========================================================= */
 function renderSpatialLayer() {
   const svg = $('tetherSvg');
@@ -592,7 +632,7 @@ function renderSpatialLayer() {
   let out = '';
   let labelsOut = '';
 
-  const hasBreach = state.verbs.some((v) => v.kind === 'breach');
+  const hasBreach = state.breaches.length > 0 || state.verbs.some((v) => v.kind === 'breach');
   const pipeCls = `conduit-pipe ${hasBreach ? 'alarm' : ''}`;
   CONDUIT_PIPES.forEach((d) => {
     out += `<path class="${pipeCls}" d="${d}" />`;
@@ -601,10 +641,14 @@ function renderSpatialLayer() {
   $('sectorB1')?.classList.toggle('sector-alarm', hasBreach);
   $('sectorB2')?.classList.toggle('sector-alarm', hasBreach);
 
-  // Engineering Compass Radius Rings
+  const techMods = getCurrentTechMods();
+
+  // Engineering Compass Radius Rings (respects damaged/offline equipment & R2 radius boost!)
   const focusId = state.dragging?.cardId || state.selectedCardId;
   state.cards.forEach((card) => {
-    if (!card.radius) return;
+    if (!card.radius || card.damaged) return;
+    const effR = card.kind === 'protocol' ? getEffectiveProtocolRadius(card, techMods) : card.radius;
+    if (!effR) return;
     const isFocused = card.id === focusId;
     if (!isFocused && card.kind !== 'protocol') return;
     const c = cardCenter(card);
@@ -615,17 +659,17 @@ function renderSpatialLayer() {
         : card.radiusKind === 'teal'
           ? 'teal'
           : '';
-    const op = isFocused ? 0.95 : 0.4;
-    out += `<circle class="compass-ring ${rCls}" cx="${c.x}" cy="${c.y}" r="${card.radius}" style="opacity:${op};" />`;
+    const op = isFocused ? 0.95 : 0.42;
+    out += `<circle class="compass-ring ${rCls}" cx="${c.x}" cy="${c.y}" r="${effR}" style="opacity:${op};" />`;
     if (isFocused) {
       const labelColor = card.radiusKind === 'teal' ? 'rgba(31,122,115,0.85)' : 'rgba(54,87,120,0.75)';
-      out += `<line x1="${c.x}" y1="${c.y}" x2="${c.x + card.radius}" y2="${c.y}" stroke="${labelColor}" stroke-dasharray="3 3" />`;
-      out += `<text x="${c.x + card.radius - 36}" y="${c.y - 6}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${labelColor}">R=${card.radius}</text>`;
+      out += `<line x1="${c.x}" y1="${c.y}" x2="${c.x + effR}" y2="${c.y}" stroke="${labelColor}" stroke-dasharray="3 3" />`;
+      out += `<text x="${c.x + effR - 36}" y="${c.y - 6}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${labelColor}">R=${effR}</text>`;
     }
   });
 
   // Declarative Spatial Graph Evaluation
-  state.spatial = evaluateSpatialGraph(state.cards);
+  state.spatial = evaluateSpatialGraph(state.cards, { techMods, wings: state.wings });
 
   state.spatial.links.forEach((lk) => {
     const mx = (lk.from.x + lk.to.x) / 2;
@@ -754,26 +798,40 @@ function triggerMnesticPulse(card) {
     setTimeout(() => wave.remove(), 1100);
   }
 
+  const techMods = getCurrentTechMods();
+  const lockCycles = ANTIMEME_CONFIG.mnesticPulseLockCycles * (techMods.mnesticLockMult || 1);
   let revealedCount = 0;
   let totalAntimeme = 0;
+  let revealedBreaches = 0;
   state.cards.forEach((c) => {
     if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
       totalAntimeme += 1;
       const prevStage = computeAntimemeStage(c, state.spatial.mnesticRevealed?.has(c.id));
       if (prevStage !== 'clear') revealedCount += 1;
       touchAntimemeCard(c);
-      c.antimemeState.mnesticLockCycles = ANTIMEME_CONFIG.mnesticPulseLockCycles;
+      c.antimemeState.mnesticLockCycles = lockCycles;
+    }
+  });
+  state.breaches.forEach((b) => {
+    if (b.domain === 'antimeme' && !b.revealed) {
+      b.revealed = true;
+      revealedBreaches += 1;
     }
   });
 
-  if (revealedCount > 0) {
+  if (revealedBreaches > 0) {
     pushTicker(
-      `[W级显影脉冲] 记忆扫描波掠过全站！强制显形 ${revealedCount} 份隐身逆模因档案并锁定 ${ANTIMEME_CONFIG.mnesticPulseLockCycles} 周期抗遗忘！`,
+      `[W级显影脉冲] 强光扫破逆模因隐身突破（显形 ${revealedBreaches} 处）！现在可立刻派兵镇压！`,
+      'good',
+    );
+  } else if (revealedCount > 0) {
+    pushTicker(
+      `[W级显影脉冲] 记忆扫描波掠过全站！强制显形 ${revealedCount} 份隐身逆模因档案并锁定 ${lockCycles} 周期抗遗忘！`,
       'good',
     );
   } else if (totalAntimeme > 0) {
     pushTicker(
-      `[W级显影脉冲] 已为桌上 ${totalAntimeme} 份逆模因档案注入抗遗忘锚定（维持 ${ANTIMEME_CONFIG.mnesticPulseLockCycles} 周期）。`,
+      `[W级显影脉冲] 已为桌上 ${totalAntimeme} 份逆模因档案注入抗遗忘锚定（维持 ${lockCycles} 周期）。`,
       'good',
     );
   } else {
@@ -781,6 +839,7 @@ function triggerMnesticPulse(card) {
   }
 
   renderCards();
+  renderVerbs();
   renderSpatialLayer();
   if (stillExists && state.selectedCardId === card.id) openInspectorDrawer(card.id);
 }
@@ -804,7 +863,7 @@ function renderVerbs() {
     const pct = verb.status === 'running' ? Math.min(1, verb.elapsed / verb.duration) : verb.status === 'complete' ? 1 : 0;
     const offset = RING_CIRC * (1 - pct);
     const rem = Math.max(0, verb.duration - verb.elapsed).toFixed(1);
-    const subText = verb.kind === 'time' ? `需 ${currentUpkeepNeed()} 能源` : verb.en;
+    const subText = verb.en;
 
     el.innerHTML = `
       <svg class="verb-ring-svg" viewBox="0 0 124 124">
@@ -839,33 +898,33 @@ function restockPackShelf() {
   renderPackShelf();
 }
 
-function shelfSlotCanAccept(packId, card) {
-  const def = getPackDef(packId);
-  if (!card?.aspects?.includes('energy')) return false;
-  if (state.cycle < (def.unlockCycle || 1)) return false;
-  if ((state.shelfStock[packId] || 0) <= 0) return false;
-  return getDeskTotalEnergy() >= def.costEnergy;
+function shelfSlotCanAccept() {
+  return false;
 }
 
-function buyPackFromShelf(packId, spawnX = null) {
+function buyPackFromShelf(packId) {
   const def = getPackDef(packId);
   if (state.cycle < (def.unlockCycle || 1)) {
-    pushTicker(`【${def.short}】将于第 ${def.unlockCycle} 周期解锁补货。`, 'info');
+    pushTicker(`【${def.short}】将于第 ${def.unlockCycle} 周期解锁调拨。`, 'info');
     return false;
   }
   if ((state.shelfStock[packId] || 0) <= 0) {
-    pushTicker(`【${def.short}】本周期库存已售罄，下一周期将自动补货！`, 'warn');
+    pushTicker(`【${def.short}】本周期调拨配额已用尽，下一周期自动补货！`, 'warn');
     return false;
   }
-  if (!consumeEnergyFromDesk(def.costEnergy)) {
-    pushTicker(`桌面能源不足：调拨【${def.short}】需要 ${def.costEnergy} 能源。`, 'warn');
+  const cost = def.costFunds || 90;
+  if (state.funds < cost) {
+    pushTicker(`站点预算不足：调拨【${def.short}】需要 ₵${cost}（当前 ₵${state.funds}）。`, 'warn');
     return false;
   }
+  state.funds -= cost;
   state.shelfStock[packId] -= 1;
   sound.playStamp();
-  pushTicker(`[购包启封] 消耗 ${def.costEnergy} 能源，已取出【${def.short}】—— 滑动或点击即可撕开！`, 'good');
+  pushTicker(`[调拨启封] 消耗 ₵${cost}，已取出【${def.short}】—— 滑动或点击即可撕开！`, 'good');
+  updateEconomyHUD();
   renderPackShelf();
-  renderCards();
+  renderB3SupportBay();
+  renderWingControls();
   closeInspectorDrawer();
   openPackTearModal(packId);
   return true;
@@ -876,36 +935,33 @@ function renderPackShelf() {
   if (!container) return;
   container.innerHTML = '';
 
-  const dragCard = state.dragging ? state.cards.find((c) => c.id === state.dragging.cardId) : null;
-
   Object.values(PACK_DEFS).forEach((def) => {
     const unlocked = state.cycle >= (def.unlockCycle || 1);
     const stock = state.shelfStock[def.id] || 0;
-    const glows = Boolean(dragCard && shelfSlotCanAccept(def.id, dragCard));
+    const cost = def.costFunds || 90;
+    const affordable = unlocked && stock > 0 && state.funds >= cost;
 
     const el = document.createElement('div');
-    el.className = `shelf-slot ${!unlocked ? 'is-locked' : stock <= 0 ? 'is-empty' : ''} ${glows ? 'accept-glow' : ''}`;
+    el.className = `shelf-slot ${!unlocked ? 'is-locked' : stock <= 0 ? 'is-empty' : ''}`;
     el.dataset.packId = def.id;
     el.innerHTML = `
       <canvas width="260" height="375"></canvas>
       <div class="shelf-meta">
         <div class="shelf-name-row">
           <span class="shelf-name">${def.short}</span>
-          <span class="shelf-cost">${def.costEnergy} 能源</span>
+          <span class="shelf-cost" style="${affordable ? '' : 'opacity:0.6;'}">₵${cost}</span>
         </div>
-        <div class="shelf-sub">${def.badge} · ${def.id === 'logistics' ? '专出协议/MTF' : def.id === 'highrisk' ? 'WAW/ALEPH 必出' : def.id === 'blackmarket' ? '914/奇点/密文' : '稳健收容异常'}</div>
+        <div class="shelf-sub">${def.badge} · ${def.id === 'logistics' ? '专出协议/安保' : def.id === 'highrisk' ? 'WAW/ALEPH 高津贴' : def.id === 'blackmarket' ? '914/拨款/密文' : '稳健收容异常'}</div>
         <div class="shelf-stock-row">
-          <span>${!unlocked ? `第 ${def.unlockCycle} 周期解锁` : stock > 0 ? `本周期余 ${stock}/${def.stockPerCycle}` : '本周期已售罄'}</span>
-          <span>${unlocked && stock > 0 ? '拖能源 / 点击' : '等待补货'}</span>
+          <span>${!unlocked ? `第 ${def.unlockCycle} 周期解锁` : stock > 0 ? `余 ${stock}/${def.stockPerCycle}` : '本周期售罄'}</span>
+          <span>${unlocked && stock > 0 ? (affordable ? '点击启封' : '预算不足') : '等待补货'}</span>
         </div>
       </div>
     `;
     renderFoilPack(el.querySelector('canvas'), { theme: def.foilTheme, tear: 0, title: def.short });
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      const rect = el.getBoundingClientRect();
-      const wp = screenToWorld(rect.left + rect.width / 2, rect.bottom + 40);
-      buyPackFromShelf(def.id, wp.x);
+      buyPackFromShelf(def.id);
     });
     container.appendChild(el);
   });
@@ -920,7 +976,7 @@ function updateCycleHudBar() {
 }
 
 /* =========================================================
-   v0.6 BLUEPRINT FACILITY MANAGEMENT ENGINE (Rooms, SAN, Recruitment, Auto-Work)
+   v0.7 PURE SCP SITE MANAGEMENT ENGINE (Tech Tree, Wings, Fieldwork, Procurement)
    ========================================================= */
 function ensureCardSan(card) {
   if (!card || card.kind !== 'personnel') return;
@@ -938,16 +994,8 @@ function sanLevelClass(card) {
   return '';
 }
 
-function roomCanAcceptCard(room, card) {
-  if (!room || !card || !room.built || room.damaged) return null;
-  if (card.kind === 'anomaly' && !card.anomalyData?.breached && !room.anomalyCard) return 'anomaly';
-  if (card.kind === 'personnel' && !room.agentCard) return 'agent';
-  if ((card.kind === 'protocol' || card.kind === 'ego') && !room.deviceCard) return 'device';
-  return null;
-}
-
 function restBayCanAcceptCard(card) {
-  return Boolean(card && card.kind === 'personnel' && !state.restBay.agentCard);
+  return Boolean(card && card.kind === 'personnel' && !state.restBay.agentCard && !state.restBay.damaged);
 }
 
 function extractOneFromDesk(card) {
@@ -964,52 +1012,252 @@ function extractOneFromDesk(card) {
   return card;
 }
 
-function slotCardIntoRoom(card, room, slotKind) {
-  if (!card || !room || !slotKind) return false;
-  const unit = extractOneFromDesk(card);
-  if (slotKind === 'anomaly') {
-    room.anomalyCard = unit;
-    room.progress = 0;
-    recordAnomalyCodex(unit.anomalyData?.code);
-  } else if (slotKind === 'agent') {
-    room.agentCard = unit;
-  } else if (slotKind === 'device') {
-    room.deviceCard = unit;
+function addDomainInsight(domain, amount = 1) {
+  const key = DOMAIN_META[domain] ? domain : 'reality';
+  state.insights[key] = (state.insights[key] || 0) + amount;
+  updateEconomyHUD();
+  if ($('techModal')?.classList.contains('open')) renderTechModal();
+}
+
+function spawnCardFloatPop(cardId, text, isWarn = false) {
+  const el = document.querySelector(`.desk-card[data-card-id="${cardId}"]`);
+  if (!el) return;
+  const pop = document.createElement('div');
+  pop.className = `room-float-pop ${isWarn ? 'warn' : ''}`;
+  pop.textContent = text;
+  el.appendChild(pop);
+  setTimeout(() => pop.remove(), 1250);
+}
+
+/* --- Open B1 / B2 Wing Controls (Upgrade / Repair / Emergency Lockdown) --- */
+function upgradeWing(code) {
+  const wing = state.wings[code];
+  const techMods = getCurrentTechMods();
+  if (!wing || wing.damaged) return;
+  if (!techMods.canUpgradeWings) {
+    pushTicker('请先在【科技树】点亮「F1 · 翼区工程强化」再升级 B1/B2 翼区！', 'info');
+    openTechModal();
+    return;
   }
-  if (state.selectedCardId === unit.id && slotKind !== 'anomaly') closeInspectorDrawer();
+  const curDef = SCP_ECONOMY.wingUpgrades[code]?.[wing.level];
+  if (!curDef || !curDef.upgradeCost) return;
+  if (state.funds < curDef.upgradeCost) {
+    pushTicker(`站点预算不足：升级 ${code} 翼区需要 ₵${curDef.upgradeCost}。`, 'warn');
+    return;
+  }
+  state.funds -= curDef.upgradeCost;
+  wing.level += 1;
+  const nextDef = SCP_ECONOMY.wingUpgrades[code][wing.level];
+  sound.playUnlock();
+  pushTicker(`[翼区强化] ${code} 已升级为【${nextDef.label}】！`, 'good');
+  refreshAllManagementUI();
+}
+
+function repairWing(code) {
+  const wing = state.wings[code];
+  if (!wing || !wing.damaged) return;
+  const cost = SCP_ECONOMY.repairWingCost;
+  if (state.funds < cost) {
+    pushTicker(`预算不足：抢修 ${code} 翼区结构需要 ₵${cost}。`, 'warn');
+    return;
+  }
+  state.funds -= cost;
+  wing.damaged = false;
   sound.playStamp();
-  renderFacilityRooms();
-  renderB3SupportBay();
-  renderCards();
-  updateEconomyHUD();
-  return true;
+  pushTicker(`[翼区抢修] ${code} 翼区结构已修复，屏蔽与加成恢复运转！`, 'good');
+  refreshAllManagementUI();
 }
 
-function ejectFromRoom(room, slotKind) {
-  if (!room) return;
-  const key = slotKind === 'anomaly' ? 'anomalyCard' : slotKind === 'agent' ? 'agentCard' : 'deviceCard';
-  const unit = room[key];
-  if (!unit) return;
-  room[key] = null;
-  if (slotKind === 'anomaly' || slotKind === 'agent') room.progress = 0;
-  const targetX = slotKind === 'anomaly' ? 560 : 620;
-  const targetY = slotKind === 'anomaly' ? 502 : 694;
-  spawnOrStackCard(unit, targetX, targetY);
+function activateWingLockdown(code) {
+  const wing = state.wings[code];
+  if (!wing || wing.lockdownLeft > 0) return;
+  const cost = SCP_ECONOMY.lockdownCost;
+  if (state.funds < cost) {
+    pushTicker(`预算不足：启动 ${code} 紧急封锁闸需要 ₵${cost}。`, 'warn');
+    return;
+  }
+  state.funds -= cost;
+  wing.lockdownLeft = SCP_ECONOMY.lockdownDurationSec;
+  sound.playStamp();
+  pushTicker(`[紧急封锁闸] ${code} 翼区重型防爆闸已落下（${SCP_ECONOMY.lockdownDurationSec}s），阻断跨翼连锁突破！`, 'good');
+  refreshAllManagementUI();
+}
+
+function repairEquipmentCard(cardId) {
+  const card = state.cards.find((c) => c.id === cardId);
+  if (!card || !card.damaged) return;
+  const cost = SCP_ECONOMY.repairEquipmentCost;
+  if (state.funds < cost) {
+    pushTicker(`预算不足：抢修【${card.name}】需要 ₵${cost}。`, 'warn');
+    return;
+  }
+  state.funds -= cost;
+  card.damaged = false;
+  sound.playStamp();
+  pushTicker(`[设备抢修] 【${card.name}】已恢复上线，圆规收容力场重新展开！`, 'good');
+  refreshAllManagementUI();
+}
+
+function renderWingControls() {
+  const techMods = getCurrentTechMods();
+  ['B1', 'B2'].forEach((code) => {
+    const wing = state.wings[code];
+    const secEl = $(`sector${code}`);
+    const tagEl = $(`${code.toLowerCase()}LvTag`);
+    const mount = $(`wingControls${code}`);
+    if (!wing || !mount) return;
+    if (tagEl) tagEl.textContent = wing.damaged ? '受损' : `Lv.${wing.level}`;
+    secEl?.classList.toggle('sector-damaged', Boolean(wing.damaged));
+    secEl?.classList.toggle('sector-lockdown', wing.lockdownLeft > 0);
+
+    const upgDef = SCP_ECONOMY.wingUpgrades[code]?.[wing.level];
+    const lockHtml = wing.lockdownLeft > 0
+      ? `<button class="wing-btn lockdown-on" disabled>封锁中 ${Math.ceil(wing.lockdownLeft)}s</button>`
+      : `<button class="wing-btn" data-wact="lockdown" ${state.funds >= SCP_ECONOMY.lockdownCost ? '' : 'disabled'} title="阻断跨翼区连锁突破 15s">封锁闸 ₵${SCP_ECONOMY.lockdownCost}</button>`;
+
+    let mainBtn = '';
+    if (wing.damaged) {
+      mainBtn = `<button class="wing-btn danger" data-wact="repair" ${state.funds >= SCP_ECONOMY.repairWingCost ? '' : 'disabled'}>抢修翼区 ₵${SCP_ECONOMY.repairWingCost}</button>`;
+    } else if (upgDef?.upgradeCost) {
+      const canUpg = techMods.canUpgradeWings && state.funds >= upgDef.upgradeCost;
+      mainBtn = `<button class="wing-btn" data-wact="upgrade" ${canUpg ? '' : 'disabled'} title="${techMods.canUpgradeWings ? '强化本翼区收容性能' : '需先研发科技 F1 翼区工程强化'}">${techMods.canUpgradeWings ? `升Lv${wing.level + 1} ₵${upgDef.upgradeCost}` : '需科技 F1'}</button>`;
+    } else {
+      mainBtn = `<span class="bp-sector-buff">MAX</span>`;
+    }
+
+    mount.innerHTML = `${mainBtn}${lockHtml}`;
+    mount.querySelector('[data-wact="repair"]')?.addEventListener('click', (e) => { e.stopPropagation(); repairWing(code); });
+    mount.querySelector('[data-wact="upgrade"]')?.addEventListener('click', (e) => { e.stopPropagation(); upgradeWing(code); });
+    mount.querySelector('[data-wact="lockdown"]')?.addEventListener('click', (e) => { e.stopPropagation(); activateWingLockdown(code); });
+  });
+}
+
+/* --- 13-Node Tech Tree Modal --- */
+function openTechModal() {
   sound.playClick();
-  renderFacilityRooms();
-  renderB3SupportBay();
-  renderCards();
-  updateEconomyHUD();
+  renderTechModal();
+  $('techModal')?.classList.add('open');
 }
 
+function renderTechModal() {
+  const resBar = $('techResourcesBar');
+  const grid = $('techBranchesGrid');
+  const capMount = $('techCapstoneMount');
+  if (!resBar || !grid || !capMount) return;
+
+  const clearance = getCurrentClearance();
+  resBar.innerHTML = `
+    <span class="tech-res-pill" style="color:var(--gold);">站点预算 ₵${state.funds}</span>
+    <span class="tech-res-pill">O5 评级 Lv.${clearance}/5</span>
+    <span class="tech-res-pill" style="color:#2b5db2;">现实洞察 ${state.insights.reality}</span>
+    <span class="tech-res-pill" style="color:#8a3fc0;">模因洞察 ${state.insights.memetic}</span>
+    <span class="tech-res-pill" style="color:#1b7a75;">逆模因洞察 ${state.insights.antimeme}</span>
+    <span class="tech-res-pill" style="color:#b5322e;">实体洞察 ${state.insights.entity}</span>
+  `;
+
+  grid.innerHTML = '';
+  TECH_BRANCHES.forEach((branch) => {
+    const col = document.createElement('div');
+    col.className = 'tech-branch-col';
+    const nodes = TECH_NODES.filter((n) => n.branch === branch.id);
+    col.innerHTML = `
+      <div class="tech-branch-head" style="color:${branch.accent};">
+        <span>${branch.name}</span>
+        <span style="font-size:10px;opacity:0.78;">${branch.insightLabel}</span>
+      </div>
+    `;
+    nodes.forEach((node) => {
+      const unlocked = state.unlockedTechs.has(node.id);
+      const chk = canUnlockTech(node.id, {
+        funds: state.funds,
+        insights: state.insights,
+        unlockedTechs: state.unlockedTechs,
+        clearance,
+      });
+      const card = document.createElement('div');
+      card.className = `tech-node-card ${unlocked ? 'is-unlocked' : chk.ok ? 'is-ready' : 'is-locked'}`;
+      card.innerHTML = `
+        <div class="tech-node-top">
+          <span>[${node.id}] ${node.name}</span>
+          <span class="tech-node-cost">₵${node.costFunds} · 洞察${node.insightCost}</span>
+        </div>
+        <div class="tech-node-desc">${node.summary}</div>
+        <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>
+          ${unlocked ? '已研发激活' : chk.ok ? '立即研发' : chk.reason}
+        </button>
+      `;
+      if (!unlocked && chk.ok) {
+        card.querySelector('button').addEventListener('click', () => unlockTechNode(node.id));
+      }
+      col.appendChild(card);
+    });
+    grid.appendChild(col);
+  });
+
+  const cap = getTechNode('Z0');
+  const capUnlocked = state.unlockedTechs.has('Z0');
+  const capChk = canUnlockTech('Z0', {
+    funds: state.funds,
+    insights: state.insights,
+    unlockedTechs: state.unlockedTechs,
+    clearance,
+  });
+  capMount.innerHTML = `
+    <div class="tech-capstone-card">
+      <div style="flex:1;min-width:240px;">
+        <div style="font-family:var(--mono);font-size:10px;color:var(--gold-light);font-weight:800;letter-spacing:0.1em;">CAPSTONE PROTOCOL · 主线终极合流节点</div>
+        <div style="font-size:16px;font-weight:900;margin-top:2px;">${cap.name}</div>
+        <div style="font-size:11.5px;color:rgba(248,242,228,0.82);margin-top:3px;">${cap.summary}（需四线均达 T2 + O5 Lv.5 + 洞察 8 + ₵${cap.costFunds}）</div>
+      </div>
+      <button class="btn ${capChk.ok ? 'btn-gold' : ''}" id="btnUnlockCapstone" ${capUnlocked || !capChk.ok ? 'disabled' : ''}>
+        ${capUnlocked ? '已激活零号归档' : capChk.ok ? '启动零号归档协议!' : capChk.reason}
+      </button>
+    </div>
+  `;
+  if (!capUnlocked && capChk.ok) {
+    $('btnUnlockCapstone')?.addEventListener('click', () => unlockTechNode('Z0'));
+  }
+}
+
+function unlockTechNode(nodeId) {
+  const node = getTechNode(nodeId);
+  const clearance = getCurrentClearance();
+  const chk = canUnlockTech(nodeId, {
+    funds: state.funds,
+    insights: state.insights,
+    unlockedTechs: state.unlockedTechs,
+    clearance,
+  });
+  if (!node || !chk.ok) return;
+
+  state.funds -= node.costFunds;
+  state.unlockedTechs.add(node.id);
+  sound.playReveal(node.id === 'Z0' ? 'ALEPH' : 'HE');
+  pushTicker(`[科技研发完成] 已点亮【${node.id} · ${node.name}】！${node.summary}`, 'good');
+  refreshAllManagementUI();
+  renderTechModal();
+
+  if (node.id === 'Z0' && !state.victoryShown) {
+    state.victoryShown = true;
+    setSpeed(0);
+    $('techModal')?.classList.remove('open');
+    $('victoryStats').innerHTML = `
+      <div class="codex-stat-box"><small>通关周期</small><strong>${state.cycle}</strong></div>
+      <div class="codex-stat-box"><small>镇压突破</small><strong>${state.breachesSuppressedThisRun}</strong></div>
+      <div class="codex-stat-box"><small>已点亮科技</small><strong>${state.unlockedTechs.size}/${TECH_NODES.length}</strong></div>
+    `;
+    $('victoryModal')?.classList.add('open');
+  }
+}
+
+/* --- B3 Rest Bay & Direct Procurement Panel --- */
 function slotCardIntoRestBay(card) {
   if (!restBayCanAcceptCard(card)) return false;
   const unit = extractOneFromDesk(card);
   state.restBay.agentCard = unit;
   sound.playStamp();
   pushTicker(`[休养轮休] ${unit.name} 已进入心理休养室恢复理智。`, 'info');
-  renderB3SupportBay();
-  renderCards();
+  refreshAllManagementUI();
   return true;
 }
 
@@ -1017,100 +1265,50 @@ function ejectFromRestBay() {
   const unit = state.restBay.agentCard;
   if (!unit) return;
   state.restBay.agentCard = null;
-  spawnOrStackCard(unit, 560, 694);
+  spawnOrStackCard(unit, 696, 692);
   sound.playClick();
-  renderB3SupportBay();
-  renderCards();
+  refreshAllManagementUI();
 }
 
-function buildRoom(roomId) {
-  const room = state.rooms.find((r) => r.id === roomId);
-  if (!room || room.built) return;
-  if (state.funds < room.buildCost) {
-    pushTicker(`运营经费不足：扩建 ${room.code} 需要 ₵${room.buildCost}。`, 'warn');
-    return;
-  }
-  state.funds -= room.buildCost;
-  room.built = true;
-  room.level = 1;
-  room.damaged = false;
-  sound.playUnlock();
-  pushTicker(`[设施扩建] 已建成 ${room.code}（${room.isolated ? '双层铅壁隔离室' : '常规观测收容室'}），可拖入怪物关押！`, 'good');
-  updateEconomyHUD();
-  renderFacilityRooms();
-  renderB3SupportBay();
-}
-
-function upgradeRoom(roomId) {
-  const room = state.rooms.find((r) => r.id === roomId);
-  if (!room || !room.built || room.level >= 3) return;
-  const upg = getRoomUpgradeDef(room.level);
-  if (state.funds < upg.upgradeCost) {
-    pushTicker(`经费不足：升级 ${room.code} 至 Lv.${room.level + 1} 需要 ₵${upg.upgradeCost}。`, 'warn');
-    return;
-  }
-  state.funds -= upg.upgradeCost;
-  room.level += 1;
-  const nextDef = getRoomUpgradeDef(room.level);
-  sound.playUnlock();
-  spawnRoomFloatPop(room.id, `升级 ${nextDef.label}`);
-  pushTicker(`[设施升级] ${room.code} 已强化为【${nextDef.label}】，产能提升且更耐突破！`, 'good');
-  updateEconomyHUD();
-  renderFacilityRooms();
-  renderB3SupportBay();
-}
-
-function repairRoom(roomId) {
-  const room = state.rooms.find((r) => r.id === roomId);
-  if (!room || !room.damaged) return;
-  const cost = FACILITY_ECONOMY.repairDoorCost;
+function repairRestBay() {
+  if (!state.restBay.damaged) return;
+  const cost = SCP_ECONOMY.repairRestBayCost;
   if (state.funds < cost) {
-    pushTicker(`经费不足：修复 ${room.code} 防爆门需要 ₵${cost}。`, 'warn');
+    pushTicker(`预算不足：抢修心理休养室供电需要 ₵${cost}。`, 'warn');
     return;
   }
   state.funds -= cost;
-  room.damaged = false;
-  room.progress = 0;
+  state.restBay.damaged = false;
   sound.playStamp();
-  spawnRoomFloatPop(room.id, '防爆门已修复');
-  pushTicker(`[设施抢修] ${room.code} 防爆门修复完毕，已恢复自动收容运转！`, 'good');
-  updateEconomyHUD();
-  renderFacilityRooms();
-  renderB3SupportBay();
+  pushTicker('[设施抢修] 心理休养室供电已恢复！', 'good');
+  refreshAllManagementUI();
 }
 
-function upgradeRestBay() {
-  const cur = REST_BAY_UPGRADES[state.restBay.level];
-  if (!cur || !cur.upgradeCost) return;
-  if (state.funds < cur.upgradeCost) {
-    pushTicker(`经费不足：升级心理休养室需要 ₵${cur.upgradeCost}。`, 'warn');
+function buyProcurementItem(itemId) {
+  const item = SCP_ECONOMY.procurementCatalog.find((x) => x.id === itemId);
+  if (!item) return;
+  if (item.reqTech && !state.unlockedTechs.has(item.reqTech)) {
+    pushTicker(`【${item.label}】需先在科技树研发前置科技「${item.reqTech}」！`, 'info');
+    openTechModal();
     return;
   }
-  state.funds -= cur.upgradeCost;
-  state.restBay.level += 1;
-  sound.playUnlock();
-  pushTicker('[设施升级] 心理休养室已升级为 Lv.2 深度安神舱，理智恢复速度大幅提升！', 'good');
-  updateEconomyHUD();
-  renderB3SupportBay();
-}
-
-function recruitPersonnel(kind) {
-  const cost = FACILITY_ECONOMY.recruitCosts[kind];
-  if (!cost || state.funds < cost) {
-    pushTicker(`经费不足：招募该单位需要 ₵${cost || 0}。`, 'warn');
+  if (state.funds < item.cost) {
+    pushTicker(`站点预算不足：采购【${item.label}】需要 ₵${item.cost}。`, 'warn');
     return;
   }
-  state.funds -= cost;
+  state.funds -= item.cost;
   let created = null;
-  if (kind === 'dclass') created = spawnOrStackCard(makeDClassSpec(2), 704, 694);
-  else if (kind === 'agent') created = spawnOrStackCard(makeAgentSpec(), 560, 694);
-  else if (kind === 'mtf') created = spawnOrStackCard(makeMtfSpec(), 620, 694);
+  if (item.id === 'dclass') created = spawnOrStackCard(makeDClassSpec(2), 842, 692);
+  else if (item.id === 'agent') created = spawnOrStackCard(makeAgentSpec(), 710, 692);
+  else if (item.id === 'mtf') created = spawnOrStackCard(makeMtfSpec(), 750, 692);
+  else if (item.kind === 'protocol') {
+    const proto = PROTOCOLS.find((p) => p.id === item.protoId) || PROTOCOLS[0];
+    created = spawnOrStackCard(makeProtocolSpec(proto), 988, 692);
+  }
   sound.playStamp();
-  updateEconomyHUD();
-  renderB3SupportBay();
-  renderFacilityRooms();
+  pushTicker(`[明码采购] 花费 ₵${item.cost}，【${item.label}】已送达 B3 整备区！`, 'good');
+  refreshAllManagementUI();
   if (created?.id) {
-    pushTicker(`[人员招募] 花费 ₵${cost}，【${created.name}】已抵达 B3 整备区待命！`, 'good');
     const el = document.querySelector(`.desk-card[data-card-id="${created.id}"]`);
     if (el) {
       el.classList.add('just-deployed');
@@ -1122,316 +1320,37 @@ function recruitPersonnel(kind) {
 function dispatchBreachResponse() {
   const breachVerb = state.verbs.find((v) => v.kind === 'breach');
   if (!breachVerb) return;
+  const breach = state.breaches.find((b) => b.verbId === breachVerb.id);
+  if (breach && breach.domain === 'antimeme' && !breach.revealed) {
+    const mn = state.cards.find((c) => c.protoId === 'mnestics');
+    if (mn) {
+      triggerMnesticPulse(mn);
+      return;
+    }
+    pushTicker('[隐身突破拦截] 逆模因本体处于认知盲区！请先采购或触发【W级记忆强化剂】显影后再镇压！', 'warn');
+    return;
+  }
+
   const slot = breachVerb.slots[0];
   if (!slot || slot.card) return;
-
-  // Prefer MTF > Agent > Amnestics > D-Class on desk first, then stationed rooms
   const rankCard = (c) => {
     if (!c) return -1;
-    if (c.tier === 'WAW' && c.kind === 'personnel') return 4;
+    if (c.tier === 'WAW' && c.kind === 'personnel') return 5;
+    if (c.kind === 'personnel' && c.equippedEgo) return 4;
     if (c.kind === 'personnel' && c.aspects.includes('suppression')) return 3;
     if (c.protoId === 'amnestics') return 2;
     if (c.kind === 'personnel') return 1;
     return -1;
   };
-
-  const deskCandidates = state.cards.filter((c) => cardMatchesSlot(c, slot)).sort((a, b) => rankCard(b) - rankCard(a));
-  if (deskCandidates.length > 0) {
-    slotCardIntoVerb(deskCandidates[0], breachVerb, slot);
+  const candidates = state.cards.filter((c) => cardMatchesSlot(c, slot)).sort((a, b) => rankCard(b) - rankCard(a));
+  if (candidates.length > 0) {
+    slotCardIntoVerb(candidates[0], breachVerb, slot);
     renderVerbs();
     renderCards();
     renderB3SupportBay();
     return;
   }
-
-  // Pull an on-duty agent from an undamaged room if desk has no responders
-  const roomWithAgent = state.rooms
-    .filter((r) => r.agentCard && cardMatchesSlot(r.agentCard, slot))
-    .sort((a, b) => rankCard(b.agentCard) - rankCard(a.agentCard))[0];
-  if (roomWithAgent) {
-    const responder = roomWithAgent.agentCard;
-    roomWithAgent.agentCard = null;
-    roomWithAgent.progress = 0;
-    slot.card = responder;
-    sound.playStamp();
-    pushTicker(`[紧急出警] 已从 ${roomWithAgent.code} 抽调【${responder.name}】紧急镇压收容突破！`, 'warn');
-    renderFacilityRooms();
-    resolveBreachSuppressed(breachVerb);
-    renderB3SupportBay();
-    return;
-  }
-
-  pushTicker('当前没有可用镇压人员或记忆删除剂！请立即在安保处招募或开后勤补给袋！', 'warn');
-}
-
-function spawnRoomFloatPop(roomId, text, isWarn = false) {
-  const el = document.querySelector(`.facility-room[data-room-id="${roomId}"]`);
-  if (!el) return;
-  const pop = document.createElement('div');
-  pop.className = `room-float-pop ${isWarn ? 'warn' : ''}`;
-  pop.textContent = text;
-  el.appendChild(pop);
-  setTimeout(() => pop.remove(), 1200);
-}
-
-function triggerRoomBreach(room, reason = '稳定度归零') {
-  if (!room || !room.anomalyCard) return;
-  const anomCard = room.anomalyCard;
-  room.anomalyCard = null;
-  room.damaged = true;
-  room.progress = 0;
-
-  if (room.agentCard) {
-    const hurtAgent = room.agentCard;
-    room.agentCard = null;
-    ensureCardSan(hurtAgent);
-    hurtAgent.san = Math.max(0, hurtAgent.san - 25);
-    spawnOrStackCard(hurtAgent, 580, 694);
-  }
-
-  anomCard.originRoomId = room.id;
-  anomCard.x = 520;
-  anomCard.y = 502;
-  state.cards.push(anomCard);
-  spawnRoomFloatPop(room.id, '破门突破!', true);
-  renderFacilityRooms();
-  renderB3SupportBay();
-  spawnBreachVerb(anomCard, `${room.code} ${reason}`);
-}
-
-function adjustRoomAnomalyStability(room, delta, reason = '') {
-  if (!room?.anomalyCard?.anomalyData) return;
-  const a = room.anomalyCard.anomalyData;
-  const prev = a.stability;
-  a.stability = Math.max(0, Math.min(a.maxStability, a.stability + delta));
-  if (a.stability === prev) return;
-  if (delta < 0 && a.stability === 1) {
-    sound.playMemeticGlitch();
-    spawnRoomFloatPop(room.id, '稳度危急 1!', true);
-    pushTicker(`[收容预警] ${room.code} 内 ${room.anomalyCard.name} 稳定度降至 1/${a.maxStability}（${reason}）！`, 'warn');
-  } else if (a.stability <= 0) {
-    triggerRoomBreach(room, reason || '稳定度归零');
-    return;
-  }
-  renderFacilityRooms();
-}
-
-function renderFacilityRooms() {
-  const g1 = $('roomsGridB1');
-  const g2 = $('roomsGridB2');
-  if (!g1 || !g2) return;
-  g1.innerHTML = '';
-  g2.innerHTML = '';
-  roomDioramaCanvases.clear();
-
-  const dragCard = state.dragging ? state.cards.find((c) => c.id === state.dragging.cardId) : null;
-
-  state.rooms.forEach((room) => {
-    const mount = room.wing === 'B1' ? g1 : g2;
-    const el = document.createElement('div');
-    const acceptKind = dragCard ? roomCanAcceptCard(room, dragCard) : null;
-    const isWorking = Boolean(room.built && !room.damaged && room.anomalyCard && room.agentCard);
-
-    el.className = `facility-room ${room.isolated ? 'is-isolated' : ''} ${!room.built ? 'room-unbuilt' : ''} ${room.damaged ? 'room-damaged' : ''} ${isWorking ? 'room-working' : ''} ${acceptKind ? 'room-accept' : ''}`;
-    el.dataset.roomId = room.id;
-
-    if (!room.built) {
-      const canAfford = state.funds >= room.buildCost;
-      el.innerHTML = `
-        <div class="room-unbuilt-code">${room.code} · 空置蓝图位</div>
-        <div class="room-unbuilt-desc">${room.isolated ? '双层铅壁隔离舱<br/>阻断模因 · 抗高危' : '常规观测收容舱<br/>自动产电速度 +20%'}</div>
-        <button class="room-build-btn" ${canAfford ? '' : 'disabled'}>+ 扩建收容室 ₵${room.buildCost}</button>
-      `;
-      el.querySelector('.room-build-btn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        buildRoom(room.id);
-      });
-      mount.appendChild(el);
-      return;
-    }
-
-    const upg = getRoomUpgradeDef(room.level);
-    const canUpgrade = room.level < 3 && state.funds >= upg.upgradeCost;
-    const headActionHtml = room.damaged
-      ? `<button class="room-mini-btn danger" data-act="repair" ${state.funds >= FACILITY_ECONOMY.repairDoorCost ? '' : 'disabled'}>修门 ₵${FACILITY_ECONOMY.repairDoorCost}</button>`
-      : room.level < 3
-        ? `<button class="room-mini-btn" data-act="upgrade" ${canUpgrade ? '' : 'disabled'} title="升级防爆门与收容力场">升Lv${room.level + 1} ₵${upg.upgradeCost}</button>`
-        : `<span class="room-lv-tag">MAX</span>`;
-
-    if (room.damaged) {
-      const anomNote = room.anomalyCard ? `已押回：${room.anomalyCard.name}` : '防爆门已被突破撞毁';
-      el.innerHTML = `
-        <div class="room-head">
-          <span class="room-code-pill">${room.code} <span class="room-lv-tag">Lv.${room.level}</span></span>
-          ${headActionHtml}
-        </div>
-        <div class="room-damaged-banner">
-          <div>BREACHED · 门锁损毁</div>
-          <div style="font-weight:600;font-size:9.5px;color:var(--ink-soft);">${anomNote}</div>
-          <button class="room-mini-btn danger" data-act="repair" ${state.funds >= FACILITY_ECONOMY.repairDoorCost ? '' : 'disabled'}>立即抢修 ₵${FACILITY_ECONOMY.repairDoorCost}</button>
-        </div>
-      `;
-      el.querySelectorAll('[data-act="repair"]').forEach((btn) =>
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          repairRoom(room.id);
-        })
-      );
-      mount.appendChild(el);
-      return;
-    }
-
-    // Anomaly Slot HTML
-    let anomHtml = `
-      <div class="room-anom-slot is-empty" data-slot="anomaly" title="拖入异常卡关押，或点击快速入室">
-        <span>+ 拖入怪物关押</span>
-        <span style="font-size:9px;font-weight:600;opacity:0.75;">点击可快速入室</span>
-      </div>
-    `;
-    if (room.anomalyCard?.anomalyData) {
-      const ac = room.anomalyCard;
-      const ad = ac.anomalyData;
-      anomHtml = `
-        <div class="room-anom-slot" data-slot="anomaly" data-tier="${ad.tier}" title="点击检视 1:2 3D 实体档案卡">
-          <span class="room-tier-chip" data-tier="${ad.tier}">${ad.tier}${ac.level > 1 ? ` Lv.${ac.level}` : ''}</span>
-          <button class="room-eject-x" data-eject="anomaly" title="移出至桌面（用于交叉研究/交涉）">×</button>
-          <canvas class="room-anom-canvas" width="96" height="52"></canvas>
-          <div class="room-anom-bar">
-            <span class="room-anom-name">${ac.name}</span>
-            <span class="room-stab-badge ${ad.stability <= 1 ? 'warn' : ''}">稳 ${ad.stability}/${ad.maxStability}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    // Agent Slot HTML
-    let agentHtml = `
-      <div class="room-agent-slot" data-slot="agent" title="拖入特工/D级驻守自动产电，或点击快速派驻">
-        <span class="room-slot-placeholder">+ 派驻特工</span>
-      </div>
-    `;
-    if (room.agentCard) {
-      const ag = room.agentCard;
-      ensureCardSan(ag);
-      const sanPct = Math.max(0, Math.min(100, (ag.san / ag.maxSan) * 100));
-      const sanCls = sanLevelClass(ag);
-      agentHtml = `
-        <div class="room-agent-slot filled" data-slot="agent" title="驻守中：SAN ${Math.round(ag.san)}/${ag.maxSan}">
-          <button class="room-eject-x" data-eject="agent" title="撤下至桌面（去休养室回理智）">×</button>
-          <div class="room-agent-name">${ag.name}</div>
-          <div class="san-bar-track"><i class="san-bar-fill ${sanCls}" data-room-san="${room.id}" style="width:${sanPct.toFixed(0)}%"></i></div>
-        </div>
-      `;
-    }
-
-    // Device Slot HTML
-    let devHtml = `
-      <div class="room-dev-slot" data-slot="device" title="可选加装协议或 E.G.O">
-        <span class="room-slot-placeholder">+装备</span>
-      </div>
-    `;
-    if (room.deviceCard) {
-      devHtml = `
-        <div class="room-dev-slot filled" data-slot="device" title="${room.deviceCard.name}">
-          <button class="room-eject-x" data-eject="device" title="卸下装备">×</button>
-          <div class="room-dev-label">${room.deviceCard.name.slice(0, 4)}</div>
-        </div>
-      `;
-    }
-
-    const expected = computeRoomYield(room);
-    const statusText = isWorking
-      ? `运转中 +${expected.energy}PE/+₵${expected.funds}`
-      : room.anomalyCard
-        ? '待派驻特工'
-        : '空闲待关押';
-
-    el.innerHTML = `
-      <div class="room-head">
-        <span class="room-code-pill">${room.code} <span class="room-lv-tag">Lv.${room.level}</span></span>
-        ${headActionHtml}
-      </div>
-      ${anomHtml}
-      <div class="room-crew-row">
-        ${agentHtml}
-        ${devHtml}
-      </div>
-      <div class="room-prod-foot">
-        <div class="room-prod-meta">
-          <span>${statusText}</span>
-          <span data-room-pct="${room.id}">${isWorking ? `${Math.round(room.progress * 100)}%` : '—'}</span>
-        </div>
-        <div class="room-prod-track"><div class="room-prod-fill" data-room-prog="${room.id}" style="width:${(room.progress * 100).toFixed(1)}%"></div></div>
-      </div>
-    `;
-
-    // Render live pixel containment monitor canvas if anomaly housed
-    if (room.anomalyCard?.anomalyData) {
-      const rcv = el.querySelector('.room-anom-canvas');
-      if (rcv) {
-        roomDioramaCanvases.set(room.id, rcv);
-        renderStyledDiorama(rcv, room.anomalyCard.anomalyData, state.tick);
-      }
-    }
-
-    // Bind upgrade button
-    el.querySelector('[data-act="upgrade"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      upgradeRoom(room.id);
-    });
-
-    // Bind eject buttons
-    el.querySelectorAll('[data-eject]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        ejectFromRoom(room, btn.dataset.eject);
-      });
-    });
-
-    // Bind slot clicks (inspect occupied anomaly OR 1-tap quick assign from desk!)
-    el.querySelector('[data-slot="anomaly"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (room.anomalyCard) {
-        openInspectorDrawer(room.anomalyCard.id);
-        return;
-      }
-      const pick =
-        state.cards.find((c) => c.id === state.selectedCardId && roomCanAcceptCard(room, c) === 'anomaly') ||
-        state.cards.find((c) => roomCanAcceptCard(room, c) === 'anomaly');
-      if (pick) slotCardIntoRoom(pick, room, 'anomaly');
-      else pushTicker('桌面暂无待关押的异常卡，可在顶部卡包架购包抽新怪物！', 'info');
-    });
-
-    el.querySelector('[data-slot="agent"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (room.agentCard) {
-        ejectFromRoom(room, 'agent');
-        return;
-      }
-      const pick =
-        state.cards.find((c) => c.id === state.selectedCardId && roomCanAcceptCard(room, c) === 'agent') ||
-        state.cards
-          .filter((c) => roomCanAcceptCard(room, c) === 'agent')
-          .sort((a, b) => (b.san || 100) - (a.san || 100))[0];
-      if (pick) slotCardIntoRoom(pick, room, 'agent');
-      else pushTicker('桌面暂无空闲人员，可在 B3 安保处招募或从休养室撤回！', 'info');
-    });
-
-    el.querySelector('[data-slot="device"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (room.deviceCard) {
-        ejectFromRoom(room, 'device');
-        return;
-      }
-      const pick =
-        state.cards.find((c) => c.id === state.selectedCardId && roomCanAcceptCard(room, c) === 'device') ||
-        state.cards.find((c) => roomCanAcceptCard(room, c) === 'device');
-      if (pick) slotCardIntoRoom(pick, room, 'device');
-      else pushTicker('可将稳定锚 / 法拉第笼 / E.G.O 拖入此改装槽强化收容室。', 'info');
-    });
-
-    mount.appendChild(el);
-  });
+  pushTicker('当前桌面没有可用镇压人员或记忆删除剂！请立刻在 B3 采购栏紧急征召！', 'warn');
 }
 
 function renderB3SupportBay() {
@@ -1439,16 +1358,18 @@ function renderB3SupportBay() {
   if (!bay) return;
   const dragCard = state.dragging ? state.cards.find((c) => c.id === state.dragging.cardId) : null;
   const restAccepts = Boolean(dragCard && restBayCanAcceptCard(dragCard));
-  const restDef = REST_BAY_UPGRADES[state.restBay.level] || REST_BAY_UPGRADES[1];
-  const hasBreach = state.verbs.some((v) => v.kind === 'breach');
+  const techMods = getCurrentTechMods();
+  const hasBreach = state.breaches.length > 0 || state.verbs.some((v) => v.kind === 'breach');
 
-  let restSlotHtml = `
-    <div class="b3-rest-slot" id="b3RestSlot" title="拖入低理智特工自动恢复 SAN，或点击送入最疲惫特工">
-      <div style="font-size:10px;font-weight:800;color:#215b46;">+ 拖入低SAN特工</div>
-      <div style="font-size:9px;color:var(--muted);">每秒恢复 +${restDef.sanPerSec} SAN</div>
-    </div>
-  `;
-  if (state.restBay.agentCard) {
+  let restSlotHtml = '';
+  if (state.restBay.damaged) {
+    restSlotHtml = `
+      <div class="b3-rest-slot" style="border-color:var(--stamp-red);background:rgba(181,50,46,0.08);">
+        <div style="font-size:10px;font-weight:800;color:var(--stamp-red);">断电受损 · 暂停回SAN</div>
+        <button class="b3-hire-btn breach-dispatch" id="btnRepairRest" ${state.funds >= SCP_ECONOMY.repairRestBayCost ? '' : 'disabled'}>抢修供电 ₵${SCP_ECONOMY.repairRestBayCost}</button>
+      </div>
+    `;
+  } else if (state.restBay.agentCard) {
     const ag = state.restBay.agentCard;
     ensureCardSan(ag);
     const pct = Math.max(0, Math.min(100, (ag.san / ag.maxSan) * 100));
@@ -1456,168 +1377,313 @@ function renderB3SupportBay() {
     restSlotHtml = `
       <div class="b3-rest-slot filled" id="b3RestSlot">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-          <strong style="font-size:10.5px;color:var(--ink);">${ag.name}</strong>
+          <strong style="font-size:10px;color:var(--ink);">${ag.name}</strong>
           <span style="font-family:var(--mono);font-size:9px;font-weight:800;color:#215b46;" id="b3RestSanTxt">${Math.round(ag.san)}/${ag.maxSan}</span>
         </div>
         <div class="san-bar-track"><i class="san-bar-fill" id="b3RestSanFill" style="width:${pct.toFixed(0)}%"></i></div>
-        <button class="b3-hire-btn" id="btnEjectRest" style="justify-content:center;margin-top:2px;">${full ? '理智已满 · 归队' : '提前撤出归队'}</button>
+        <button class="b3-hire-btn" id="btnEjectRest" style="justify-content:center;margin-top:2px;">${full ? '理智已满 · 归队' : '撤出归队'}</button>
+      </div>
+    `;
+  } else {
+    restSlotHtml = `
+      <div class="b3-rest-slot" id="b3RestSlot" title="拖入低SAN特工自动恢复，或点击送入最疲惫特工">
+        <div style="font-size:10px;font-weight:800;color:#215b46;">+ 拖入低SAN特工</div>
+        <div style="font-size:9px;color:var(--muted);">+${techMods.restRatePerSec} SAN/秒</div>
       </div>
     `;
   }
 
+  const procBtns = SCP_ECONOMY.procurementCatalog
+    .map((item) => {
+      const unlocked = !item.reqTech || state.unlockedTechs.has(item.reqTech);
+      const canBuy = unlocked && state.funds >= item.cost;
+      return `
+        <button class="b3-proc-btn ${unlocked ? '' : 'is-locked'}" data-buy="${item.id}" ${unlocked && !canBuy ? 'disabled' : ''} title="${item.desc}">
+          <span>${item.label}</span>
+          <span>${unlocked ? `₵${item.cost}` : `锁 ${item.reqTech}`}</span>
+        </button>
+      `;
+    })
+    .join('');
+
   bay.innerHTML = `
     <div class="b3-facility-card ${restAccepts ? 'room-accept' : ''}" id="b3RestBayCard">
       <div class="b3-fac-title">
-        <span>心理休养室 Lv.${state.restBay.level}</span>
-        ${restDef.upgradeCost ? `<button class="room-mini-btn" id="btnUpgRest" ${state.funds >= restDef.upgradeCost ? '' : 'disabled'}>升Lv2 ₵${restDef.upgradeCost}</button>` : '<span class="room-lv-tag">MAX</span>'}
+        <span>心理休养室</span>
+        <span class="room-lv-tag">${state.unlockedTechs.has('F2') ? 'Lv.2' : 'Lv.1'}</span>
       </div>
       ${restSlotHtml}
     </div>
-    <div class="b3-facility-card" id="b3SecOfficeCard">
+    <div class="b3-facility-card" id="b3ProcCard">
       <div class="b3-fac-title">
-        <span>安保招募处</span>
-        <span style="color:var(--gold);">₵${state.funds}</span>
+        <span>站点明码采购栏</span>
+        <span style="color:var(--gold);">预算 ₵${state.funds}</span>
       </div>
-      <div class="b3-recruit-list">
-        ${hasBreach ? `<button class="b3-hire-btn breach-dispatch" id="btnQuickBreach">紧急出警镇压突破!</button>` : ''}
-        <button class="b3-hire-btn" data-hire="agent" ${state.funds >= FACILITY_ECONOMY.recruitCosts.agent ? '' : 'disabled'}><span>+ 雇佣特工</span><span>₵${FACILITY_ECONOMY.recruitCosts.agent}</span></button>
-        <button class="b3-hire-btn" data-hire="dclass" ${state.funds >= FACILITY_ECONOMY.recruitCosts.dclass ? '' : 'disabled'}><span>+ 补充 D 级 ×2</span><span>₵${FACILITY_ECONOMY.recruitCosts.dclass}</span></button>
-        <button class="b3-hire-btn" data-hire="mtf" ${state.funds >= FACILITY_ECONOMY.recruitCosts.mtf ? '' : 'disabled'}><span>+ 调遣 MTF 机动队</span><span>₵${FACILITY_ECONOMY.recruitCosts.mtf}</span></button>
+      <div class="b3-proc-grid">
+        ${hasBreach ? `<button class="b3-proc-btn breach-span" id="btnQuickBreach">紧急出警镇压突破!（当前 ${state.breaches.length} 处失控）</button>` : ''}
+        ${procBtns}
       </div>
     </div>
   `;
 
-  $('btnUpgRest')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    upgradeRestBay();
-  });
-  $('btnEjectRest')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    ejectFromRestBay();
-  });
-  if (!state.restBay.agentCard) {
+  $('btnRepairRest')?.addEventListener('click', (e) => { e.stopPropagation(); repairRestBay(); });
+  $('btnEjectRest')?.addEventListener('click', (e) => { e.stopPropagation(); ejectFromRestBay(); });
+  if (!state.restBay.agentCard && !state.restBay.damaged) {
     $('b3RestSlot')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const tired = state.cards
         .filter((c) => restBayCanAcceptCard(c))
         .sort((a, b) => (a.san ?? 100) - (b.san ?? 100))[0];
       if (tired) slotCardIntoRestBay(tired);
-      else pushTicker('桌面暂无空闲人员可送入休养室（可先从收容室点 × 撤下低理智特工）。', 'info');
+      else pushTicker('桌面暂无待命人员可送入休养室。', 'info');
     });
   }
-  $('btnQuickBreach')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    dispatchBreachResponse();
-  });
-  bay.querySelectorAll('[data-hire]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      recruitPersonnel(btn.dataset.hire);
-    });
+  $('btnQuickBreach')?.addEventListener('click', (e) => { e.stopPropagation(); dispatchBreachResponse(); });
+  bay.querySelectorAll('[data-buy]').forEach((btn) => {
+    btn.addEventListener('click', (e) => { e.stopPropagation(); buyProcurementItem(btn.dataset.buy); });
   });
 }
 
-function stepFacilitySimulation(simDt) {
-  // 1. Rest Bay SAN recovery
-  if (state.restBay.agentCard) {
+/* --- Direct Card-on-Card Fieldwork, Amnestics & E.G.O Equipping --- */
+function canStartFieldwork(anomCard, agentCard) {
+  if (!anomCard || !agentCard) return false;
+  if (anomCard.kind !== 'anomaly' || !anomCard.anomalyData || anomCard.anomalyData.breached) return false;
+  if (isCardCloakedAntimeme(anomCard)) return false;
+  if (agentCard.kind !== 'personnel') return false;
+  if (state.fieldworks.some((f) => f.anomalyId === anomCard.id)) return false;
+  return true;
+}
+
+function startFieldwork(anomCard, agentCard) {
+  if (!canStartFieldwork(anomCard, agentCard)) return false;
+  const worker = extractOneFromDesk(agentCard);
+  ensureCardSan(worker);
+  const sec = getCardSector(anomCard);
+  const wing = sec && state.wings[sec.code] ? state.wings[sec.code] : null;
+  const b1Speed = wing && wing.code === 'B1' && !wing.damaged
+    ? (SCP_ECONOMY.wingUpgrades.B1[wing.level]?.fieldworkSpeedMult || 1.2)
+    : 1.0;
+  const egoSpeed = worker.equippedEgo ? 1.5 : 1.0;
+  const duration = Math.max(2.4, SCP_ECONOMY.fieldworkDurationSec / (b1Speed * egoSpeed));
+
+  touchAntimemeCard(anomCard);
+  state.fieldworks.push({
+    id: uid('fw'),
+    anomalyId: anomCard.id,
+    agentCard: worker,
+    elapsed: 0,
+    duration,
+  });
+  sound.playStamp();
+  pushTicker(`[现场巡检] ${worker.name} 已进入 ${anomCard.name} 开展观测与稳态维护（${duration.toFixed(1)}s）！`, 'info');
+  refreshAllManagementUI();
+  return true;
+}
+
+function completeFieldwork(fw) {
+  const anomCard = state.cards.find((c) => c.id === fw.anomalyId);
+  const worker = fw.agentCard;
+  ensureCardSan(worker);
+  if (!anomCard || !anomCard.anomalyData) {
+    spawnOrStackCard(worker, 696, 692);
+    return;
+  }
+
+  const ad = anomCard.anomalyData;
+  const domain = getAnomalyDomain(ad);
+  const domLabel = DOMAIN_META[domain]?.short || '异常';
+  const techMods = getCurrentTechMods();
+  const sec = getCardSector(anomCard);
+  const wing = sec && state.wings[sec.code] ? state.wings[sec.code] : null;
+  const b2SanMult = wing && wing.code === 'B2' && !wing.damaged
+    ? (SCP_ECONOMY.wingUpgrades.B2[wing.level]?.sanMult || 0.85)
+    : 1.0;
+  const sraSanMult = state.spatial.humeShielded?.has(anomCard.id) ? 0.72 : 1.0;
+  const egoSanMult = worker.equippedEgo ? 0.5 : 1.0;
+
+  // 1. Restore stability +1
+  if (!ad.breached && ad.stability < ad.maxStability) {
+    ad.stability = Math.min(ad.maxStability, ad.stability + 1);
+  }
+
+  // 2. Decrypt [REDACTED] rule -> Research Grant ₵ + Domain Insight +1!
+  const hidden = ad.rules.find((r) => !r.revealed);
+  let grant = 0;
+  if (hidden) {
+    hidden.revealed = true;
+    ad.observation = Math.min(3, ad.observation + 1);
+    grant = SCP_ECONOMY.tierDecryptGrant[ad.tier] || 60;
+    state.funds += grant;
+    addDomainInsight(domain, 1);
+    sound.playReveal(ad.tier);
+    spawnCardFloatPop(anomCard.id, `+₵${grant} · ${domLabel}洞察+1`);
+    pushTicker(
+      `[解密拨款] ${worker.name} 揭开 ${anomCard.name} 1 条黑条（${ad.observation}/3），研究部批复 +₵${grant} 与【${domLabel}洞察 +1】！`,
+      'good',
+    );
+  } else {
+    grant = SCP_ECONOMY.tierMaintGrant[ad.tier] || 24;
+    state.funds += grant;
+    if (Math.random() < 0.35) addDomainInsight(domain, 1);
+    sound.playClick();
+    spawnCardFloatPop(anomCard.id, `稳度+1 · +₵${grant}`);
+    pushTicker(`[巡检完成] ${worker.name} 稳固了 ${anomCard.name}，获维护津贴 +₵${grant}。`, 'good');
+  }
+
+  // 3. SAN Drain & Panic Consequence
+  const rawDrain = SCP_ECONOMY.tierFieldSanDrain[ad.tier] || 14;
+  const finalDrain = Math.max(3, Math.round(rawDrain * techMods.sanDrainMult * b2SanMult * sraSanMult * egoSanMult));
+  worker.san = Math.max(0, worker.san - finalDrain);
+
+  if (worker.san <= 0) {
+    spawnOrStackCard(worker, 696, 692);
+    sound.playAlarm();
+    spawnCardFloatPop(anomCard.id, `${worker.name} 崩溃! 稳-2`, true);
+    pushTicker(`[理智崩溃] ${worker.name} 巡检 ${anomCard.name} 时 SAN 归零逃回 B3！引发剧烈震荡（稳度 -2）！`, 'warn');
+    adjustAnomalyStability(anomCard, -2, '特工巡检理智崩溃');
+  } else {
+    spawnOrStackCard(worker, anomCard.x + 135, Math.min(692, anomCard.y + 40));
+  }
+}
+
+function applyAmnesticsToCard(amnCard, targetCard) {
+  if (!amnCard || amnCard.protoId !== 'amnestics' || !targetCard) return false;
+  if (targetCard.kind === 'anomaly' && targetCard.anomalyData && !targetCard.anomalyData.breached) {
+    extractOneFromDesk(amnCard);
+    const ad = targetCard.anomalyData;
+    ad.stability = Math.min(ad.maxStability, ad.stability + 1);
+    recordDiscovery('work_safe_amnestics', '记忆删除剂紧急稳控异常');
+    sound.playUnlock();
+    spawnCardFloatPop(targetCard.id, '稳度 +1');
+    pushTicker(`[记忆清洗] 对 ${targetCard.name} 注入 A级记忆删除剂，稳定度立刻恢复至 ${ad.stability}/${ad.maxStability}！`, 'good');
+    refreshAllManagementUI();
+    return true;
+  }
+  if (targetCard.kind === 'personnel') {
+    extractOneFromDesk(amnCard);
+    ensureCardSan(targetCard);
+    targetCard.san = targetCard.maxSan;
+    sound.playUnlock();
+    spawnCardFloatPop(targetCard.id, 'SAN 100%');
+    pushTicker(`[创伤清洗] ${targetCard.name} 服用 A级记忆删除剂，理智瞬间回满！`, 'good');
+    refreshAllManagementUI();
+    return true;
+  }
+  return false;
+}
+
+function equipEgoToAgent(egoCard, agentCard) {
+  if (!egoCard || egoCard.kind !== 'ego' || !agentCard || agentCard.kind !== 'personnel') return false;
+  const techMods = getCurrentTechMods();
+  if (!techMods.canEquipEgo) {
+    pushTicker('请先在【科技树】点亮「C2 · 异常逆向 E.G.O 穿戴」才能将 E.G.O 装备给特工！', 'info');
+    openTechModal();
+    return false;
+  }
+  extractOneFromDesk(egoCard);
+  agentCard.equippedEgo = egoCard.name.replace(/^E\.G\.O\s*·\s*/, '');
+  if (!agentCard.aspects.includes('ego')) agentCard.aspects.push('ego');
+  if (!agentCard.aspects.includes('suppression')) agentCard.aspects.push('suppression');
+  recordDiscovery('work_with_ego', '特工穿戴逆向 E.G.O 武装');
+  sound.playReveal('WAW');
+  spawnCardFloatPop(agentCard.id, `已武装 ${agentCard.equippedEgo}`);
+  pushTicker(`[E.G.O 武装] ${agentCard.name} 穿戴了【${agentCard.equippedEgo}】！巡检 +50%、SAN 损耗减半、无惧高危镇压！`, 'good');
+  refreshAllManagementUI();
+  return true;
+}
+
+function revealAntimemeWithMnestics(mnCard, anomCard) {
+  if (!mnCard || mnCard.protoId !== 'mnestics' || !anomCard) return false;
+  const breach = state.breaches.find((b) => b.anomalyId === anomCard.id && b.domain === 'antimeme' && !b.revealed);
+  if (breach) {
+    extractOneFromDesk(mnCard);
+    breach.revealed = true;
+    recordDiscovery('work_mnestics_antimeme', 'W级记忆强化剂锁定逆模因');
+    sound.playMnesticPulse();
+    spawnCardFloatPop(anomCard.id, '本体已显影!');
+    pushTicker(`[逆模因锁定] W级记忆强化剂照出了 ${anomCard.name} 的真实位置，立刻派兵镇压！`, 'good');
+    refreshAllManagementUI();
+    return true;
+  }
+  if (anomCard.anomalyData?.metaTrait === 'antimeme') {
+    extractOneFromDesk(mnCard);
+    touchAntimemeCard(anomCard);
+    const lockCycles = ANTIMEME_CONFIG.mnesticPulseLockCycles * (getCurrentTechMods().mnesticLockMult || 1);
+    anomCard.antimemeState.mnesticLockCycles = lockCycles;
+    recordDiscovery('work_mnestics_antimeme', 'W级记忆强化剂锁定逆模因');
+    sound.playMnesticPulse();
+    spawnCardFloatPop(anomCard.id, `显影锁定 ${lockCycles}期`);
+    refreshAllManagementUI();
+    return true;
+  }
+  return false;
+}
+
+function stepFieldworkAndFacilities(simDt) {
+  const techMods = getCurrentTechMods();
+  let needsRefresh = false;
+
+  // 1. Wing emergency lockdown timers
+  ['B1', 'B2'].forEach((code) => {
+    const w = state.wings[code];
+    if (w && w.lockdownLeft > 0) {
+      w.lockdownLeft = Math.max(0, w.lockdownLeft - simDt);
+      if (w.lockdownLeft === 0) {
+        pushTicker(`[封锁解除] ${code} 翼区紧急防爆闸已自动升起。`, 'info');
+        needsRefresh = true;
+      } else {
+        const btn = document.querySelector(`#wingControls${code} .lockdown-on`);
+        if (btn) btn.textContent = `封锁中 ${Math.ceil(w.lockdownLeft)}s`;
+      }
+    }
+  });
+
+  // 2. Rest Bay SAN recovery
+  if (state.restBay.agentCard && !state.restBay.damaged) {
     const ag = state.restBay.agentCard;
     ensureCardSan(ag);
-    const rate = (REST_BAY_UPGRADES[state.restBay.level] || REST_BAY_UPGRADES[1]).sanPerSec;
     if (ag.san < ag.maxSan) {
-      const wasBelow = ag.san < ag.maxSan;
-      ag.san = Math.min(ag.maxSan, ag.san + rate * simDt);
+      ag.san = Math.min(ag.maxSan, ag.san + techMods.restRatePerSec * simDt);
       const fill = $('b3RestSanFill');
       const txt = $('b3RestSanTxt');
       if (fill) fill.style.width = `${((ag.san / ag.maxSan) * 100).toFixed(0)}%`;
       if (txt) txt.textContent = `${Math.round(ag.san)}/${ag.maxSan}`;
-      if (wasBelow && ag.san >= ag.maxSan) {
+      if (ag.san >= ag.maxSan) {
         sound.playUnlock();
         pushTicker(`[休养完毕] ${ag.name} 理智已完全恢复！`, 'good');
-        renderB3SupportBay();
+        needsRefresh = true;
       }
     }
   }
 
-  // 2. Automated Containment Room Production & Breach Risk
-  let needsFullRoomRender = false;
-  for (const room of state.rooms) {
-    if (!room.built || room.damaged || !room.anomalyCard || !room.agentCard) continue;
-    const dur = computeRoomWorkDuration(room);
-    room.progress += simDt / dur;
-
-    const fillEl = document.querySelector(`[data-room-prog="${room.id}"]`);
-    const pctEl = document.querySelector(`[data-room-pct="${room.id}"]`);
-    if (fillEl) fillEl.style.width = `${Math.min(100, room.progress * 100).toFixed(1)}%`;
-    if (pctEl) pctEl.textContent = `${Math.min(100, Math.round(room.progress * 100))}%`;
-
-    if (room.progress >= 1) {
-      room.progress = 0;
-      room.cyclesCompleted += 1;
-      const ac = room.anomalyCard;
-      const ad = ac.anomalyData;
-      const ag = room.agentCard;
-      ensureCardSan(ag);
-
-      // Produce Energy & Funds automatically!
-      const { energy, funds } = computeRoomYield(room);
-      state.funds += funds;
-      spawnOrStackCard(makeEnergySpec(energy, `${room.code} 自动产出`), 1136, 694);
-      updateEconomyHUD();
-      spawnRoomFloatPop(room.id, `+${energy} PE  +₵${funds}`);
-      sound.playClick();
-
-      // Gradually decrypt anomaly dossier rules!
-      const hidden = ad.rules.find((r) => !r.revealed);
-      if (hidden) {
-        hidden.revealed = true;
-        ad.observation = Math.min(3, ad.observation + 1);
-        pushTicker(`[自动解密] ${room.code} 内的 ${ac.name} 揭开了 1 条 [数据删除] 禁忌（解密 ${ad.observation}/3）！`, 'good');
-      }
-
-      // Agent SAN drain
-      const sanLoss = computeRoomSanDrain(room);
-      ag.san = Math.max(0, ag.san - sanLoss);
-      if (ag.san <= 0) {
-        room.agentCard = null;
-        spawnOrStackCard(ag, 580, 694);
-        sound.playAlarm();
-        spawnRoomFloatPop(room.id, `${ag.name} 崩溃!`, true);
-        pushTicker(`[理智崩溃] ${room.code} 驻守员 ${ag.name} SAN 归零逃离岗位，引发收容剧烈震荡！请送入心理休养室！`, 'warn');
-        adjustRoomAnomalyStability(room, -2, '驻守特工理智崩溃');
-        needsFullRoomRender = true;
-        continue;
-      }
-
-      // Room stability maintenance vs high-tier pressure
-      const upg = getRoomUpgradeDef(room.level);
-      const hasSra = room.deviceCard?.protoId === 'sra' || room.deviceCard?.protoId === 'amnestics';
-      const hasFaraday = room.deviceCard?.protoId === 'faraday';
-      const unshieldedMemetic = ad.metaTrait === 'memetic' && !room.isolated && !hasFaraday;
-
-      if (unshieldedMemetic) {
-        adjustRoomAnomalyStability(room, -1, '未隔离模因反噬');
-        needsFullRoomRender = true;
-        continue;
-      }
-
-      if (hasSra && ad.stability < ad.maxStability && Math.random() < 0.65) {
-        ad.stability += 1;
-      } else if (upg.autoHealEvery > 0 && room.cyclesCompleted % upg.autoHealEvery === 0 && ad.stability < ad.maxStability) {
-        ad.stability += 1;
-      } else {
-        const baseChance = FACILITY_ECONOMY.tierPressureChance[ad.tier] || 0.12;
-        const finalChance = baseChance * upg.pressureMult * (room.isolated ? 0.55 : 1) * (hasSra ? 0.35 : 1);
-        if (Math.random() < finalChance) {
-          adjustRoomAnomalyStability(room, -1, '收容室压力波动');
-        }
-      }
-      needsFullRoomRender = true;
+  // 3. On-Card Fieldwork Inspections
+  for (let i = state.fieldworks.length - 1; i >= 0; i--) {
+    const fw = state.fieldworks[i];
+    fw.elapsed += simDt;
+    const fill = document.querySelector(`[data-fw-fill="${fw.anomalyId}"]`);
+    const remEl = document.querySelector(`[data-fw-rem="${fw.anomalyId}"]`);
+    if (fill) fill.style.width = `${Math.min(100, (fw.elapsed / fw.duration) * 100).toFixed(1)}%`;
+    if (remEl) remEl.textContent = `${Math.max(0, fw.duration - fw.elapsed).toFixed(1)}s`;
+    if (fw.elapsed >= fw.duration) {
+      state.fieldworks.splice(i, 1);
+      completeFieldwork(fw);
+      needsRefresh = true;
     }
   }
-  if (needsFullRoomRender) {
-    renderFacilityRooms();
-    renderB3SupportBay();
-  }
+
+  // 4. Multi-Stage Breach Cascade Pulses
+  stepBreachCascades(simDt);
+
+  if (needsRefresh) refreshAllManagementUI();
+}
+
+function refreshAllManagementUI() {
+  updateEconomyHUD();
+  renderWingControls();
+  renderB3SupportBay();
+  renderPackShelf();
+  renderVerbs();
+  renderCards();
 }
 
 function updateVerbTimersDOM() {
@@ -1652,6 +1718,7 @@ function renderCards() {
     const isAntimeme = card.kind === 'anomaly' && card.anomalyData?.metaTrait === 'antimeme';
     const isBreached = card.kind === 'anomaly' && card.anomalyData?.breached;
     const isLowStability = card.kind === 'anomaly' && !isBreached && card.anomalyData.stability <= 1;
+    const isEquipDamaged = card.kind === 'protocol' && Boolean(card.damaged);
 
     el.className = [
       'desk-card',
@@ -1661,6 +1728,7 @@ function renderCards() {
       isAntimeme ? 'is-antimeme' : '',
       isBreached ? 'is-breached' : '',
       isLowStability ? 'is-low-stability' : '',
+      isEquipDamaged ? 'is-equip-damaged' : '',
     ].filter(Boolean).join(' ');
 
     el.dataset.cardId = card.id;
@@ -1670,14 +1738,40 @@ function renderCards() {
     if (card.z) el.style.zIndex = String(card.z);
 
     let artHtml = '';
+    let overlayHtml = '';
     if (card.kind === 'anomaly') {
       const a = card.anomalyData;
       const w = WEATHERS[a.breached ? 'embers' : a.weather] || WEATHERS.clear;
+      const sec = getCardSector(card);
+      const wing = sec && state.wings[sec.code] ? state.wings[sec.code] : null;
+      const cloaked = isCardCloakedAntimeme(card);
+      const stipend = computeAnomalyCycleStipend(card, {
+        wing,
+        auroraBoosted: state.spatial.auroraBoosted?.has(card.id),
+        cloaked,
+      });
+      const activeBreach = state.breaches.find((b) => b.anomalyId === card.id);
+      const activeFw = state.fieldworks.find((f) => f.anomalyId === card.id);
+      const breachBadge = activeBreach
+        ? `<span class="dc-breach-stage">${activeBreach.domain === 'antimeme' && !activeBreach.revealed ? '隐身突破·需W级显影' : `阶段 ${activeBreach.stage} · 突破中`}</span>`
+        : '';
+      if (activeFw) {
+        const fwPct = Math.min(100, (activeFw.elapsed / activeFw.duration) * 100);
+        const fwRem = Math.max(0, activeFw.duration - activeFw.elapsed).toFixed(1);
+        overlayHtml = `
+          <div class="dc-fieldwork-overlay">
+            <div class="dc-fw-head"><span>${activeFw.agentCard.name} 巡检中</span><span data-fw-rem="${card.id}">${fwRem}s</span></div>
+            <div class="dc-fw-track"><div class="dc-fw-fill" data-fw-fill="${card.id}" style="width:${fwPct.toFixed(1)}%"></div></div>
+          </div>
+        `;
+      }
       artHtml = `
         <div class="dc-art">
           <canvas width="96" height="52"></canvas>
+          <span class="dc-stipend-pill ${stipend <= 0 ? 'frozen' : ''}">${stipend > 0 ? `+₵${stipend}/期` : '停发津贴'}</span>
           <span class="dc-art-badge">${sigil(w.icon)} ${a.breached ? '突破' : w.short}</span>
           <span class="dc-stab-pill ${a.stability <= 1 ? 'low' : ''}">稳 ${a.stability}/${a.maxStability}</span>
+          ${breachBadge}
         </div>
       `;
     } else {
@@ -1687,6 +1781,14 @@ function renderCards() {
           <span class="dc-art-badge">${sigil(card.sigil || card.kind)}</span>
         </div>
       `;
+      if (isEquipDamaged) {
+        overlayHtml = `
+          <div class="dc-damaged-overlay">
+            <span class="dc-damaged-tag">设备离线损毁</span>
+            <button class="dc-repair-btn" data-repair-card="${card.id}">抢修 ₵${SCP_ECONOMY.repairEquipmentCost}</button>
+          </div>
+        `;
+      }
     }
 
     const aspectPips = card.aspects
@@ -1705,7 +1807,8 @@ function renderCards() {
       ensureCardSan(card);
       barPct = Math.max(0, Math.min(100, (card.san / card.maxSan) * 100));
       const sCls = sanLevelClass(card);
-      sanHtml = `<div class="dc-san-strip ${sCls}"><span>SAN ${Math.round(card.san)}/${card.maxSan}</span></div>`;
+      const egoTag = card.equippedEgo ? `<span class="dc-ego-badge">★ ${card.equippedEgo}</span>` : '';
+      sanHtml = `<div class="dc-san-strip ${sCls}"><span>SAN ${Math.round(card.san)}/${card.maxSan}</span>${egoTag}</div>`;
     } else if (card.decayMax) {
       barPct = (card.decayLeft / card.decayMax) * 100;
       decaying = true;
@@ -1717,6 +1820,7 @@ function renderCards() {
 
     el.innerHTML = `
       ${lvlBadge}
+      ${overlayHtml}
       <div class="desk-card-inner">
         ${artHtml}
         <div class="dc-title-row">
@@ -1729,6 +1833,12 @@ function renderCards() {
         <div class="dc-timer-bar ${decaying ? 'decaying' : ''}"><i style="width:${barPct}%"></i></div>
       </div>
     `;
+
+    el.querySelector('[data-repair-card]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      repairEquipmentCard(card.id);
+    });
+    el.querySelector('[data-repair-card]')?.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     const cv = el.querySelector('canvas');
     if (card.kind === 'anomaly') {
@@ -1790,8 +1900,6 @@ function onCardPointerMove(e) {
     d.el.classList.add('is-dragging');
     sound.playClick();
     renderVerbs();
-    renderPackShelf();
-    renderFacilityRooms();
     renderB3SupportBay();
   }
   if (!d.moved) return;
@@ -1816,20 +1924,22 @@ function onCardPointerMove(e) {
     vEl.classList.toggle('drop-hover', Boolean(over && verbCanAcceptCard(verb, card)));
   });
 
-  // Highlight hovered Pack Shelf Slot when dragging Energy!
-  document.querySelectorAll('.shelf-slot').forEach((sEl) => {
-    const r = sEl.getBoundingClientRect();
-    const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    sEl.classList.toggle('drop-hover', Boolean(over && shelfSlotCanAccept(sEl.dataset.packId, card)));
+  // Highlight valid Card-on-Card drop targets (Fieldwork / Amnestics / E.G.O / Mnestics)
+  document.querySelectorAll('.desk-card').forEach((tEl) => {
+    const tid = tEl.dataset.cardId;
+    if (tid === card.id) return;
+    const target = state.cards.find((x) => x.id === tid);
+    const hit = target && Math.abs(target.x - card.x) < 92 && Math.abs(target.y - card.y) < 118;
+    const valid = Boolean(
+      hit &&
+      (canStartFieldwork(target, card) ||
+        (card.protoId === 'amnestics' && ((target.kind === 'anomaly' && !target.anomalyData?.breached) || target.kind === 'personnel')) ||
+        (card.kind === 'ego' && target.kind === 'personnel') ||
+        (card.protoId === 'mnestics' && target.kind === 'anomaly' && (target.anomalyData?.metaTrait === 'antimeme' || state.breaches.some((b) => b.anomalyId === target.id && !b.revealed)))),
+    );
+    tEl.classList.toggle('drop-target-glow', valid);
   });
 
-  // Highlight hovered Containment Room & B3 Rest Bay!
-  document.querySelectorAll('.facility-room[data-room-id]').forEach((rEl) => {
-    const room = state.rooms.find((x) => x.id === rEl.dataset.roomId);
-    const r = rEl.getBoundingClientRect();
-    const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    rEl.classList.toggle('room-drop-hover', Boolean(over && roomCanAcceptCard(room, card)));
-  });
   const restEl = $('b3RestBayCard');
   if (restEl) {
     const r = restEl.getBoundingClientRect();
@@ -1846,6 +1956,7 @@ function onCardPointerUp(e) {
   d.el.removeEventListener('pointercancel', onCardPointerUp);
   d.el.classList.remove('is-dragging');
   d.el.style.transform = '';
+  document.querySelectorAll('.desk-card.drop-target-glow').forEach((el) => el.classList.remove('drop-target-glow'));
 
   const card = state.cards.find((c) => c.id === d.cardId);
   const wasMoved = d.moved;
@@ -1853,62 +1964,38 @@ function onCardPointerUp(e) {
 
   if (!card) {
     renderVerbs();
-    renderPackShelf();
-    renderFacilityRooms();
     renderB3SupportBay();
     return;
   }
   if (!wasMoved) {
     handleCardClick(card);
     renderVerbs();
-    renderPackShelf();
-    renderFacilityRooms();
     renderB3SupportBay();
     return;
   }
 
-  // 0. Check if Energy card was dropped directly onto a Physical Pack Shelf Slot (Stacklands style!)
-  if (card.aspects.includes('energy')) {
-    const hitSlot = Array.from(document.querySelectorAll('.shelf-slot')).find((sEl) => {
-      const r = sEl.getBoundingClientRect();
-      return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8;
-    });
-    if (hitSlot && shelfSlotCanAccept(hitSlot.dataset.packId, card)) {
-      const r = hitSlot.getBoundingClientRect();
-      const wp = screenToWorld(r.left + r.width / 2, r.bottom + 40);
-      buyPackFromShelf(hitSlot.dataset.packId, wp.x);
-      renderVerbs();
-      renderFacilityRooms();
-      renderB3SupportBay();
-      return;
-    }
-  }
-
-  // 0.5 Check if card was dropped into a Built Containment Room (Anomaly / Agent / Device)!
-  const hitRoomEl = Array.from(document.querySelectorAll('.facility-room[data-room-id]')).find((rEl) => {
-    const r = rEl.getBoundingClientRect();
-    return e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
-  });
-  if (hitRoomEl) {
-    const room = state.rooms.find((x) => x.id === hitRoomEl.dataset.roomId);
-    const slotKind = roomCanAcceptCard(room, card);
-    if (slotKind) {
-      slotCardIntoRoom(card, room, slotKind);
-      renderVerbs();
-      return;
-    }
-  }
-
-  // 0.6 Check if Personnel card was dropped into B3 Rest Bay!
+  // 0.1 Check if Personnel card was dropped into B3 Rest Bay!
   const restEl = $('b3RestBayCard');
   if (restEl && restBayCanAcceptCard(card)) {
     const r = restEl.getBoundingClientRect();
     if (e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) {
       slotCardIntoRestBay(card);
-      renderVerbs();
-      renderFacilityRooms();
       return;
     }
+  }
+
+  // 0.2 Direct Card-on-Card Interactions (Fieldwork / Amnestics / E.G.O Equip / Mnestics Reveal)!
+  const targetCard = state.cards.find(
+    (other) => other.id !== card.id && Math.abs(other.x - card.x) < 92 && Math.abs(other.y - card.y) < 118,
+  );
+  if (targetCard) {
+    if (canStartFieldwork(targetCard, card)) {
+      startFieldwork(targetCard, card);
+      return;
+    }
+    if (card.protoId === 'amnestics' && applyAmnesticsToCard(card, targetCard)) return;
+    if (card.kind === 'ego' && targetCard.kind === 'personnel' && equipEgoToAgent(card, targetCard)) return;
+    if (card.protoId === 'mnestics' && targetCard.kind === 'anomaly' && revealAntimemeWithMnestics(card, targetCard)) return;
   }
 
   const cx = card.x + 68;
@@ -1948,7 +2035,7 @@ function onCardPointerUp(e) {
   sound.playClick();
   renderVerbs();
   renderPackShelf();
-  renderFacilityRooms();
+  renderWingControls();
   renderB3SupportBay();
   renderCards();
 }
@@ -2151,8 +2238,22 @@ function finishVerb(verb) {
 function buildRecipeApi() {
   return {
     spawn: (spec, x, y) => spawnOrStackCard(spec, x, y),
-    spawnEnergy: (count, x, y, sub) => spawnOrStackCard(makeEnergySpec(count, sub), x, y),
-    spawnSingularity: (x, y) => spawnOrStackCard(makeSingularitySpec(), x, y),
+    addFunds: (delta) => {
+      state.funds = Math.max(0, state.funds + delta);
+      updateEconomyHUD();
+      renderB3SupportBay();
+      renderWingControls();
+      renderPackShelf();
+    },
+    addInsight: (domain, amount = 1) => addDomainInsight(domain, amount),
+    spawnEnergy: (count) => {
+      state.funds += count * 70;
+      updateEconomyHUD();
+    },
+    spawnSingularity: () => {
+      state.funds += 220;
+      updateEconomyHUD();
+    },
     spawnPouch: (packId, x, y) => spawnOrStackCard(makePouchSpec(packId), x, y),
     spawnMtf: (x, y, name) => spawnOrStackCard(makeMtfSpec(name), x, y),
     spawnClue: (name, sub, tier, x, y) => spawnOrStackCard(makeClueSpec(name, sub, tier), x, y),
@@ -2164,7 +2265,7 @@ function buildRecipeApi() {
       state.hume = Math.max(0.02, Math.min(1.08, state.hume + delta));
       updateHumeHUD();
     },
-    triggerBreach: () => spawnBreachVerb(),
+    triggerBreach: (targetCard = null, reason = '实验失控') => spawnBreachVerb(targetCard, reason),
     recordDiscovery,
     log: pushTicker,
   };
@@ -2253,92 +2354,32 @@ function collectVerbOutputs(verb) {
       }
     } else if (verb.kind === 'talk') {
       const envoy = verb.slots[0].card;
-      if (envoy?.aspects?.includes('energy')) {
-        const gain = 110 * (envoy.energyValue || 1);
+      if (envoy?.kind === 'anomaly') {
+        const gain = envoy.tier === 'ALEPH' ? 240 : envoy.tier === 'WAW' ? 185 : 135;
         state.funds += gain;
-        updateEconomyHUD();
-        renderFacilityRooms();
-        renderB3SupportBay();
-        pushTicker(`[能源变现] 已向总部售出能源，入账运营经费 +₵${gain}！`, 'good');
-      } else if (envoy?.kind === 'anomaly') {
-        const gain = envoy.tier === 'ALEPH' ? 240 : envoy.tier === 'WAW' ? 180 : 135;
-        state.funds += gain;
-        updateEconomyHUD();
-        renderFacilityRooms();
-        renderB3SupportBay();
-        pushTicker(`[异常转交] 已将 ${envoy.name} 转交总部换取运营拨款 +₵${gain}！`, 'good');
+        pushTicker(`[异常转交] 已将 ${envoy.name} 转交总部换取站点预算 +₵${gain}！`, 'good');
       } else {
         if (envoy && envoy.kind === 'personnel') {
-          spawnOrStackCard(envoy, verb.x + 120, 694);
+          spawnOrStackCard(envoy, verb.x + 120, 692);
         }
-        state.funds += 65;
+        state.funds += 75;
         const proto = getRandomProtocol();
-        spawnOrStackCard(makeProtocolSpec(proto), verb.x, 694);
-        updateEconomyHUD();
-        renderFacilityRooms();
-        renderB3SupportBay();
-        pushTicker(`[组织交涉] 谈妥补贴 +₵65 并换回【${proto.name}】。`, 'good');
+        spawnOrStackCard(makeProtocolSpec(proto), verb.x, 692);
+        pushTicker(`[O5 / GoI 外交] 争取到专项补贴 +₵75 并带回【${proto.name}】。`, 'good');
       }
+      refreshAllManagementUI();
     }
   }
 
   verb.slots.forEach((s) => (s.card = null));
   verb.status = 'idle';
   verb.elapsed = 0;
-  renderVerbs();
-  renderCards();
+  refreshAllManagementUI();
 }
 
 /* =========================================================
-   4-PACK TACTICAL REQUISITION & 3-CHOOSE-1 BLIND-QUOTE RITUAL
+   3-CHOOSE-1 BLIND-QUOTE MANDATORY CONTAINMENT RITUAL
    ========================================================= */
-function consumeEnergyFromDesk(amountNeeded) {
-  if (getDeskTotalEnergy() < amountNeeded) return false;
-  let remaining = amountNeeded;
-  const energyCards = state.cards.filter((c) => c.aspects.includes('energy'));
-  for (const c of energyCards) {
-    const val = c.energyValue || 1;
-    while (remaining > 0 && c.count > 0) {
-      c.count -= 1;
-      remaining -= val;
-    }
-  }
-  state.cards = state.cards.filter((c) => c.count > 0);
-  return true;
-}
-
-function openRequisitionModal() {
-  sound.playClick();
-  const avail = getDeskTotalEnergy();
-  $('reqEnergyAvail').textContent = `当前桌面可用能源：${avail}`;
-  const grid = $('reqGrid');
-  grid.innerHTML = '';
-
-  Object.values(PACK_DEFS).forEach((def) => {
-    const canAfford = avail >= def.costEnergy;
-    const card = document.createElement('div');
-    card.className = 'req-pack-card';
-    card.innerHTML = `
-      <canvas width="260" height="375"></canvas>
-      <span class="dc-tier" data-tier="${def.tier}">${def.badge}</span>
-      <h4>${def.short}</h4>
-      <p>${def.desc}</p>
-      <button class="btn ${canAfford ? 'btn-primary' : ''}" ${canAfford ? '' : 'disabled'} style="width:100%;justify-content:center;">
-        消耗 ${def.costEnergy} 能源调拨
-      </button>
-    `;
-    renderFoilPack(card.querySelector('canvas'), { theme: def.foilTheme, tear: 0, title: def.short });
-    card.querySelector('button').addEventListener('click', () => {
-      if (!consumeEnergyFromDesk(def.costEnergy)) return;
-      $('reqModal').classList.remove('open');
-      renderCards();
-      openPackTearModal(def.id);
-    });
-    grid.appendChild(card);
-  });
-
-  $('reqModal').classList.add('open');
-}
 
 function openThreeChoiceModal(isMandatory = false) {
   sound.playReveal('HE');
@@ -2709,23 +2750,24 @@ function deployPackSessionToDesk() {
     if (res?.card?.id) deployedIds.push(res.card.id);
   }
   extras.forEach((ex, i) => {
-    const bx = 540 + i * 130;
-    const by = 684;
+    const bx = 696 + (i % 3) * 140;
+    const by = 692;
     let c = null;
-    if (ex.type === 'energy') c = spawnOrStackCard(makeEnergySpec(ex.count || 1, '随包能源'), bx, by);
-    else if (ex.type === 'protocol') c = spawnOrStackCard(makeProtocolSpec(ex.proto), bx, by);
-    else if (ex.type === 'mtf') c = spawnOrStackCard(makeMtfSpec(), 340, 684);
-    else if (ex.type === 'dclass') c = spawnOrStackCard(makeDClassSpec(ex.count || 2), 382, 684);
-    else if (ex.type === 'singularity') c = spawnOrStackCard(makeSingularitySpec(), bx, by);
+    if (ex.type === 'grant') {
+      state.funds += ex.amount || 180;
+    } else if (ex.type === 'protocol') c = spawnOrStackCard(makeProtocolSpec(ex.proto), bx, by);
+    else if (ex.type === 'mtf') c = spawnOrStackCard(makeMtfSpec(), 700, 692);
+    else if (ex.type === 'dclass') c = spawnOrStackCard(makeDClassSpec(ex.count || 2), 842, 692);
     else if (ex.type === 'clue') c = spawnOrStackCard(makeClueSpec('黑市禁忌密文', 'GoI 走私密文', 'WAW'), bx, by);
-    else if (ex.type === 'fear') c = spawnOrStackCard(makeFearSpec(), 320, 502);
+    else if (ex.type === 'fear') c = spawnOrStackCard(makeFearSpec(), 520, 502);
     if (c?.id) deployedIds.push(c.id);
   });
 
   sound.playStamp();
   eventBus.emit('packOpened', sess);
-  pushTicker(`[启封落桌] ${sess.title} 内含卡牌已全部投放到方格纸桌面。`, 'good');
+  pushTicker(`[启封落桌] ${sess.title} 内含档案已全部投放到方格纸桌面。`, 'good');
   closePackModal();
+  refreshAllManagementUI();
   renderSpatialLayer();
 
   // Tactile landing highlight on newly deployed desk cards
@@ -2742,18 +2784,32 @@ function deployPackSessionToDesk() {
 }
 
 /* =========================================================
-   ENDLESS CYCLE, AUTOMATIC QLIPHOTH STABILITY & BREACH (v0.5)
+   v0.7 PURE SCP CYCLE SETTLEMENT + DEEP MULTI-STAGE BREACH CASCADE ENGINE
    ========================================================= */
 function adjustAnomalyStability(card, delta, reason = '') {
   if (!card || card.kind !== 'anomaly' || !card.anomalyData) return;
   const a = card.anomalyData;
   if (a.breached) return;
+
+  // Tech F3: Automatic Warning Lock intercepts first drop to stability 1 per cycle per anomaly!
+  const techMods = getCurrentTechMods();
+  if (delta < 0 && a.stability + delta <= 1 && a.stability >= 1 && techMods.autoWarningLock && !state.warningLockedThisCycle.has(card.id)) {
+    state.warningLockedThisCycle.add(card.id);
+    a.stability = Math.max(1, a.stability);
+    sound.playUnlock();
+    spawnCardFloatPop(card.id, 'F3 预警锁拦截!');
+    pushTicker(`[F3 自动化预警锁] 已紧急拦截 ${card.name} 的一次掉稳冲击（${reason || '收容波动'}）！`, 'good');
+    renderCards();
+    return;
+  }
+
   const prev = a.stability;
   a.stability = Math.max(0, Math.min(a.maxStability, a.stability + delta));
   if (a.stability === prev) return;
 
   if (delta < 0 && a.stability === 1) {
     sound.playMemeticGlitch();
+    spawnCardFloatPop(card.id, '稳度危急 1!', true);
     pushTicker(`[稳定预警] ${card.name} 稳定计数降至 1/${a.maxStability}（${reason || '收容波动'}），随时可能突破收容！`, 'warn');
   } else if (a.stability <= 0) {
     spawnBreachVerb(card, reason || '稳定度归零');
@@ -2763,20 +2819,34 @@ function adjustAnomalyStability(card, delta, reason = '') {
 }
 
 function resolveTimeCycle() {
-  const needed = currentUpkeepNeed();
-  const paid = consumeEnergyFromDesk(needed);
+  const techMods = getCurrentTechMods();
+  const { stipend, upkeep } = computeExpectedCycleNet();
+  const net = stipend - upkeep;
 
   state.cycle += 1;
   state.cycleElapsed = 0;
+  state.warningLockedThisCycle.clear();
   if (state.cycle > state.meta.bestCycle) {
     state.meta.bestCycle = state.cycle;
     saveMeta();
   }
+
+  // 1. O5 Safe Containment Stipend & Site Upkeep Settlement
+  state.funds += net;
+  let hadDeficit = false;
+  if (state.funds < 0) {
+    state.funds = 0;
+    hadDeficit = true;
+    state.consecutiveDeficits += 1;
+  } else {
+    state.consecutiveDeficits = 0;
+  }
+
   updateArchiveHUD();
   updateCycleHudBar();
-  eventBus.emit('cycleEnd', { cycle: state.cycle, paid });
+  eventBus.emit('cycleEnd', { cycle: state.cycle, stipend, upkeep, hadDeficit });
 
-  // 1. Advance antimemetic forgetfulness across desk anomalies each cycle
+  // 2. Advance antimemetic forgetfulness across desk anomalies each cycle
   let newlyCloaked = 0;
   state.cards.forEach((c) => {
     if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
@@ -2795,168 +2865,388 @@ function resolveTimeCycle() {
   });
   if (newlyCloaked > 0) {
     sound.playMemeticGlitch();
-    pushTicker('[逆模因隐身] 连续 1 周期未观测——桌上某份档案已从视野中彻底淡隐，需【W级记忆强化剂】显影！', 'warn');
+    pushTicker('[逆模因隐身] 桌上某份档案已从监控中淡隐（停发津贴并偷吸休谟），需【W级记忆强化剂】显影！', 'warn');
   }
 
-  // 2. Energy Upkeep Settlement & Automatic Deep-Cycle Containment Pressure
-  if (paid) {
+  // 3. Report Budget Settlement & Deficit Penalty (with Game Over check on repeated collapse)
+  if (!hadDeficit) {
     sound.playStamp();
-    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')}] 自动征收 ${needed} 能源完成，卡包架已补货。`, 'info');
+    pushTicker(
+      `[周期 ${String(state.cycle).padStart(2, '0')} 结算] O5 收容津贴 +₵${stipend}，扣除维护费 -₵${upkeep}（净 ${net >= 0 ? `+₵${net}` : `-₵${Math.abs(net)}`}），调拨架已补货。`,
+      net >= 0 ? 'good' : 'info',
+    );
   } else {
-    state.hume = Math.max(0.05, state.hume - 0.22);
+    state.hume = Math.max(0.05, state.hume - 0.14);
     updateHumeHUD();
     sound.playAlarm();
-    pushTicker(`[能源断供] 桌面不足 ${needed} 能源！休谟暴跌并触发自动收容突破！`, 'warn');
-    const housedRoom =
-      state.rooms.find((r) => r.anomalyCard && !r.damaged && (r.anomalyCard.tier === 'WAW' || r.anomalyCard.tier === 'ALEPH')) ||
-      state.rooms.find((r) => r.anomalyCard && !r.damaged);
-    if (housedRoom) {
-      adjustRoomAnomalyStability(housedRoom, -99, '能源征收断供');
-    } else {
-      const target = state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
-      if (target) adjustAnomalyStability(target, -99, '能源征收断供');
-      else spawnBreachVerb(null, '能源征收断供');
+    pushTicker(
+      `[预算赤字预警 ${state.consecutiveDeficits}/2] 维护费超支导致安保降级！休谟 -0.14 并触发收容压迫！`,
+      'warn',
+    );
+    if (state.consecutiveDeficits >= 2 && state.breaches.length > 0) {
+      triggerGameOver('terminated');
+      return;
     }
+    const target =
+      state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached && (c.tier === 'WAW' || c.tier === 'ALEPH')) ||
+      state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
+    if (target) adjustAnomalyStability(target, -1, '预算赤字安保降级');
   }
 
-  // Deep-Cycle Containment Pressure (Cycle >= 3 or Low Hume < 0.65)
-  if (!state.gameOver && paid && (state.cycle >= 3 || state.hume < 0.65)) {
-    const housedRooms = state.rooms.filter((r) => r.built && !r.damaged && r.anomalyCard);
-    if (housedRooms.length > 0) {
-      const highRooms = housedRooms.filter((r) => ['HE', 'WAW', 'ALEPH'].includes(r.anomalyCard.tier));
-      const pool = highRooms.length > 0 ? highRooms : housedRooms;
-      const vr = pool[Math.floor(Math.random() * pool.length)];
-      if (vr.deviceCard?.protoId === 'sra' && Math.random() < 0.65) {
-        pushTicker(`[稳定锚拦截] ${vr.code} 受到的周期收容压迫已被稳流场抵消。`, 'good');
-      } else {
-        adjustRoomAnomalyStability(vr, -1, '周期收容压迫');
+  // 4. Tech R3: Local Reality Anchor auto-heals SRA-shielded anomalies
+  if (techMods.sraAutoHeal && !state.gameOver) {
+    state.cards.forEach((c) => {
+      if (c.kind === 'anomaly' && !c.anomalyData?.breached && state.spatial.humeShielded?.has(c.id)) {
+        if (c.anomalyData.stability < c.anomalyData.maxStability && Math.random() < 0.65) {
+          c.anomalyData.stability += 1;
+          spawnCardFloatPop(c.id, 'R3 回稳+1');
+        }
       }
-    } else {
-      const candidates = state.cards.filter((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
-      if (candidates.length > 0) {
-        const victim = candidates[Math.floor(Math.random() * candidates.length)];
-        adjustAnomalyStability(victim, -1, '周期收容压迫');
-      }
-    }
+    });
   }
 
-  // 3. Restock Top Physical Pack Shelf (No free odd-cycle pouch conflict!)
+  // 5. Periodic Containment Pressure (mitigated by SRA, Faraday M3, and B2 wing upgrades!)
+  if (!state.gameOver && state.cycle >= 2) {
+    const candidates = state.cards.filter((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
+    candidates.forEach((c) => {
+      if (state.gameOver) return;
+      const ad = c.anomalyData;
+      const domain = getAnomalyDomain(ad);
+      if (domain === 'memetic' && techMods.faradayImmuneMemetic && state.spatial.faradayShielded?.has(c.id)) return;
+      const sec = getCardSector(c);
+      const b2Wing = sec?.code === 'B2' && !state.wings.B2.damaged ? state.wings.B2 : null;
+      const b2Mult = b2Wing ? (SCP_ECONOMY.wingUpgrades.B2[b2Wing.level]?.pressureMult || 0.65) : 1.0;
+      let chance = (SCP_ECONOMY.tierCyclePressureChance[ad.tier] || 0.15) * b2Mult;
+      if (state.spatial.humeShielded?.has(c.id)) {
+        chance *= (1 - techMods.sraProtectChance);
+      }
+      if (Math.random() < chance) {
+        adjustAnomalyStability(c, -1, '周期收容压迫');
+      }
+    });
+  }
+
+  // 6. Restock Top Requisition Shelf & Even-Cycle Mandatory 3-Choose-1 Directive
   restockPackShelf();
-
-  // 4. Even Cycles (2, 4, 6...): Mandatory 3-Choose-1 Blind-Quote Containment Directive (Anomaly ONLY!)
   if (!state.gameOver && state.cycle % 2 === 0) {
     setSpeed(0);
     openThreeChoiceModal(false);
   }
 
-  renderCards();
-  renderVerbs();
+  checkStaffWipeDefeat();
+  refreshAllManagementUI();
 }
 
 function spawnBreachVerb(targetCard = null, reason = '') {
+  if (state.gameOver) return;
   const anomCard = targetCard ||
     state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached && (c.tier === 'WAW' || c.tier === 'ALEPH')) ||
     state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached) ||
     state.cards.find((c) => c.kind === 'anomaly');
 
-  if (state.verbs.some((v) => v.kind === 'breach')) {
-    // Cascade shock if another anomaly breaks containment while a breach is already active!
-    state.hume = Math.max(0.05, state.hume - 0.10);
-    updateHumeHUD();
-    sound.playAlarm();
-    spawnOrStackCard(makeFearSpec(), 680, 684);
-    pushTicker(`[连锁失控] ${anomCard?.name || '异常体'} 稳定度归零（${reason || '连锁反应'}），额外冲击休谟 -0.10 并溢出精神污染！`, 'warn');
-    renderCards();
-    return;
+  if (!anomCard?.anomalyData) return;
+  if (state.breaches.some((b) => b.anomalyId === anomCard.id)) return;
+
+  // Cancel any active fieldwork on this anomaly (agent knocked back to B3 injured!)
+  const fwIdx = state.fieldworks.findIndex((f) => f.anomalyId === anomCard.id);
+  if (fwIdx !== -1) {
+    const fw = state.fieldworks.splice(fwIdx, 1)[0];
+    ensureCardSan(fw.agentCard);
+    fw.agentCard.san = Math.max(0, fw.agentCard.san - 25);
+    spawnOrStackCard(fw.agentCard, 696, 692);
   }
 
-  if (anomCard?.anomalyData) {
-    anomCard.anomalyData.breached = true;
-    anomCard.anomalyData.stability = 0;
+  const ad = anomCard.anomalyData;
+  const domain = getAnomalyDomain(ad);
+  ad.breached = true;
+  ad.stability = 0;
+
+  // Stage I Immediate Fine + Domain-Specific Impact!
+  const fine = SCP_ECONOMY.tierBreachFine[ad.tier] || 45;
+  state.funds = Math.max(0, state.funds - fine);
+
+  const ac = cardCenter(anomCard);
+  const sec = getCardSector(anomCard);
+  let domainLog = '';
+  let startRevealed = true;
+
+  if (domain === 'reality') {
+    state.hume = Math.max(0.06, state.hume - 0.16);
+    let shockedEq = 0;
+    state.cards.forEach((c) => {
+      if (c.kind === 'protocol' && c.radius && !c.damaged) {
+        const cc = cardCenter(c);
+        if (Math.hypot(cc.x - ac.x, cc.y - ac.y) <= 285) {
+          c.damaged = true;
+          shockedEq += 1;
+        }
+      }
+    });
+    domainLog = shockedEq > 0
+      ? `现实震荡波震瘫了周边 ${shockedEq} 台收容设备（需抢修 ₵${SCP_ECONOMY.repairEquipmentCost}）！`
+      : '现实震荡波重创站点休谟 -0.16！';
+  } else if (domain === 'memetic') {
+    state.hume = Math.max(0.06, state.hume - 0.12);
+    spawnOrStackCard(makeFearSpec(), Math.min(1140, anomCard.x + 80), 502);
+    state.cards.forEach((c) => {
+      if (c.kind === 'personnel') {
+        ensureCardSan(c);
+        c.san = Math.max(0, c.san - 18);
+      }
+    });
+    domainLog = '模因风暴溢出精神污染并榨取全站特工 -18 SAN！';
+  } else if (domain === 'antimeme') {
+    state.hume = Math.max(0.06, state.hume - 0.12);
+    state.funds = Math.max(0, state.funds - 35);
+    startRevealed = Boolean(state.spatial.mnesticRevealed?.has(anomCard.id));
+    domainLog = startRevealed
+      ? '逆模因突破窃取 ₵35（已被 W级显影场锁定本体）！'
+      : '逆模因隐身突破并窃取 ₵35！必须先用【W级记忆强化剂】显影才可镇压！';
+  } else {
+    // Entity violent breach damages containing wing!
+    state.hume = Math.max(0.06, state.hume - 0.14);
+    const wingCode = sec?.code === 'B2' ? 'B2' : 'B1';
+    if (state.wings[wingCode] && !state.wings[wingCode].damaged) {
+      state.wings[wingCode].damaged = true;
+      domainLog = `暴力冲撞导致 ${wingCode} 翼区结构受损（需抢修 ₵${SCP_ECONOMY.repairWingCost}）！`;
+    } else {
+      domainLog = '实体暴走冲击站点现实护盾！';
+    }
   }
+
+  const slotIdx = state.breaches.length;
   const breachVerb = {
     id: uid('verb-breach'),
     kind: 'breach',
-    name: '收容突破',
-    en: 'BREACH CRISIS',
+    name: `突破·${anomCard.name.slice(0, 4)}`,
+    en: `BREACH S1 · ${DOMAIN_META[domain]?.short || '异常'}`,
     sigil: 'breach',
-    x: 1126,
+    x: 1004 + slotIdx * 124,
     y: 502,
-    duration: 26,
+    duration: 30,
     elapsed: 0,
     status: 'running',
     magnetic: true,
-    breachedCardId: anomCard?.id || null,
-    desc: `自动突破警报（${reason || '稳定度归零'}）：${anomCard ? anomCard.name : '未知异常'} 正在冲击现实护盾！拖入【MTF / 特工 / E.G.O / 记忆删除剂】镇压。`,
+    breachedCardId: anomCard.id,
+    desc: `【${DOMAIN_META[domain]?.label}突破】${anomCard.name}（${reason || '稳度归零'}）：${domainLog} 拖入 MTF / 武装特工 / 特工 / 记忆删除剂镇压！`,
     slots: [
       { key: 'suppress', label: '投入镇压力量', req: ['suppression', 'personnel', 'ego'], optional: false, card: null, magnetic: true },
     ],
   };
+
   state.verbs.push(breachVerb);
-  state.hume = Math.max(0.12, state.hume - 0.16);
+  state.breaches.push({
+    id: uid('br'),
+    verbId: breachVerb.id,
+    anomalyId: anomCard.id,
+    domain,
+    tier: ad.tier,
+    elapsed: 0,
+    stage: 1,
+    nextPulseAt: 10,
+    revealed: startRevealed,
+  });
+
   updateHumeHUD();
   sound.playAlarm();
-  eventBus.emit('breach', { anomaly: anomCard, reason });
-  pushTicker(`[收容突破] ${anomCard?.name || '异常体'} 因「${reason || '稳定度归零'}」突破收容！请立刻拖入镇压力量。`, 'warn');
-  renderVerbs();
-  renderCards();
+  eventBus.emit('breach', { anomaly: anomCard, domain, reason });
+  pushTicker(`[收容突破 · 罚金-₵${fine}] ${anomCard.name} 突破收容！${domainLog}`, 'warn');
+
+  // Ending 2 Check: >= 3 Simultaneous Breaches -> O5 Nuclear Self-Destruct!
+  if (state.breaches.length >= SCP_ECONOMY.maxSimultaneousBreachesForNuke) {
+    triggerGameOver('nuke');
+    return;
+  }
+
+  refreshAllManagementUI();
+}
+
+function stepBreachCascades(simDt) {
+  if (state.breaches.length === 0 || state.gameOver) return;
+  let needsRefresh = false;
+
+  for (const b of [...state.breaches]) {
+    if (state.gameOver) break;
+    b.elapsed += simDt;
+    const anom = state.cards.find((c) => c.id === b.anomalyId);
+    const verb = state.verbs.find((v) => v.id === b.verbId);
+    if (!anom || !verb) continue;
+
+    // Auto-reveal antimeme breach if player drags a W-Class Mnestics card near it
+    if (b.domain === 'antimeme' && !b.revealed && state.spatial.mnesticRevealed?.has(anom.id)) {
+      b.revealed = true;
+      sound.playMnesticPulse();
+      pushTicker(`[显影锁定] W级记忆强化剂照出了突破中的 ${anom.name}！现在可立刻镇压！`, 'good');
+      needsRefresh = true;
+    }
+
+    if (b.elapsed >= b.nextPulseAt) {
+      if (b.stage === 1) {
+        // Stage II (10s): Domino Cascade + Facility Damage + O5 Incident Fine!
+        b.stage = 2;
+        b.nextPulseAt = 20;
+        verb.en = `BREACH S2 · 连锁!`;
+        state.funds = Math.max(0, state.funds - 35);
+        state.hume = Math.max(0.04, state.hume - 0.08);
+        updateHumeHUD();
+        sound.playAlarm();
+
+        const srcSec = getCardSector(anom);
+        const srcLocked = srcSec && state.wings[srcSec.code]?.lockdownLeft > 0;
+        const ac = cardCenter(anom);
+        const neighbor = state.cards
+          .filter((c) => c.kind === 'anomaly' && c.id !== anom.id && !c.anomalyData?.breached)
+          .filter((c) => {
+            const cSec = getCardSector(c);
+            const crossWingBlocked = srcSec && cSec && srcSec.code !== cSec.code &&
+              (srcLocked || state.wings[cSec.code]?.lockdownLeft > 0);
+            if (crossWingBlocked) return false;
+            return Math.hypot(cardCenter(c).x - ac.x, cardCenter(c).y - ac.y) <= 360 || (srcSec && cSec && srcSec.code === cSec.code);
+          })
+          .sort((a, x) => Math.hypot(cardCenter(a).x - ac.x, cardCenter(a).y - ac.y) - Math.hypot(cardCenter(x).x - ac.x, cardCenter(x).y - ac.y))[0];
+
+        if (neighbor) {
+          pushTicker(`[二级连锁警报] ${anom.name} 失控波及邻近的 ${neighbor.name}（稳度 -1）并扣 O5 罚金 -₵35！`, 'warn');
+          adjustAnomalyStability(neighbor, -1, `${anom.name} 突破连锁冲击`);
+        } else if (srcLocked) {
+          pushTicker(`[封锁闸立功] ${srcSec.code} 紧急封锁闸挡住了 ${anom.name} 的跨翼连锁扩散！`, 'good');
+        }
+
+        if (!state.restBay.damaged && Math.random() < 0.5) {
+          state.restBay.damaged = true;
+          pushTicker(`[电路波及] 突破冲击导致 B3 心理休养室断电受损（需抢修 ₵${SCP_ECONOMY.repairRestBayCost}）！`, 'warn');
+        }
+        needsRefresh = true;
+      } else {
+        // Stage III (20s+): Repeating severe site collapse every 8s
+        b.stage = 3;
+        b.nextPulseAt += 8;
+        verb.en = `BREACH S3 · 危急!`;
+        state.hume = Math.max(0.03, state.hume - 0.11);
+        updateHumeHUD();
+        sound.playAlarm();
+        const intactEq = state.cards.find((c) => c.kind === 'protocol' && c.radius && !c.damaged);
+        if (intactEq) {
+          intactEq.damaged = true;
+          pushTicker(`[三级失控] ${anom.name} 摧毁了【${intactEq.name}】并重创站点休谟 -0.11！`, 'warn');
+        } else {
+          pushTicker(`[三级失控] ${anom.name} 正在彻底撕裂 SITE-09 现实护盾（休谟 -0.11）！`, 'warn');
+        }
+        needsRefresh = true;
+      }
+    }
+  }
+
+  if (needsRefresh && !state.gameOver) refreshAllManagementUI();
 }
 
 function resolveBreachSuppressed(verb) {
   const suppressor = verb.slots[0].card;
-  if (suppressor && suppressor.kind !== 'protocol') spawnOrStackCard(suppressor, 620, 694);
-  let escortedRoomCode = '';
-  if (verb.breachedCardId) {
-    const anom = state.cards.find((c) => c.id === verb.breachedCardId);
-    if (anom?.anomalyData) {
-      anom.anomalyData.breached = false;
-      anom.anomalyData.stability = anom.anomalyData.maxStability;
-      const originRoom = anom.originRoomId
-        ? state.rooms.find((r) => r.id === anom.originRoomId && r.built && !r.anomalyCard)
-        : null;
-      if (originRoom) {
-        state.cards = state.cards.filter((c) => c.id !== anom.id);
-        originRoom.anomalyCard = anom;
-        escortedRoomCode = originRoom.code;
-      }
-    }
+  const breach = state.breaches.find((b) => b.verbId === verb.id);
+  const anom = verb.breachedCardId ? state.cards.find((c) => c.id === verb.breachedCardId) : null;
+
+  // Antimeme breach MUST be revealed first!
+  if (breach && breach.domain === 'antimeme' && !breach.revealed) {
+    verb.slots[0].card = null;
+    if (suppressor) spawnOrStackCard(suppressor, 696, 692);
+    sound.playMemeticGlitch();
+    pushTicker(`[镇压落空] ${anom?.name || '逆模因'} 处于隐身态！请先用【W级记忆强化剂】照出本体再派兵镇压！`, 'warn');
+    renderVerbs();
+    renderCards();
+    return;
   }
+
+  const tier = anom?.anomalyData?.tier || breach?.tier || 'TETH';
+  const isHighRisk = tier === 'WAW' || tier === 'ALEPH';
+  const techMods = getCurrentTechMods();
+  let casualtyLog = '';
+
+  // Evaluate Realistic Suppression Casualties & D-Class Limits!
+  if (suppressor) {
+    if (suppressor.stackKey === 'dclass') {
+      // D-Class is sacrificed! Against WAW/ALEPH, they only delay escalation instead of finishing suppression!
+      if (isHighRisk) {
+        verb.slots[0].card = null;
+        verb.elapsed = Math.max(0, verb.elapsed - 10);
+        if (breach) breach.elapsed = Math.max(0, breach.elapsed - 10);
+        sound.playAlarm();
+        pushTicker(`[D级牺牲拖延] 1 名 D级人员在阻挡高危 ${anom?.name} 时当场牺牲，仅延缓了 10s 恶化！请投入 MTF / E.G.O 特工！`, 'warn');
+        checkStaffWipeDefeat();
+        refreshAllManagementUI();
+        return;
+      }
+      casualtyLog = '（1 名 D级人员在压制中牺牲）';
+    } else if (suppressor.kind === 'personnel') {
+      ensureCardSan(suppressor);
+      const isMtf = suppressor.tier === 'WAW' && suppressor.sigil === 'suppression';
+      const hasEgo = Boolean(suppressor.equippedEgo);
+      if (isMtf) {
+        suppressor.san = Math.max(15, suppressor.san - (techMods.mtfImmuneCasualty ? 8 : 16));
+        spawnOrStackCard(suppressor, 696, 692);
+        casualtyLog = '（MTF 专业压制零伤亡）';
+      } else if (hasEgo) {
+        suppressor.san = Math.max(10, suppressor.san - 18);
+        spawnOrStackCard(suppressor, 696, 692);
+        casualtyLog = `（E.G.O 护甲抵御致命伤）`;
+      } else if (isHighRisk && Math.random() < 0.55) {
+        // Ordinary unarmored agent KIA/MIA against WAW/ALEPH!
+        casualtyLog = `（惨烈战损：普通特工 ${suppressor.name} 在强压高危突破中阵亡 MIA！）`;
+        sound.playAlarm();
+      } else {
+        suppressor.san = tier === 'HE' || isHighRisk ? 0 : Math.max(0, suppressor.san - 28);
+        spawnOrStackCard(suppressor, 696, 692);
+        casualtyLog = suppressor.san <= 0 ? `（${suppressor.name} 重伤 SAN 归零，请送休养室！）` : '';
+      }
+    } else if (suppressor.kind === 'ego') {
+      spawnOrStackCard(suppressor, 720, 692);
+    }
+    // Amnestics protocol is consumed on suppression
+  }
+
+  if (anom?.anomalyData) {
+    anom.anomalyData.breached = false;
+    anom.anomalyData.stability = anom.anomalyData.maxStability;
+  }
+  state.breaches = state.breaches.filter((b) => b.verbId !== verb.id);
   state.verbs = state.verbs.filter((v) => v.id !== verb.id);
   if (state.openVerbId === verb.id) closeVerbDrawer();
-  state.hume = Math.min(1.0, state.hume + 0.2);
-  state.funds += FACILITY_ECONOMY.breachSuppressBonus;
+
+  const bonus = Math.round(SCP_ECONOMY.breachSuppressBonus * (techMods.breachBonusMult || 1));
+  state.funds += bonus;
+  state.hume = Math.min(1.0, state.hume + 0.18);
   state.breachesSuppressedThisRun += 1;
   state.meta.totalBreachesSuppressed += 1;
   saveMeta();
   updateHumeHUD();
-  updateEconomyHUD();
   sound.playReveal('WAW');
-  spawnOrStackCard(makeEnergySpec(1, '镇压回收能源'), 1136, 694);
-  pushTicker(
-    escortedRoomCode
-      ? `[镇压完成] ${suppressor?.name || '特遣队'} 已将怪物押回 ${escortedRoomCode}（奖金 +₵${FACILITY_ECONOMY.breachSuppressBonus}，请修复防爆门）！`
-      : `[镇压完成] ${suppressor?.name || '特遣队'} 化解了突破，获奖金 +₵${FACILITY_ECONOMY.breachSuppressBonus} 与 +1 PE-能源！`,
-    'good'
-  );
-  renderVerbs();
-  renderFacilityRooms();
-  renderB3SupportBay();
-  renderCards();
+  pushTicker(`[镇压完成 +₵${bonus}] ${anom?.name || '异常'} 已被重新压回收容！${casualtyLog}`, casualtyLog.includes('阵亡') ? 'warn' : 'good');
+  checkStaffWipeDefeat();
+  refreshAllManagementUI();
 }
 
 function resolveBreachFailed(verb) {
-  state.verbs = state.verbs.filter((v) => v.id !== verb.id);
-  if (state.openVerbId === verb.id) closeVerbDrawer();
-  state.hume = Math.max(0.05, state.hume - 0.26);
+  // Timeout doesn't magically make the monster vanish — it triggers a massive site-wide shock and loops Stage III!
+  verb.elapsed = 14;
+  state.hume = Math.max(0.04, state.hume - 0.24);
+  state.funds = Math.max(0, state.funds - 50);
   updateHumeHUD();
   sound.playAlarm();
-  pushTicker('[镇压超时] 站点休谟重创，现实开始坍塌！', 'warn');
-  renderVerbs();
+  pushTicker('[镇压超时重创] 突破持续失控！站点休谟 -0.24、紧急损失 -₵50！请立刻投入镇压力量！', 'warn');
+  refreshAllManagementUI();
+}
+
+function checkStaffWipeDefeat() {
+  if (state.gameOver) return;
+  const staff = getAllStaffCount();
+  const minHire = SCP_ECONOMY.procurementCatalog.find((x) => x.id === 'dclass')?.cost || 45;
+  if (staff <= 0 && state.funds < minHire) {
+    triggerGameOver('terminated');
+  }
 }
 
 function updateHumeHUD() {
   $('humeVal').textContent = `${state.hume.toFixed(2)} Hm`;
-  const hasBreach = state.verbs.some((v) => v.kind === 'breach');
+  const hasBreach = state.breaches.length > 0 || state.verbs.some((v) => v.kind === 'breach');
   document.body.classList.toggle('breach-active', hasBreach || state.kclassLeft !== null);
   document.body.classList.toggle('hume-warp', state.hume < 0.72);
 
@@ -2974,15 +3264,39 @@ function updateHumeHUD() {
   if (state.kclassLeft !== null) $('kclassCountdown').textContent = `${Math.max(0, state.kclassLeft).toFixed(1)}s`;
 }
 
-function triggerGameOver() {
+function triggerGameOver(endingType = 'ck') {
+  if (state.gameOver) return;
   state.gameOver = true;
   state.speed = 0;
   sound.playAlarm();
   $('kclassBanner').classList.remove('show');
+
+  const endings = {
+    ck: {
+      kicker: 'CK-CLASS REALITY RESTRUCTURING',
+      title: 'SITE-09 站点现实失稳结案报告',
+      desc: '站点休谟指数持续坍塌，暖白档案桌已折叠入高维裂隙。所有已发现图鉴与隐秘配方记录已永久保留。',
+    },
+    nuke: {
+      kicker: 'O5 ALPHA WARHEAD DETONATION // SITE-09 LOST',
+      title: '连锁收容全面失守 — O5 启动原地核弹清洗',
+      desc: '同时爆发 3 处以上收容突破引发多米诺雪崩，O5 议会判定 SITE-09 彻底不可挽回并引爆了站底核弹。',
+    },
+    terminated: {
+      kicker: 'O5 COUNCIL ADMINISTRATIVE TAKEOVER',
+      title: '站点全员覆灭 / 连续赤字 — 主管权限已撤销',
+      desc: '站点失去全部作战人员或陷入连续赤字叠加收容事故，O5 总部已派驻接管部队并解除你的主管职务。',
+    },
+  };
+  const info = endings[endingType] || endings.ck;
+  if ($('gameoverKicker')) $('gameoverKicker').textContent = info.kicker;
+  if ($('gameoverTitle')) $('gameoverTitle').textContent = info.title;
+  if ($('gameoverDesc')) $('gameoverDesc').textContent = info.desc;
+
   $('gameoverStats').innerHTML = `
     <div class="codex-stat-box"><small>存活周期</small><strong>${state.cycle}</strong></div>
     <div class="codex-stat-box"><small>镇压突破</small><strong>${state.breachesSuppressedThisRun}</strong></div>
-    <div class="codex-stat-box"><small>隐秘配方发现</small><strong>${state.meta.discoveredRecipes.length}/${getTotalRecipeCount()}</strong></div>
+    <div class="codex-stat-box"><small>已点亮科技</small><strong>${state.unlockedTechs.size}/${TECH_NODES.length}</strong></div>
   `;
   $('gameoverModal').classList.add('open');
 }
@@ -3160,10 +3474,6 @@ function gameLoop(now) {
       const c = state.cards.find((x) => x.id === cardId);
       if (c?.anomalyData) renderStyledDiorama(cv, c.anomalyData, state.tick);
     });
-    roomDioramaCanvases.forEach((cv, roomId) => {
-      const r = state.rooms.find((x) => x.id === roomId);
-      if (r?.anomalyCard?.anomalyData) renderStyledDiorama(cv, r.anomalyCard.anomalyData, state.tick);
-    });
     if (inspectorDioramaCanvas && state.selectedCardId) {
       const c = findCardAnywhere(state.selectedCardId);
       if (c?.anomalyData) renderStyledDiorama(inspectorDioramaCanvas, c.anomalyData, state.tick);
@@ -3189,14 +3499,15 @@ function gameLoop(now) {
     let needsCardRerender = false;
     let needsMetaSync = false;
 
-    // Real-time antimemetic cognitive fade timer
+    // Real-time antimemetic cognitive fade timer (slowed by Tech M3)
+    const techMods = getCurrentTechMods();
     state.cards.forEach((c) => {
       if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
         const st = ensureAntimemeState(c);
         const protectedNow = (st.mnesticLockCycles || 0) > 0 || state.spatial.mnesticRevealed?.has(c.id);
         if (!protectedNow && st.stage !== 'cloaked') {
           const prevStage = st.stage;
-          st.untouchedSec += simDt;
+          st.untouchedSec += simDt * (techMods.antimemeFadeMult || 1);
           const nextStage = computeAntimemeStage(c, false);
           if (nextStage !== prevStage) {
             st.stage = nextStage;
@@ -3229,8 +3540,8 @@ function gameLoop(now) {
       resolveTimeCycle();
     }
 
-    // v0.6 Automated Containment Room Work & Rest Bay SAN Recovery
-    stepFacilitySimulation(simDt);
+    // v0.7 Fieldwork Inspections, Rest Bay SAN Recovery, Wing Lockdowns & Breach Cascades
+    stepFieldworkAndFacilities(simDt);
 
     state.verbs.forEach((verb) => {
       if (verb.status === 'running') {
@@ -3313,7 +3624,7 @@ function bindEvents() {
   let pinchState = null;
 
   vp.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.facility-room, .b3-facility-card')) return;
+    if (e.target.closest('.wing-controls, .b3-facility-card, .dc-repair-btn')) return;
     if (e.target !== vp && e.target !== $('deskWorld') && !e.target.classList.contains('bp-sector') && !e.target.closest('.bp-sector')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3401,6 +3712,17 @@ function bindEvents() {
     if (!state.gameOver) resolveTimeCycle();
   });
   $('btnCloseChoice').addEventListener('click', () => $('choiceModal').classList.remove('open'));
+
+  $('btnOpenTech')?.addEventListener('click', openTechModal);
+  $('btnCloseTech')?.addEventListener('click', () => $('techModal')?.classList.remove('open'));
+  $('techModal')?.addEventListener('click', (e) => { if (e.target === $('techModal')) $('techModal').classList.remove('open'); });
+  $('btnContinueEndless')?.addEventListener('click', () => {
+    state.endlessMode = true;
+    $('victoryModal')?.classList.remove('open');
+    setSpeed(1);
+    pushTicker('[无尽模式启动] SITE-09 已进入无尽扩张阶段，继续冲击全图鉴与更高危收容！', 'good');
+  });
+  $('btnVictoryRestart')?.addEventListener('click', () => location.reload());
 
   $('btnOpenCodex').addEventListener('click', openCodexModal);
   $('btnCloseCodex').addEventListener('click', () => $('codexModal').classList.remove('open'));
@@ -3553,6 +3875,7 @@ function bindEvents() {
       closeInspectorDrawer();
       closePackModal();
       $('codexModal').classList.remove('open');
+      $('techModal')?.classList.remove('open');
       $('choiceModal').classList.remove('open');
     }
   });
@@ -3564,39 +3887,30 @@ function hydrateHudSigils() {
   $('btnPause').innerHTML = `${sigil('pause')} 暂停`;
   $('btnSpeed1').innerHTML = `${sigil('play')} 1×`;
   $('btnSpeed2').innerHTML = `${sigil('fast')} 2×`;
-  $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆`;
-  $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算本周期`;
+  if ($('btnOpenTech')) {
+    $('btnOpenTech').innerHTML = `${sigil('study')} 科技树 <strong id="techCountBadge">${state.unlockedTechs.size}/${TECH_NODES.length}</strong>`;
+  }
+  if ($('btnOpenCodex')) {
+    $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆 <strong id="codexCount">${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}</strong>`;
+  }
+  $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算周期`;
   $('btnResetView').innerHTML = `${sigil('center')} 复位`;
 }
 
 function init() {
   document.body.dataset.art = 'styleA';
-  // v0.6 Start: auto-house starter anomaly & starter agent inside B1-01 so site immediately runs!
-  const b1Room = state.rooms.find((r) => r.id === 'room-b1-1');
-  const starterAnom = state.cards.find((c) => c.kind === 'anomaly');
-  const starterAgent = state.cards.find((c) => c.id === 'card-ag-1');
-  if (b1Room && starterAnom) {
-    state.cards = state.cards.filter((c) => c.id !== starterAnom.id);
-    b1Room.anomalyCard = starterAnom;
-  }
-  if (b1Room && starterAgent) {
-    state.cards = state.cards.filter((c) => c.id !== starterAgent.id);
-    b1Room.agentCard = starterAgent;
-  }
-
   hydrateHudSigils();
   updateArchiveHUD();
   updateCycleHudBar();
-  updateEconomyHUD();
   restockPackShelf();
   centerCamera();
   bindEvents();
   updateHumeHUD();
-  renderFacilityRooms();
+  renderWingControls();
   renderB3SupportBay();
   renderVerbs();
   renderCards();
-  pushTicker('SITE-09 蓝图经营就绪：B1-01 已开始自动产电产钱！双击收容袋开出新怪物关入 B2-01，攒经费扩建房间并防范收容突破！', 'good');
+  pushTicker('SITE-09 上线（纯正 SCP 站点经营）：拖特工到异常卡现场巡检揭黑条赚科研拨款与洞察，点亮科技树解锁明码装备，防范四维收容突破连锁！', 'good');
   requestAnimationFrame(gameLoop);
 }
 

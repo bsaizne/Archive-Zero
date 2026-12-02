@@ -1,42 +1,105 @@
-/* Extensible Facility Management Registry (v0.6 Blueprint Site Tycoon)
-   Declares containment units, upgrade tiers, support bays, SAN drain, and economy rates */
+/* Pure SCP Site Management Economy, Wing Upgrades & Breach Cascade Registry (v0.7 Route C)
+   Anomalies DO NOT generate electricity — SITE-09 runs on O5 Containment Stipends & Decryption Research Grants */
 
-export const FACILITY_ECONOMY = {
-  initialFunds: 180,
-  repairDoorCost: 55,
+export const ANOMALY_DOMAIN_MAP = {
+  gramophone: 'reality',
+  clockwork: 'reality',
+  waxseraph: 'reality',
+  mimic: 'memetic',
+  redshoes: 'memetic',
+  stairwell: 'memetic',
+  phonebooth: 'antimeme',
+  cabinet: 'antimeme',
+  ragdoll: 'entity',
+  statue: 'entity',
+};
+
+export function getAnomalyDomain(anomalyData) {
+  if (!anomalyData) return 'reality';
+  if (anomalyData.domain) return anomalyData.domain;
+  return ANOMALY_DOMAIN_MAP[anomalyData.sprite] || 'reality';
+}
+
+export const SCP_ECONOMY = {
+  initialFunds: 220,
+  cycleDurationSec: 35,
+  fieldworkDurationSec: 5.0,
+  lockdownCost: 40,
+  lockdownDurationSec: 15,
+  repairWingCost: 60,
+  repairEquipmentCost: 35,
+  repairRestBayCost: 40,
   breachSuppressBonus: 80,
-  tierFundsYield: {
+  maxSimultaneousBreachesForNuke: 3,
+  // O5 Periodic Containment Stipend per safely contained anomaly
+  tierCycleStipend: {
+    ZAYIN: 40,
+    TETH: 65,
+    HE: 105,
+    WAW: 165,
+    ALEPH: 260,
+  },
+  // Immediate Research Grant when agent decrypts a [REDACTED] rule
+  tierDecryptGrant: {
+    ZAYIN: 45,
+    TETH: 65,
+    HE: 90,
+    WAW: 120,
+    ALEPH: 155,
+  },
+  // Repeat maintenance grant when anomaly is already 3/3 decrypted
+  tierMaintGrant: {
+    ZAYIN: 18,
+    TETH: 26,
+    HE: 38,
+    WAW: 52,
+    ALEPH: 75,
+  },
+  // SAN drain per fieldwork inspection
+  tierFieldSanDrain: {
+    ZAYIN: 8,
+    TETH: 16,
+    HE: 26,
+    WAW: 38,
+    ALEPH: 52,
+  },
+  // Breach initial lockdown fee / fine deducted immediately
+  tierBreachFine: {
     ZAYIN: 30,
-    TETH: 46,
-    HE: 68,
-    WAW: 105,
-    ALEPH: 165,
+    TETH: 45,
+    HE: 65,
+    WAW: 90,
+    ALEPH: 130,
   },
-  tierSanDrain: {
-    ZAYIN: 6,
-    TETH: 12,
-    HE: 20,
-    WAW: 30,
-    ALEPH: 44,
+  // Periodic containment pressure probability per cycle
+  tierCyclePressureChance: {
+    ZAYIN: 0.08,
+    TETH: 0.22,
+    HE: 0.42,
+    WAW: 0.65,
+    ALEPH: 0.85,
   },
-  tierWorkDuration: {
-    ZAYIN: 6.5,
-    TETH: 7.5,
-    HE: 8.5,
-    WAW: 9.5,
-    ALEPH: 10.5,
-  },
-  tierPressureChance: {
-    ZAYIN: 0.04,
-    TETH: 0.14,
-    HE: 0.28,
-    WAW: 0.44,
-    ALEPH: 0.62,
-  },
-  recruitCosts: {
-    dclass: 45,
-    agent: 95,
-    mtf: 165,
+  // Direct Procurement Catalog (gated by Tech Tree!)
+  procurementCatalog: [
+    { id: 'dclass', kind: 'personnel', label: 'D 级人员 ×2', cost: 45, reqTech: null, desc: '廉价消耗人员：可巡检低危怪或应急阻挡低危突破（会牺牲）。' },
+    { id: 'sra', kind: 'protocol', protoId: 'sra', label: '斯克兰顿稳定锚', cost: 75, reqTech: 'R1', desc: 'R=260px 蓝色稳态力场，保护多只怪物不掉稳。' },
+    { id: 'faraday', kind: 'protocol', protoId: 'faraday', label: '法拉第屏蔽笼', cost: 70, reqTech: 'M1', desc: 'R=240px 净化周围模因乱码与精神污染。' },
+    { id: 'agent', kind: 'personnel', label: '站点特工 ×1', cost: 95, reqTech: 'C1', desc: '专业收容员，可穿戴 E.G.O、巡检解密与镇压突破。' },
+    { id: 'amnestics', kind: 'protocol', protoId: 'amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', desc: '拖至怪物回稳+1 / 拖至特工满SAN / 应急压制突破。' },
+    { id: 'mnestics', kind: 'protocol', protoId: 'mnestics', label: 'W级记忆强化剂', cost: 65, reqTech: 'M2', desc: '显影锁定逆模因，破解逆模因隐身突破的唯一钥匙。' },
+    { id: 'mtf', kind: 'personnel', label: 'MTF 九尾狐联队', cost: 165, reqTech: 'C3', desc: '重装机动特遣队，无惧高危突破的王牌战力。' },
+  ],
+  wingUpgrades: {
+    B1: {
+      1: { level: 1, label: 'Lv.1 基础观测翼', upgradeCost: 110, fieldworkSpeedMult: 1.2, stipendMult: 1.0 },
+      2: { level: 2, label: 'Lv.2 增效观测网', upgradeCost: 195, fieldworkSpeedMult: 1.4, stipendMult: 1.15 },
+      3: { level: 3, label: 'Lv.3 全息主控翼', upgradeCost: 0, fieldworkSpeedMult: 1.65, stipendMult: 1.3 },
+    },
+    B2: {
+      1: { level: 1, label: 'Lv.1 双层铅壁翼', upgradeCost: 120, pressureMult: 0.65, sanMult: 0.85 },
+      2: { level: 2, label: 'Lv.2 稳压屏蔽层', upgradeCost: 210, pressureMult: 0.45, sanMult: 0.68 },
+      3: { level: 3, label: 'Lv.3 绝对隔离舱群', upgradeCost: 0, pressureMult: 0.25, sanMult: 0.5 },
+    },
   },
   agentRoster: [
     { name: '特工 · 苏砚', subtitle: '站点收容员 · 冷静/洞察' },
@@ -48,179 +111,27 @@ export const FACILITY_ECONOMY = {
   ],
 };
 
-export const ROOM_UPGRADES = {
-  1: {
-    level: 1,
-    label: 'Lv.1 基础收容舱',
-    upgradeCost: 105,
-    yieldMult: 1.0,
-    speedMult: 1.0,
-    sanDrainMult: 1.0,
-    pressureMult: 1.0,
-    autoHealEvery: 0,
-  },
-  2: {
-    level: 2,
-    label: 'Lv.2 强化防爆门',
-    upgradeCost: 185,
-    yieldMult: 1.25,
-    speedMult: 1.12,
-    sanDrainMult: 0.78,
-    pressureMult: 0.62,
-    autoHealEvery: 3,
-  },
-  3: {
-    level: 3,
-    label: 'Lv.3 自动休谟力场',
-    upgradeCost: 0,
-    yieldMult: 1.55,
-    speedMult: 1.25,
-    sanDrainMult: 0.55,
-    pressureMult: 0.35,
-    autoHealEvery: 2,
-  },
-};
-
-export const REST_BAY_UPGRADES = {
-  1: { level: 1, label: 'Lv.1 心理休养室', sanPerSec: 15, upgradeCost: 90 },
-  2: { level: 2, label: 'Lv.2 深度安神舱', sanPerSec: 28, upgradeCost: 0 },
-};
-
-export function getRoomUpgradeDef(level = 1) {
-  return ROOM_UPGRADES[Math.max(1, Math.min(3, level))] || ROOM_UPGRADES[1];
+export function createInitialWings() {
+  return {
+    B1: { code: 'B1', level: 1, damaged: false, lockdownLeft: 0 },
+    B2: { code: 'B2', level: 1, damaged: false, lockdownLeft: 0 },
+  };
 }
 
-export function createInitialRooms() {
-  return [
-    // B1 Wing: Control & Observation (+20% work speed, standard walls)
-    {
-      id: 'room-b1-1',
-      code: 'B1-01',
-      wing: 'B1',
-      isolated: false,
-      wingSpeedMult: 1.2,
-      buildCost: 95,
-      built: true,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-    {
-      id: 'room-b1-2',
-      code: 'B1-02',
-      wing: 'B1',
-      isolated: false,
-      wingSpeedMult: 1.2,
-      buildCost: 95,
-      built: false,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-    {
-      id: 'room-b1-3',
-      code: 'B1-03',
-      wing: 'B1',
-      isolated: false,
-      wingSpeedMult: 1.2,
-      buildCost: 115,
-      built: false,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-    // B2 Wing: Double-Shielded Lead Isolation (blocks memetics, halves pressure)
-    {
-      id: 'room-b2-1',
-      code: 'B2-01',
-      wing: 'B2',
-      isolated: true,
-      wingSpeedMult: 1.0,
-      buildCost: 135,
-      built: true,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-    {
-      id: 'room-b2-2',
-      code: 'B2-02',
-      wing: 'B2',
-      isolated: true,
-      wingSpeedMult: 1.0,
-      buildCost: 135,
-      built: false,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-    {
-      id: 'room-b2-3',
-      code: 'B2-03',
-      wing: 'B2',
-      isolated: true,
-      wingSpeedMult: 1.0,
-      buildCost: 165,
-      built: false,
-      level: 1,
-      damaged: false,
-      anomalyCard: null,
-      agentCard: null,
-      deviceCard: null,
-      progress: 0,
-      cyclesCompleted: 0,
-    },
-  ];
+export function computeSiteUpkeep({ cycle = 1, anomalyCount = 1, staffCount = 2, techMods = null }) {
+  const base = 30 + (cycle - 1) * 14 + Math.max(0, anomalyCount - 1) * 12 + Math.max(0, staffCount - 2) * 8;
+  const mult = techMods?.upkeepDiscountMult ?? 1.0;
+  return Math.round(base * mult);
 }
 
-export function computeRoomWorkDuration(room) {
-  if (!room?.anomalyCard?.anomalyData) return 7.5;
-  const tier = room.anomalyCard.anomalyData.tier || 'TETH';
-  const base = FACILITY_ECONOMY.tierWorkDuration[tier] || 7.5;
-  const upg = getRoomUpgradeDef(room.level);
-  const speed = (room.wingSpeedMult || 1) * upg.speedMult;
-  return Math.max(3.2, base / speed);
-}
-
-export function computeRoomYield(room) {
-  if (!room?.anomalyCard?.anomalyData) return { energy: 0, funds: 0 };
-  const anom = room.anomalyCard.anomalyData;
-  const upg = getRoomUpgradeDef(room.level);
-  const deviceEgoBonus = room.deviceCard?.aspects?.includes('ego') ? 1.35 : 1.0;
-  const levelBonus = 1 + ((room.anomalyCard.level || 1) - 1) * 0.25;
-  const baseEnergy = Math.max(1, Math.round((anom.energyYield || 1) * 0.45));
-  const energy = Math.max(1, Math.round(baseEnergy * (upg.level >= 3 ? 1.4 : 1) * deviceEgoBonus));
-  const baseFunds = FACILITY_ECONOMY.tierFundsYield[anom.tier] || 40;
-  const funds = Math.round(baseFunds * upg.yieldMult * levelBonus * deviceEgoBonus);
-  return { energy, funds };
-}
-
-export function computeRoomSanDrain(room) {
-  if (!room?.anomalyCard?.anomalyData) return 0;
-  const tier = room.anomalyCard.anomalyData.tier || 'TETH';
-  const base = FACILITY_ECONOMY.tierSanDrain[tier] || 12;
-  const upg = getRoomUpgradeDef(room.level);
-  const sraReduction = room.deviceCard?.protoId === 'sra' || room.deviceCard?.protoId === 'faraday' ? 0.65 : 1.0;
-  const isoReduction = room.isolated ? 0.85 : 1.0;
-  return Math.max(2, Math.round(base * upg.sanDrainMult * sraReduction * isoReduction));
+export function computeAnomalyCycleStipend(card, { wing = null, auroraBoosted = false, cloaked = false } = {}) {
+  if (!card || card.kind !== 'anomaly' || !card.anomalyData) return 0;
+  if (card.anomalyData.breached || cloaked) return 0;
+  const base = SCP_ECONOMY.tierCycleStipend[card.anomalyData.tier] || 40;
+  const lvMult = 1 + ((card.level || 1) - 1) * 0.3;
+  const wingMult = wing && !wing.damaged && wing.code === 'B1'
+    ? (SCP_ECONOMY.wingUpgrades.B1[wing.level]?.stipendMult || 1.0)
+    : 1.0;
+  const auroraMult = auroraBoosted ? 1.25 : 1.0;
+  return Math.round(base * lvMult * wingMult * auroraMult);
 }

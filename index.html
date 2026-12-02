@@ -23,73 +23,71 @@
           <button class="time-btn active" id="btnSpeed1">1×</button>
           <button class="time-btn" id="btnSpeed2">2×</button>
         </div>
-        <span class="cycle-progress-pill" title="实时周期流逝条：走满自动结算征收、补货卡包架并触发周期抽卡">
+        <span class="cycle-progress-pill" title="实时周期流逝条：走满结算 O5 安全收容津贴、扣除维护费并补货调拨架">
           <span>周期 <strong id="cycleNum">01</strong></span>
-          <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 22%"></i></span>
-          <strong id="cycleSecLeft">22s</strong>
+          <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 15%"></i></span>
+          <strong id="cycleSecLeft">35s</strong>
         </span>
-        <span class="hud-stat" title="站点运营经费：用于扩建收容室、升级防爆门、招募特工与突破抢修">经费 <strong id="fundsVal" style="color:var(--gold);">₵180</strong></span>
-        <span class="hud-stat" title="当前可用 PE-能源总量（收容室自动产出，用于购包与周期征收）">能源 <strong id="energyVal">2</strong></span>
-        <span class="hud-stat">征收 <strong id="upkeepNeed">1 能源</strong></span>
+        <span class="hud-stat" title="站点预算（唯一核心货币）：来自安全收容周期津贴与现场解密科研拨款">预算 <strong id="fundsVal" style="color:var(--gold);">₵220</strong></span>
+        <span class="hud-stat" title="本周期预计收支：安全异常总津贴 / 站点维护费">收支 <strong id="netFlowVal">+40/-30</strong></span>
         <span class="hud-stat">休谟 <strong id="humeVal">0.96 Hm</strong></span>
       </div>
 
-      <!-- Endless Mode & Pure-Cultist Archive Progress Pill -->
+      <!-- O5 Clearance, 4-Domain Tech Tree & Pure-Cultist Archive Progress -->
       <div class="hud-cluster" style="gap: 6px;">
-        <span class="hud-stat" title="已收容过的独立异常档案">图鉴 <strong id="codexCount">1/10</strong></span>
-        <span class="hud-stat" title="纯密教自由试错已发现的隐藏配方">发现 <strong id="recipeCount">0/16</strong></span>
-        <button class="hud-btn" id="btnOpenCodex" title="查看已收录异常图鉴（绝不剧透未发现配方）">档案馆</button>
+        <span class="hud-stat" title="O5 站点评级（Lv.1 → Lv.5，达 Lv.5 可点亮零号归档协议）">评级 <strong id="clearanceVal">O5 Lv.1</strong></span>
+        <span class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）：现场巡检揭开黑条产出">洞察 <strong id="insightSummary">0·0·0·0</strong></span>
+        <button class="hud-btn gold" id="btnOpenTech" title="打开 13 节点站点科技树（预算 + 科研洞察研发）">科技树 <strong id="techCountBadge">0/13</strong></button>
+        <button class="hud-btn" id="btnOpenCodex" title="查看已收录异常图鉴与隐藏配方计数（绝不剧透未发现配方）">档案馆 <strong id="codexCount">1/10</strong></button>
       </div>
 
       <div class="hud-cluster">
-        <button class="hud-btn gold" id="btnNextCycleNow" title="提前结束本周期，立刻触发能源征收、卡包架补货与偶数周期强制收容">结算本周期</button>
+        <button class="hud-btn" id="btnNextCycleNow" title="提前结束本周期，立刻结算 O5 收容津贴、扣除维护费并补货调拨架">结算周期</button>
         <button class="hud-btn" id="btnResetView">复位</button>
       </div>
     </header>
 
-    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容拖拽排布桌面与插槽<span class="desktop-only-hint">（按 Space 继续）</span></div>
+    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容规划空间力场、研究科技树与采购设备<span class="desktop-only-hint">（按 Space 继续）</span></div>
     <div class="kclass-banner" id="kclassBanner">
-      <span>CK 级现实重构预警 — 站点休谟濒临崩溃！请立即部署稳定锚 / 记忆删除剂或镇压突破</span>
+      <span id="kclassBannerText">CK 级现实重构预警 — 站点休谟濒临崩溃！请立即部署稳定锚 / 记忆删除剂或镇压突破</span>
       <strong id="kclassCountdown">20.0s</strong>
     </div>
 
     <!-- Fullscreen Pannable & Zoomable Graph-Paper Desk -->
     <div class="desk-viewport" id="deskViewport">
       <div class="desk-world" id="deskWorld">
-        <!-- Stacklands-Style Physical Pack Dispenser Shelf on Tabletop -->
+        <!-- Requisition Pack Dispenser Shelf on Tabletop (Budget ₵) -->
         <div class="pack-shelf-tray" id="packShelfTray">
           <div class="pack-shelf-head">
-            <span>PACK SHELF // 桌面实体卡包架 — 拖入 PE-能源箱（或点击）消耗能源购包</span>
-            <span id="shelfCycleNote">每周期补货库存 · 偶数周期触发总部强制收容（三选一） · 第 2/3 周期解锁高阶袋</span>
+            <span>REQUISITION SHELF // 总部转运与密件调拨架 — 花站点预算 ₵ 启封转运袋（明码装备请于 B3 采购栏直购）</span>
+            <span id="shelfCycleNote">每周期补货 · 偶数周期总部强制三选一接管 · 第 2/3 周期解锁高危与黑市袋</span>
           </div>
           <div class="pack-shelf-slots" id="packShelfSlots"></div>
         </div>
 
-        <!-- Scheme A (v0.6 Blueprint Facility Tycoon): Interactive Containment Rooms + Open Research/Breach Strip + B3 Support Bay -->
-        <div class="bp-sector bp-facility-wing" id="sectorB1" style="left: 192px; top: 170px; width: 546px; height: 300px;">
+        <!-- Scheme A (v0.7 Pure SCP Freeform Blueprint Wings + Wing Upgrade/Repair/Lockdown Header Controls) -->
+        <div class="bp-sector bp-wing-open" id="sectorB1" style="left: 192px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
-            <span>B1 · 常规观测翼（3 收容房位）</span>
-            <span class="bp-sector-buff">自动作业速度 +20%</span>
+            <span>B1 · 常规观测翼 <strong id="b1LvTag">Lv.1</strong></span>
+            <div class="wing-controls" id="wingControlsB1"></div>
           </div>
-          <div class="sector-rooms-grid" id="roomsGridB1"></div>
         </div>
-        <div class="bp-sector bp-facility-wing sector-isolated" id="sectorB2" style="left: 764px; top: 170px; width: 546px; height: 300px;">
+        <div class="bp-sector bp-wing-open sector-isolated" id="sectorB2" style="left: 764px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
-            <span>B2 · 双层铅壁隔离翼（3 收容房位）</span>
-            <span class="bp-sector-buff">阻断模因 · 减缓高危掉稳</span>
+            <span>B2 · 双层铅壁隔离翼 <strong id="b2LvTag">Lv.1</strong></span>
+            <div class="wing-controls" id="wingControlsB2"></div>
           </div>
-          <div class="sector-rooms-grid" id="roomsGridB2"></div>
         </div>
 
-        <!-- Unboxed Cultist-Style Horizontal Action Strip Guide (No Box Clutter!) -->
+        <!-- Unboxed Cultist-Style Horizontal Action Strip Guide -->
         <div class="action-strip-guide" aria-hidden="true">
-          <span class="asg-label">OPERATIONS DECK // 收容室驻守自动产电产钱 · 稳度归零将破门突破 · 中枢保留交叉研究与交涉</span>
+          <span class="asg-label">OPERATIONS DECK // 拖特工至异常卡原地巡检解密赚科研拨款与洞察 · 摆装备撑开力场防连锁突破</span>
         </div>
 
         <div class="bp-sector bp-support-sector" id="sectorB3" style="left: 192px; top: 652px; width: 1118px; height: 222px;">
           <div class="bp-sector-header">
-            <span>B3 · 休养轮休 · 安保招募 · 整备区</span>
-            <span class="bp-sector-buff">左翼设施休养/招人 · 右翼整备待命卡与协议</span>
+            <span>B3 · 心理休养室 · 明码设备/人员采购栏 · 整备区</span>
+            <span class="bp-sector-buff">科技树解锁后在此明码直购 · 右侧开放整备区</span>
           </div>
           <div class="b3-support-bay" id="b3SupportBay"></div>
         </div>
@@ -213,12 +211,41 @@
       </div>
     </div>
 
-    <!-- K-Class Site Incident Final Report Modal -->
+    <!-- 13-Node SCP Containment Tech Tree Modal (v0.7) -->
+    <div class="modal-backdrop" id="techModal">
+      <div class="tech-modal-box">
+        <button class="close-x" id="btnCloseTech" aria-label="关闭">×</button>
+        <div class="codex-head">
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 CONTAINMENT R&amp;D // 异常机理逆向科技树</div>
+          <h3 style="margin:3px 0 0;font-size:18px;">基金会收容科技树（预算 ₵ + 对应谱系科研洞察双条件解锁）</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">拖特工到桌面异常卡现场巡检揭开黑条即可产出四维科研洞察；研发科技将解锁明码采购权并激活全站强被动。</p>
+        </div>
+        <div class="tech-resources-bar" id="techResourcesBar"></div>
+        <div class="tech-branches-grid" id="techBranchesGrid"></div>
+        <div class="tech-capstone-wrap" id="techCapstoneMount"></div>
+      </div>
+    </div>
+
+    <!-- Archive Zero Capstone Victory Modal (Seamless Switch to Endless Mode!) -->
+    <div class="modal-backdrop" id="victoryModal">
+      <div class="codex-modal-box" style="max-width:490px;text-align:center;border-color:var(--gold);">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:800;letter-spacing:0.12em;">ARCHIVE ZERO // PROTOCOL ACTIVATED</div>
+        <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);">零号归档协议已启动 — SITE-09 主线通关！</h2>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.58;color:var(--ink-soft);">你已将四维异常机理逆向固化为人类收容基石，O5 议会正式授予你 SITE-09 终身主管权限。你可以继续进入无尽模式冲击全图鉴与更高危收容！</p>
+        <div class="codex-stats-row" id="victoryStats"></div>
+        <div style="display:flex;gap:10px;margin-top:16px;">
+          <button class="btn btn-primary" id="btnContinueEndless" style="flex:1;justify-content:center;padding:10px;">进入无尽扩张模式</button>
+          <button class="btn" id="btnVictoryRestart" style="padding:10px 14px;">开启新局</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-Ending Site Incident Final Report Modal (CK-Class / O5 Nuke / O5 Termination) -->
     <div class="modal-backdrop" id="gameoverModal">
-      <div class="codex-modal-box" style="max-width:460px;text-align:center;">
-        <div style="font-family:var(--mono);font-size:11px;color:var(--stamp-red);font-weight:800;letter-spacing:0.12em;">CK-CLASS REALITY RESTRUCTURING</div>
-        <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);">SITE-09 站点现实失稳结案报告</h2>
-        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.55;color:var(--ink-soft);">站点休谟指数归零，暖白档案桌已折叠入高维裂隙。所有已发现图鉴与隐秘实验次数已永久保留。</p>
+      <div class="codex-modal-box" style="max-width:470px;text-align:center;">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--stamp-red);font-weight:800;letter-spacing:0.12em;" id="gameoverKicker">CK-CLASS REALITY RESTRUCTURING</div>
+        <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);" id="gameoverTitle">SITE-09 站点现实失稳结案报告</h2>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.55;color:var(--ink-soft);" id="gameoverDesc">站点休谟指数归零，暖白档案桌已折叠入高维裂隙。所有已发现图鉴与隐秘实验次数已永久保留。</p>
         <div class="codex-stats-row" id="gameoverStats"></div>
         <button class="btn btn-primary" id="btnRestartRun" style="margin-top:16px;width:100%;justify-content:center;padding:10px;">重启新站点（保留档案馆记录）</button>
       </div>

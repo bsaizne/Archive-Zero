@@ -81,20 +81,21 @@ export const RECIPE_REGISTRY = [
     },
   },
 
-  // 4. SCP-914 Converter + Energy -> High-Purity Singularity Core (worth 3 Energy!)
+  // 4. SCP-914 Converter + Clue -> Classified Budget Grant (+₵220) + Insight
   {
     id: 'refine_914_energy',
-    discoveryLabel: '转化炉压缩奇点核（抵 3 能源）',
+    discoveryLabel: '转化炉精炼密文换取 O5 专项拨款',
     verb: ['study'],
     priority: 94,
     match({ cards }) {
-      return cards.some((c) => c.anomalyData?.sprite === 'clockwork') && cards.some((c) => c.kind === 'energy');
+      return cards.some((c) => c.anomalyData?.sprite === 'clockwork') && cards.some((c) => c.kind === 'clue');
     },
     execute({ cards, verb, api }) {
       const conv = cards.find((c) => c.anomalyData?.sprite === 'clockwork');
       api.spawn(conv, verb.x - 100, verb.y);
-      api.spawnSingularity(verb.x + 100, verb.y + 80);
-      api.log('[914 精炼] PE-能源箱被压缩为【高纯度奇点核】（单张抵 3 份周期能源）！', 'good');
+      api.addFunds(220);
+      api.addInsight('reality', 1);
+      api.log('[914 精炼] 禁忌密文经黄铜转化炉解析为 O5 机密白皮书：获得专项拨款 +₵220 与 现实洞察 +1！', 'good');
     },
   },
 
@@ -209,10 +210,10 @@ export const RECIPE_REGISTRY = [
     },
   },
 
-  // 10. Embers + Fairytale Cross-Test -> Overload Energy + Breach!
+  // 10. Embers + Fairytale Cross-Test -> Massive Research Windfall + Immediate Breach!
   {
     id: 'cross_embers_fairytale',
-    discoveryLabel: '过载余烬 × 童话圣像熔毁',
+    discoveryLabel: '过载余烬 × 童话圣像熔毁实验',
     verb: ['study'],
     priority: 78,
     match({ cards }) {
@@ -221,17 +222,19 @@ export const RECIPE_REGISTRY = [
         cards.some((c) => c.anomalyData?.realm === 'fairytale');
     },
     execute({ cards, verb, api }) {
-      api.spawn(cards[0], verb.x - 105, verb.y);
+      const first = api.spawn(cards[0], verb.x - 105, verb.y);
       api.spawn(cards[1], verb.x + 105, verb.y);
-      api.spawnEnergy(3, verb.x, verb.y + 125, '熔毁过载能源');
-      api.triggerBreach();
+      api.addFunds(190);
+      api.addInsight('reality', 1);
+      api.log('[熔毁实验] 危险交叉实验换回紧急科研数据 +₵190 与 现实洞察 +1，但引发了收容突破！', 'warn');
+      api.triggerBreach(first, '交叉实验熔毁');
     },
   },
 
-  // 11. GoI Sell High-Risk WAW/ALEPH Anomaly -> 3 Energy + MTF
+  // 11. GoI Sell High-Risk WAW/ALEPH Anomaly -> ₵240 + MTF
   {
     id: 'goi_sell_keter',
-    discoveryLabel: '向外部组织甩卖高危异常',
+    discoveryLabel: '向外部组织转交高危异常',
     verb: ['talk'],
     priority: 90,
     match({ cards }) {
@@ -240,9 +243,9 @@ export const RECIPE_REGISTRY = [
     },
     execute({ cards, verb, api }) {
       const envoy = cards[0];
-      api.spawnEnergy(3, verb.x - 40, verb.y + 130, '黑市收购款');
+      api.addFunds(240);
       api.spawnMtf(verb.x + 110, verb.y + 100, 'MTF 雇佣特遣队');
-      api.log(`[黑市交割] 已将高危异常 ${envoy.name} 移交外部组织，换回 3 能源与 MTF 增援！`, 'good');
+      api.log(`[黑市交割] 已将高危异常 ${envoy.name} 移交外部组织，换回 +₵240 预算与 MTF 增援！`, 'good');
     },
   },
 

@@ -1,4 +1,4 @@
-/* Extensible Pack & Loot Table Registry (Data-Driven — Add new packs without touching core engine!) */
+/* Extensible Pack & Loot Table Registry (v0.7 Pure SCP Budget ₵ Requisition Packs) */
 
 import { INITIAL_ANOMALIES, PACK_POOL, PROTOCOLS } from '../data.js';
 
@@ -7,15 +7,15 @@ export const ALL_ANOMALIES = [...INITIAL_ANOMALIES, ...PACK_POOL];
 export const PACK_DEFS = {
   standard: {
     id: 'standard',
-    name: '标准收容档案袋',
-    short: '标准收容袋',
+    name: '常规收容转运袋',
+    short: '常规转运袋',
     foilTheme: 'standard',
-    costEnergy: 1,
+    costFunds: 90,
     unlockCycle: 1,
     stockPerCycle: 2,
     tier: 'TETH',
     badge: 'Z / T / H',
-    desc: '普鲁士蓝密封袋：消耗 1 能源扩充 1 只 ZAYIN–HE 稳健异常 + 1 份随机协议（不返还能源）。',
+    desc: '普鲁士蓝转运袋：向总部申请接管 1 只 ZAYIN–HE 稳健异常（扩充周期津贴）+ 1 份随机收容协议。',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['ZAYIN', 'TETH', 'HE'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -30,23 +30,23 @@ export const PACK_DEFS = {
   },
   logistics: {
     id: 'logistics',
-    name: '后勤武装补给袋',
-    short: '后勤武装袋',
+    name: '收容设备补给袋',
+    short: '设备补给袋',
     foilTheme: 'logistics',
-    costEnergy: 1,
+    costFunds: 80,
     unlockCycle: 1,
     stockPerCycle: 2,
     tier: 'TETH',
     badge: '保命装备',
-    desc: '橄榄灰补给袋：不出异常！专出 MTF / D级人员 + 2 份收容协议（稳定锚/屏蔽笼/删除剂/W级强化剂）。',
+    desc: '橄榄灰后勤箱：不出异常！专出 2 份随机收容设备（稳定锚/屏蔽笼/删除剂/W级强化剂）+ 安保人员支援。',
     roll(rng = Math.random) {
       const protoA = PROTOCOLS[Math.floor(rng() * PROTOCOLS.length)];
       const protoB = PROTOCOLS[(PROTOCOLS.indexOf(protoA) + 1 + Math.floor(rng() * 2)) % PROTOCOLS.length];
-      const giveMtf = rng() < 0.45;
+      const giveMtf = rng() < 0.35;
       return {
         primaryAnomaly: null,
-        headline: giveMtf ? 'MTF 机动特遣支援已抵站' : '站点定制收容武装包',
-        quote: '“当防爆玻璃开始渗血时，只有铅墙、稳定锚和脉冲步枪不会背叛你。”',
+        headline: giveMtf ? 'MTF 机动特遣支援已抵站' : 'SITE-09 收容设备补给箱',
+        quote: '“面对无法毁灭的异常，只有铅墙、稳定锚与记忆删除剂能守住帷幕。”',
         extras: [
           giveMtf
             ? { type: 'mtf', label: 'MTF 九尾狐支援 ×1' }
@@ -59,15 +59,15 @@ export const PACK_DEFS = {
   },
   highrisk: {
     id: 'highrisk',
-    name: '高危禁闭收容袋',
-    short: '高危禁闭袋',
+    name: '高危异常接管袋',
+    short: '高危接管袋',
     foilTheme: 'keter',
-    costEnergy: 2,
+    costFunds: 150,
     unlockCycle: 2,
     stockPerCycle: 1,
     tier: 'WAW',
-    badge: 'W / A 必出',
-    desc: '暗红黄铜密封袋：消耗 2 能源必出 WAW / ALEPH 顶级产能异常 + 1 份协议，落桌初始稳定度偏低！',
+    badge: 'W / A 高补贴',
+    desc: '暗红黄铜封袋：必出 WAW / ALEPH 高额津贴异常（₵165–₵260/周期）+ 1 份协议，初始稳度偏低！',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['WAW', 'ALEPH'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -83,18 +83,18 @@ export const PACK_DEFS = {
   },
   blackmarket: {
     id: 'blackmarket',
-    name: '黑市异常盲盒',
-    short: '黑市盲盒',
+    name: 'GoI 黑市密件袋',
+    short: '黑市密件袋',
     foilTheme: 'blackmarket',
-    costEnergy: 2,
+    costFunds: 160,
     unlockCycle: 3,
     stockPerCycle: 1,
     tier: 'HE',
     badge: 'GoI 珍品',
-    desc: '绛紫烫金黑市货：高概率出 914 转化炉 / 奇点核 / 禁忌密文，也可能夹带精神污染陷阱！',
+    desc: '绛紫烫金黑市袋：高概率出 914 转化炉 / 机密科研拨款 / 禁忌密文，也可能夹带认知污染陷阱！',
     roll(rng = Math.random) {
       const r = rng();
-      if (r < 0.38) {
+      if (r < 0.4) {
         const converter = structuredClone(ALL_ANOMALIES.find((a) => a.sprite === 'clockwork') || ALL_ANOMALIES[0]);
         return {
           primaryAnomaly: converter,
@@ -103,13 +103,13 @@ export const PACK_DEFS = {
           ],
         };
       }
-      const cursed = rng() < 0.45;
+      const cursed = rng() < 0.42;
       return {
         primaryAnomaly: null,
-        headline: cursed ? '黑市走私品（夹带认知污染！）' : 'GoI 走私奇物箱',
+        headline: cursed ? '黑市走私品（夹带认知污染！）' : 'GoI 秘密科研资助箱',
         quote: '“MC&D 拍卖行从不保证货物无害，只保证它绝对值回票价。”',
         extras: [
-          { type: 'singularity', label: '高纯度奇点核 ×1（抵 3 能源）' },
+          { type: 'grant', amount: 240, label: 'GoI 机密科研拨款 +₵240' },
           { type: 'clue', label: '黑市禁忌密文 ×1' },
           cursed
             ? { type: 'fear', label: '精神污染 · 恐惧 ×1（假货陷阱！）' }
@@ -128,10 +128,9 @@ export function getPackDef(packId) {
   return PACK_DEFS[packId] || PACK_DEFS.standard;
 }
 
-/* Generate 3 distinct blind-quote sealed pouch offers for the Every-2-Cycles Ritual */
+/* Generate 3 distinct blind-quote sealed pouch offers for Even-Cycle Mandatory Directive */
 export function generateThreeChoiceOffers(cycle = 1, rng = Math.random) {
   const shuffled = [...ALL_ANOMALIES].sort(() => rng() - 0.5);
-  // Ensure escalating risk variety: 1 steady (Z/T/H), 1 medium/tool (H/W), 1 spicy (W/A) as cycles grow
   const lowPool = shuffled.filter((a) => ['ZAYIN', 'TETH', 'HE'].includes(a.tier));
   const midPool = shuffled.filter((a) => ['TETH', 'HE', 'WAW'].includes(a.tier));
   const highPool = shuffled.filter((a) => (cycle >= 3 ? ['WAW', 'ALEPH'] : ['HE', 'WAW']).includes(a.tier));

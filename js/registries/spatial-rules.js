@@ -64,7 +64,8 @@ export const SPATIAL_PAIR_RULES = [
       const memSource = a.anomalyData.metaTrait === 'memetic' ? a : b.anomalyData.metaTrait === 'memetic' ? b : null;
       if (!memSource) return false;
       const sec = getCardSector(memSource);
-      return !ctx.faradayShielded.has(memSource.id) && !sec?.blocksMemetic;
+      const isolated = ctx.isSectorIsolated ? ctx.isSectorIsolated(sec) : Boolean(sec?.blocksMemetic);
+      return !ctx.faradayShielded.has(memSource.id) && !isolated;
     },
   },
 ];
@@ -73,7 +74,17 @@ export function registerSpatialRule(rule) {
   SPATIAL_PAIR_RULES.push(rule);
 }
 
-export function evaluateSpatialGraph(cards) {
+export function getEffectiveProtocolRadius(card, techMods = null) {
+  if (!card || !card.radius || card.damaged) return 0;
+  if (card.protoId === 'sra' && techMods?.sraRadiusMult) {
+    return Math.round(card.radius * techMods.sraRadiusMult);
+  }
+  return card.radius;
+}
+
+export function evaluateSpatialGraph(cards, options = {}) {
+  const techMods = options.techMods || null;
+  const wings = options.wings || null;
   const links = [];
   const auroraBoosted = new Set();
   const humeShielded = new Set();
@@ -84,15 +95,18 @@ export function evaluateSpatialGraph(cards) {
   let redHazardCount = 0;
   let blueShieldCount = 0;
 
-  const anomalies = cards.filter((c) => c.kind === 'anomaly');
-  const protocols = cards.filter((c) => c.kind === 'protocol' && c.radius);
+  const isSectorIsolated = (sec) => Boolean(sec?.blocksMemetic && !(wings?.B2?.damaged));
 
-  // 1. Protocol Coverage Pass (SRA, Faraday & W-Class Mnestics)
+  const anomalies = cards.filter((c) => c.kind === 'anomaly');
+  const protocols = cards.filter((c) => c.kind === 'protocol' && c.radius && !c.damaged);
+
+  // 1. Protocol Coverage Pass (SRA, Faraday & W-Class Mnestics — offline/damaged equipment skipped!)
   protocols.forEach((p) => {
     const pc = cardCenter(p);
+    const effRadius = getEffectiveProtocolRadius(p, techMods);
     anomalies.forEach((a) => {
       const ac = cardCenter(a);
-      if (Math.hypot(pc.x - ac.x, pc.y - ac.y) <= p.radius) {
+      if (Math.hypot(pc.x - ac.x, pc.y - ac.y) <= effRadius) {
         if (p.protoId === 'sra' || p.protoId === 'mega-sra') {
           humeShielded.add(a.id);
           blueShieldCount += 1;
@@ -111,7 +125,7 @@ export function evaluateSpatialGraph(cards) {
   });
 
   // 2. Pairwise Anomaly Rules Pass
-  const ctx = { faradayShielded, humeShielded, mnesticRevealed };
+  const ctx = { faradayShielded, humeShielded, mnesticRevealed, isSectorIsolated };
   for (let i = 0; i < anomalies.length; i++) {
     for (let j = i + 1; j < anomalies.length; j++) {
       const a = anomalies[i];
@@ -137,16 +151,16 @@ export function evaluateSpatialGraph(cards) {
     }
   }
 
-  // 3. Unshielded Memetic UI Corruption Spread (infects ALL neighboring cards within 265px outside B2!)
+  // 3. Unshielded Memetic UI Corruption Spread (infects ALL neighboring cards within 265px outside intact B2!)
   const unshieldedMemeticSources = anomalies.filter(
-    (a) => a.anomalyData?.metaTrait === 'memetic' && !faradayShielded.has(a.id) && !getCardSector(a)?.blocksMemetic,
+    (a) => a.anomalyData?.metaTrait === 'memetic' && !faradayShielded.has(a.id) && !isSectorIsolated(getCardSector(a)),
   );
   unshieldedMemeticSources.forEach((src) => {
     const sc = cardCenter(src);
     cards.forEach((target) => {
       if (target.id === src.id) return;
       if (target.protoId === 'faraday' || faradayShielded.has(target.id)) return;
-      if (getCardSector(target)?.blocksMemetic) return;
+      if (isSectorIsolated(getCardSector(target))) return;
       const tc = cardCenter(target);
       if (Math.hypot(sc.x - tc.x, sc.y - tc.y) <= 265) {
         if (!memeticInfected.has(target.id)) {
