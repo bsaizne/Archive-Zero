@@ -1,0 +1,408 @@
+/* 1:2 3D Physical Linen Archival Card — inspired by 100bcards materiality */
+
+.archival-card-stage {
+  perspective: 1100px;
+  width: 268px;
+  aspect-ratio: 1 / 2;
+  position: relative;
+  user-select: none;
+}
+
+.archival-card {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.16s var(--ease);
+  animation: cardSway 9s ease-in-out infinite;
+}
+
+.archival-card.is-interacting {
+  animation: none;
+}
+
+@keyframes cardSway {
+  0%, 100% { transform: rotateX(2deg) rotateY(-4deg); }
+  50% { transform: rotateX(-2deg) rotateY(4deg); }
+}
+
+/* Stacked 3D card slab thickness edges */
+.archival-card .edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: var(--edge2);
+  border: 1px solid var(--edge1);
+  pointer-events: none;
+}
+.archival-card .edge.e1 { transform: translateZ(-2px); }
+.archival-card .edge.e2 { transform: translateZ(-4.5px); filter: brightness(0.92); }
+.archival-card .edge.e3 {
+  transform: translateZ(-7px);
+  filter: brightness(0.84);
+  box-shadow: 0 22px 46px rgba(28, 22, 34, 0.28), 0 0 24px var(--glow);
+}
+
+/* Front face container with container queries (cqi) */
+.archival-card .card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  padding: 7px;
+  background: linear-gradient(155deg, var(--rc), var(--rd));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  transform: translateZ(0.5px);
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.archival-card.is-breached .card-face {
+  background: linear-gradient(155deg, #e5484d, #8c1d24);
+  box-shadow: 0 0 28px rgba(220, 38, 38, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+.archival-card .card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--slab);
+  display: flex;
+  flex-direction: column;
+  padding: 3.6cqi 4.2cqi 4cqi;
+  gap: 2.6cqi;
+  overflow: hidden;
+  border: 1px solid rgba(34, 27, 37, 0.16);
+}
+
+/* Tactile 3x3 linen crosshatch paper texture */
+.archival-card .card-inner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(64, 48, 34, 0.08) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(64, 48, 34, 0.08) 0 1px, transparent 1px 3px);
+}
+
+/* Dynamic 112deg pointer specular glare */
+.archival-card .card-inner::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 6;
+  background: linear-gradient(
+    112deg,
+    transparent calc(var(--mx, 42%) - 18%),
+    rgba(255, 255, 255, 0.34) var(--mx, 42%),
+    transparent calc(var(--mx, 42%) + 18%)
+  );
+  mix-blend-mode: soft-light;
+}
+
+[data-tier="ALEPH"] .archival-card .card-inner::after {
+  background: linear-gradient(
+    112deg,
+    transparent calc(var(--mx, 42%) - 24%),
+    rgba(255, 179, 209, 0.36) calc(var(--mx, 42%) - 8%),
+    rgba(168, 240, 210, 0.36) var(--mx, 42%),
+    rgba(169, 200, 255, 0.36) calc(var(--mx, 42%) + 8%),
+    transparent calc(var(--mx, 42%) + 24%)
+  );
+}
+
+/* 1. Top Pixel Diorama Containment Monitor Window */
+.card-portrait {
+  position: relative;
+  flex: 0 0 48cqi;
+  border-radius: 2.6cqi;
+  background: #1a1520;
+  border: 2px solid #1e1824;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38), 0 2px 5px rgba(34, 27, 37, 0.2);
+  overflow: hidden;
+  z-index: 3;
+}
+
+.card-portrait canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* R+ (TETH+) 3px Vertical Lenticular Parallax Ridges */
+.card-portrait.lenticular::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.24;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.55) 0 1px,
+    transparent 1px 3px
+  );
+  background-position-x: calc(var(--lt, 0px));
+}
+
+.card-portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, transparent 40%);
+}
+
+.portrait-serial {
+  position: absolute;
+  left: 2.6cqi;
+  bottom: 2cqi;
+  z-index: 4;
+  font-family: var(--mono);
+  font-size: 3.1cqi;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.04em;
+}
+
+.portrait-weather {
+  position: absolute;
+  right: 2.4cqi;
+  top: 2cqi;
+  z-index: 4;
+  font-size: 3.2cqi;
+  font-weight: 700;
+  padding: 0.9cqi 2.2cqi;
+  border-radius: 99px;
+  color: #fff;
+  background: rgba(18, 14, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(2px);
+}
+
+/* 2. Header Row */
+.card-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2cqi;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqi;
+}
+
+.tier-chip {
+  font-family: var(--mono);
+  font-size: 3.3cqi;
+  font-weight: 800;
+  padding: 1.1cqi 2.3cqi;
+  border-radius: 1.8cqi;
+  background: var(--chip);
+  color: var(--chip-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 2px rgba(34, 27, 37, 0.25);
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.card-name {
+  margin: 0;
+  font-size: 6.4cqi;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-score {
+  font-family: var(--mono);
+  font-size: 5.8cqi;
+  font-weight: 800;
+  color: var(--rd);
+  border-bottom: 1.5px dotted currentColor;
+  line-height: 1;
+}
+
+.card-meta {
+  font-size: 3.7cqi;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 2cqi;
+}
+
+/* 3. Containment Status Strip */
+.card-status-block {
+  position: relative;
+  z-index: 3;
+  border-top: 1px solid var(--faint);
+  border-bottom: 1px solid var(--faint);
+  padding: 2cqi 0 2.4cqi;
+  display: flex;
+  flex-direction: column;
+  gap: 2cqi;
+}
+
+.card-status-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+}
+
+.card-status-cols > div:not(:last-child) {
+  border-right: 1px solid var(--faint);
+}
+
+.stat-k {
+  font-size: 3.1cqi;
+  color: var(--muted);
+}
+
+.stat-v {
+  font-family: var(--mono);
+  font-size: 4.3cqi;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 0.4cqi;
+}
+
+.stability-track {
+  position: relative;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(34, 27, 37, 0.14);
+}
+
+.stability-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--rd);
+  transition: width 0.35s var(--ease);
+}
+
+.stability-dot {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--rd);
+  transform: translate(-50%, -50%);
+  transition: left 0.35s var(--ease);
+}
+
+/* 4. SCP Redacted Dossier Rules */
+.card-dossier {
+  position: relative;
+  z-index: 3;
+  border-left: 2.5px solid var(--gold);
+  padding-left: 3cqi;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqi;
+}
+
+.dossier-label {
+  font-size: 3.1cqi;
+  font-weight: 700;
+  color: var(--bronze);
+  letter-spacing: 0.04em;
+  display: flex;
+  justify-content: space-between;
+}
+
+.dossier-quote {
+  font-size: 3.8cqi;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.dossier-rule {
+  font-size: 3.5cqi;
+  line-height: 1.32;
+  color: var(--ink);
+}
+
+.redacted-bar {
+  display: inline-block;
+  background: #1e1824;
+  color: #1e1824;
+  border-radius: 2px;
+  padding: 0 3px;
+  font-family: var(--mono);
+  font-size: 3.1cqi;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.redacted-bar::after {
+  content: " [数据删除 · 需实验解密]";
+  color: rgba(246, 230, 189, 0.85);
+}
+
+/* 5. Inline SVG 6-Axis Radar Chart */
+.card-radar-wrap {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-radar-svg {
+  width: 100%;
+  max-height: 100%;
+  overflow: visible;
+}
+
+/* 6. Glossy 3D Talent & Protocol Pills */
+.card-footer-pills {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2cqi;
+  padding-top: 1cqi;
+}
+
+.gloss-pill {
+  font-size: 3.5cqi;
+  font-weight: 700;
+  padding: 1.6cqi 3.2cqi;
+  border-radius: 99px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 4px rgba(34, 27, 37, 0.22);
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2cqi;
+}
+
+.gloss-pill.protocol-tag {
+  background: linear-gradient(125deg, #27344d, #3f577e);
+  color: #eef6ff;
+}
+
+.gloss-pill.ego-tag {
+  background: linear-gradient(120deg, #9b6516, #ebc564 55%, #9b6516);
+  color: #362200;
+}

@@ -1,0 +1,373 @@
+/* =========================================================
+   3 CURATED ART DIRECTION THEMES (ZERO GARISH NEON)
+   - styleA: 复古博物印刷 (Risograph Mineral Ink on Warm Cotton Paper)
+   - styleB: 机密胶片版画 (Monochrome Archival Woodcut + Selective Cinnabar Red)
+   - styleC: 暗金密教手稿 (Dark Bronze Leather Table + Occult Gold Filigree)
+   ========================================================= */
+
+/* Shared Etched SVG Sigil Styling */
+.sigil-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+.sigil-ico svg {
+  width: 100%;
+  height: 100%;
+}
+
+.verb-icon .sigil-ico {
+  width: 34px;
+  height: 34px;
+}
+
+.aspect-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.aspect-pip .sigil-ico {
+  width: 10px;
+  height: 10px;
+}
+
+/* Art Style Switcher Pill in HUD */
+.art-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--nav-bg);
+  border: 1px solid var(--nav-border);
+  gap: 2px;
+}
+
+.art-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(242, 236, 224, 0.72);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s var(--ease);
+}
+
+.art-btn:hover { color: #fff; }
+.art-btn.active {
+  background: rgba(219, 184, 114, 0.22);
+  border-color: rgba(219, 184, 114, 0.6);
+  color: #f6e7c4;
+}
+
+/* =========================================================
+   STYLE A: 复古博物印刷 (Risograph Mineral Inks)
+   ========================================================= */
+body[data-art="styleA"] {
+  --bg: #ece8df;
+  --paper: #f4efe3;
+  --paper-pure: #f9f6ee;
+  --ink: #211c22;
+  --ink-soft: #47404a;
+  --muted: rgba(33, 28, 34, 0.6);
+  --gold: #9e6f2c;
+  --gold-light: #d6b26f;
+  --gold-bright: #f5e6c4;
+  --stamp-red: #a63432;
+  --blueprint-blue: #365778;
+  --blueprint-line: rgba(54, 87, 120, 0.28);
+  --nav-bg: #232026;
+}
+
+body[data-art="styleA"] [data-tier="ZAYIN"] {
+  --rc: #a89f90; --rd: #6e675b;
+  --chip: linear-gradient(135deg, #cfc7b8, #e3dccf); --chip-ink: #3d372e;
+  --slab: linear-gradient(160deg, #f8f3e8, #ebe2d0);
+  --edge1: #bdb29e; --edge2: #948977; --glow: rgba(168, 159, 144, 0.35);
+}
+body[data-art="styleA"] [data-tier="TETH"] {
+  --rc: #567ca1; --rd: #2e4c6b;
+  --chip: linear-gradient(135deg, #2b4a69, #497196); --chip-ink: #edf4fa;
+  --slab: linear-gradient(160deg, #eff4f8, #d5e2ee);
+  --edge1: #6c8eae; --edge2: #436280; --glow: rgba(86, 124, 161, 0.38);
+}
+body[data-art="styleA"] [data-tier="HE"] {
+  --rc: #7d6699; --rd: #4c3a66;
+  --chip: linear-gradient(135deg, #4b3966, #735c91); --chip-ink: #f4effa;
+  --slab: linear-gradient(160deg, #f4f0f8, #ded5ea);
+  --edge1: #8c78a6; --edge2: #5d4b78; --glow: rgba(125, 102, 153, 0.38);
+}
+body[data-art="styleA"] [data-tier="WAW"] {
+  --rc: #c49243; --rd: #82591b;
+  --chip: linear-gradient(135deg, #875d1e, #cfa04e); --chip-ink: #2b1b04;
+  --slab: linear-gradient(155deg, #faf3df, #ecd9a8);
+  --edge1: #b8893d; --edge2: #8a6021; --glow: rgba(196, 146, 67, 0.42);
+}
+body[data-art="styleA"] [data-tier="ALEPH"] {
+  --rc: #a84650; --rd: #61202b;
+  --chip: linear-gradient(135deg, #63222d, #a84752); --chip-ink: #fceef0;
+  --slab: linear-gradient(145deg, #faf0f1, #e8d2d5 58%, #dfd5e6);
+  --edge1: #a65862; --edge2: #75323c; --glow: rgba(168, 70, 80, 0.42);
+}
+
+/* Bookcloth Embossed Verbs for Style A */
+body[data-art="styleA"] .verb-tile {
+  border-radius: 12px;
+  border-width: 1.5px;
+  box-shadow: 0 10px 22px rgba(26, 22, 30, 0.24), inset 0 0 0 3px rgba(245, 230, 196, 0.08);
+}
+body[data-art="styleA"] .verb-work { background: #2c261f; border-color: #bd904a; color: #f2e4c7; }
+body[data-art="styleA"] .verb-study { background: #1f2b38; border-color: #6b91b5; color: #e2edf7; }
+body[data-art="styleA"] .verb-unseal { background: #2d2538; border-color: #9e87bd; color: #efe8f7; }
+body[data-art="styleA"] .verb-talk { background: #1f302a; border-color: #689985; color: #e1f2eb; }
+body[data-art="styleA"] .verb-time { background: #282522; border-color: #9e9485; color: #ebe5da; }
+
+/* =========================================================
+   STYLE B: 机密胶片版画 (Monochrome Woodcut + Cinnabar Red)
+   ========================================================= */
+body[data-art="styleB"] {
+  --bg: #e8e3d6;
+  --paper: #f0ece0;
+  --paper-pure: #f5f2e8;
+  --ink: #151413;
+  --ink-soft: #36332f;
+  --muted: rgba(21, 20, 19, 0.62);
+  --gold: #8c2624;
+  --gold-light: #c23532;
+  --gold-bright: #f5f1e6;
+  --bronze: #151413;
+  --stamp-red: #b82525;
+  --blueprint-blue: #242220;
+  --blueprint-line: rgba(21, 20, 19, 0.34);
+  --nav-bg: #171615;
+}
+
+body[data-art="styleB"] .desk-world {
+  background-color: #e8e3d6;
+  background-image:
+    linear-gradient(to bottom, rgba(21, 20, 19, 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(21, 20, 19, 0.07) 1px, transparent 1px),
+    radial-gradient(rgba(21, 20, 19, 0.14) 0.7px, transparent 0.7px);
+  background-size: 36px 36px, 36px 36px, 18px 18px;
+}
+
+body[data-art="styleB"] .bp-sector {
+  border-radius: 3px;
+  border: 1.5px solid #2b2926;
+  background: rgba(245, 242, 232, 0.45);
+}
+body[data-art="styleB"] .bp-sector-header {
+  color: #151413;
+  border-bottom: 1.5px solid #2b2926;
+}
+body[data-art="styleB"] .bp-sector-buff {
+  background: #171615;
+  color: #f0ece0;
+  border-radius: 2px;
+}
+
+/* Stark Monochrome Cards + Selective Cinnabar Red for WAW/ALEPH */
+body[data-art="styleB"] [data-tier="ZAYIN"],
+body[data-art="styleB"] [data-tier="TETH"],
+body[data-art="styleB"] [data-tier="HE"] {
+  --rc: #2c2a27; --rd: #171615;
+  --chip: #171615; --chip-ink: #f2eee2;
+  --slab: #f4f0e4;
+  --edge1: #3d3a36; --edge2: #1a1917; --glow: rgba(21, 20, 19, 0.25);
+}
+body[data-art="styleB"] [data-tier="WAW"],
+body[data-art="styleB"] [data-tier="ALEPH"] {
+  --rc: #b82525; --rd: #781616;
+  --chip: #b82525; --chip-ink: #fff6f5;
+  --slab: #f6f1e6;
+  --edge1: #a62626; --edge2: #691414; --glow: rgba(184, 37, 37, 0.38);
+}
+
+body[data-art="styleB"] .desk-card,
+body[data-art="styleB"] .desk-card-inner,
+body[data-art="styleB"] .verb-tile,
+body[data-art="styleB"] .hud-cluster,
+body[data-art="styleB"] .verb-drawer,
+body[data-art="styleB"] .inspect-drawer {
+  border-radius: 4px;
+}
+
+body[data-art="styleB"] .desk-card {
+  padding: 2.5px;
+  box-shadow: 4px 4px 0 rgba(21, 20, 19, 0.24);
+}
+body[data-art="styleB"] .verb-tile {
+  background: #171615;
+  border: 2px solid #171615;
+  color: #f2eee2;
+  box-shadow: 5px 5px 0 rgba(21, 20, 19, 0.26);
+}
+body[data-art="styleB"] .verb-tile.verb-breach {
+  background: #9e1e1e;
+  border-color: #171615;
+}
+body[data-art="styleB"] .verb-ring-fg { stroke: #c22b2b; }
+body[data-art="styleB"] .hud-brand .gold { color: #b82525; background: none; -webkit-text-fill-color: #b82525; }
+body[data-art="styleB"] .aspect-pip {
+  background: transparent;
+  border: 1px solid rgba(21, 20, 19, 0.35);
+  color: #151413;
+  border-radius: 2px;
+}
+body[data-art="styleB"] .aspect-pip.asp-danger {
+  border-color: #b82525;
+  color: #b82525;
+}
+
+/* =========================================================
+   STYLE C: 暗金密教手稿 (Dark Bronze Occult Table + Gold Filigree)
+   ========================================================= */
+body[data-art="styleC"] {
+  --bg: #181411;
+  --paper: #26201a;
+  --paper-pure: #2e261f;
+  --ink: #efe6d5;
+  --ink-soft: #d1c3ab;
+  --muted: rgba(235, 223, 200, 0.64);
+  --faint: rgba(214, 178, 108, 0.16);
+  --gold: #cfa04e;
+  --gold-light: #ebc67c;
+  --gold-bright: #faecc8;
+  --bronze: #cfa04e;
+  --stamp-red: #d44a42;
+  --blueprint-blue: #c8a25e;
+  --blueprint-line: rgba(207, 160, 78, 0.3);
+  --nav-bg: #120f0c;
+  --nav-border: rgba(207, 160, 78, 0.34);
+}
+
+body[data-art="styleC"] .desk-viewport {
+  background: #181411;
+}
+body[data-art="styleC"] .desk-world {
+  background-color: #1a1512;
+  background-image:
+    linear-gradient(to bottom, rgba(207, 160, 78, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(207, 160, 78, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(207, 160, 78, 0.12) 1px, transparent 1px),
+    linear-gradient(to right, rgba(207, 160, 78, 0.12) 1px, transparent 1px);
+  background-size: 36px 36px, 36px 36px, 180px 180px, 180px 180px;
+}
+
+body[data-art="styleC"] .desk-vignette {
+  background: radial-gradient(ellipse at 50% 48%, transparent 48%, rgba(8, 6, 4, 0.62) 100%);
+}
+
+body[data-art="styleC"] .bp-sector {
+  border-color: rgba(207, 160, 78, 0.28);
+  background: rgba(34, 27, 21, 0.56);
+}
+body[data-art="styleC"] .bp-sector-header {
+  color: #e6c687;
+  border-bottom-color: rgba(207, 160, 78, 0.2);
+}
+body[data-art="styleC"] .bp-sector-buff {
+  background: rgba(207, 160, 78, 0.14);
+  color: #f2daa6;
+}
+
+body[data-art="styleC"] .hud-cluster,
+body[data-art="styleC"] .verb-drawer,
+body[data-art="styleC"] .inspect-drawer,
+body[data-art="styleC"] .ticker-item {
+  background: rgba(31, 25, 20, 0.94);
+  border-color: rgba(207, 160, 78, 0.3);
+  color: #f0e6d2;
+}
+body[data-art="styleC"] .hud-btn,
+body[data-art="styleC"] .btn {
+  background: #2b231c;
+  color: #f0e6d2;
+  border-color: rgba(207, 160, 78, 0.3);
+}
+body[data-art="styleC"] .vd-slot {
+  background: rgba(20, 16, 13, 0.72);
+  border-color: rgba(207, 160, 78, 0.34);
+}
+body[data-art="styleC"] .vd-slot.filled {
+  background: #2b231c;
+}
+body[data-art="styleC"] .inspect-simple-card {
+  background: #2b231c;
+  border-color: rgba(207, 160, 78, 0.25);
+}
+
+/* Warm parchment/vellum cards glowing softly against the dark occult table! */
+body[data-art="styleC"] .desk-card-inner,
+body[data-art="styleC"] .archival-card .card-inner {
+  color: #211b17;
+}
+body[data-art="styleC"] .desk-card .dc-name,
+body[data-art="styleC"] .archival-card .card-name,
+body[data-art="styleC"] .archival-card .stat-v,
+body[data-art="styleC"] .archival-card .dossier-rule {
+  color: #211b17;
+}
+body[data-art="styleC"] .desk-card .dc-sub,
+body[data-art="styleC"] .archival-card .card-meta,
+body[data-art="styleC"] .archival-card .stat-k {
+  color: rgba(33, 27, 23, 0.65);
+}
+
+body[data-art="styleC"] [data-tier="ZAYIN"] {
+  --rc: #8f8069; --rd: #5c503f;
+  --chip: linear-gradient(135deg, #5c503f, #8a7b64); --chip-ink: #f7efe0;
+  --slab: linear-gradient(160deg, #ede4d1, #dbceb4);
+  --edge1: #8f8069; --edge2: #574c3b; --glow: rgba(180, 155, 110, 0.32);
+}
+body[data-art="styleC"] [data-tier="TETH"] {
+  --rc: #48788a; --rd: #254857;
+  --chip: linear-gradient(135deg, #244654, #45778a); --chip-ink: #e8f5f8;
+  --slab: linear-gradient(160deg, #e3ecee, #c8d9de);
+  --edge1: #4f7f91; --edge2: #2b4e5c; --glow: rgba(72, 120, 138, 0.44);
+}
+body[data-art="styleC"] [data-tier="HE"] {
+  --rc: #825d94; --rd: #4c315c;
+  --chip: linear-gradient(135deg, #4b3059, #7e5991); --chip-ink: #f5ebf8;
+  --slab: linear-gradient(160deg, #ede5f0, #d8cae0);
+  --edge1: #825d94; --edge2: #4e335e; --glow: rgba(130, 93, 148, 0.44);
+}
+body[data-art="styleC"] [data-tier="WAW"] {
+  --rc: #cfa04e; --rd: #8a601b;
+  --chip: linear-gradient(135deg, #875d1a, #d9aa55); --chip-ink: #241603;
+  --slab: linear-gradient(155deg, #f5e9cb, #e3ca90);
+  --edge1: #cfa04e; --edge2: #8a601b; --glow: rgba(207, 160, 78, 0.5);
+}
+body[data-art="styleC"] [data-tier="ALEPH"] {
+  --rc: #b8444a; --rd: #6b1d24;
+  --chip: linear-gradient(135deg, #6b1d24, #ba454b); --chip-ink: #fceced;
+  --slab: linear-gradient(150deg, #f5e4e5, #e3c2c4);
+  --edge1: #b8444a; --edge2: #6b1d24; --glow: rgba(184, 68, 74, 0.52);
+}
+
+body[data-art="styleC"] .verb-tile {
+  background: radial-gradient(circle at 50% 35%, #30261e, #1a1410);
+  border: 1.5px solid rgba(207, 160, 78, 0.62);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 3px rgba(207, 160, 78, 0.12);
+  color: #f5e6c4;
+}
+body[data-art="styleC"] .verb-tile.verb-breach {
+  background: radial-gradient(circle at 50% 35%, #59181b, #26090b);
+  border-color: #e0524c;
+}
+body[data-art="styleC"] .rel-label-bg {
+  fill: rgba(26, 20, 16, 0.94);
+}
+body[data-art="styleC"] .pack-modal-box {
+  background-color: #1c1713;
+  color: #f0e6d2;
+  border-color: rgba(207, 160, 78, 0.35);
+}

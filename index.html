@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ARCHIVE ZERO — 密教式自由桌面原型 (SCP × 脑叶 × 100B)</title>
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/card.css" />
+    <link rel="stylesheet" href="./css/layout.css" />
+    <link rel="stylesheet" href="./css/tabletop.css" />
+    <link rel="stylesheet" href="./css/themes.css" />
+  </head>
+  <body data-art="styleA">
+    <!-- Minimal Floating Top HUD (Locked Style A: Risograph Archival Print, ZERO EMOJI) -->
+    <header class="hud-bar">
+      <div class="hud-cluster">
+        <div class="hud-brand">
+          <span class="gold">ARCHIVE</span>
+          <span>ZERO</span>
+        </div>
+        <div class="time-controls" role="group" aria-label="时间控制">
+          <button class="time-btn paused" id="btnPause" title="空格键暂停/继续">暂停</button>
+          <button class="time-btn active" id="btnSpeed1">1×</button>
+          <button class="time-btn" id="btnSpeed2">2×</button>
+        </div>
+        <span class="cycle-progress-pill" title="实时周期流逝条：走满自动结算征收、补货卡包架并触发周期抽卡">
+          <span>周期 <strong id="cycleNum">01</strong></span>
+          <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 22%"></i></span>
+          <strong id="cycleSecLeft">22s</strong>
+        </span>
+        <span class="hud-stat">征收 <strong id="upkeepNeed">1 能源</strong></span>
+        <span class="hud-stat">休谟 <strong id="humeVal">0.96 Hm</strong></span>
+      </div>
+
+      <!-- Endless Mode & Pure-Cultist Archive Progress Pill -->
+      <div class="hud-cluster" style="gap: 6px;">
+        <span class="hud-stat" title="已收容过的独立异常档案">图鉴 <strong id="codexCount">1/10</strong></span>
+        <span class="hud-stat" title="纯密教自由试错已发现的隐藏配方">发现 <strong id="recipeCount">0/14</strong></span>
+        <button class="hud-btn" id="btnOpenCodex" title="查看已收录异常图鉴（绝不剧透未发现配方）">档案馆</button>
+      </div>
+
+      <div class="hud-cluster">
+        <button class="hud-btn gold" id="btnNextCycleNow" title="提前结束本周期，立刻触发能源征收、卡包架补货与周期抽卡">结束本周期</button>
+        <button class="hud-btn danger" id="btnSpawnBreach">突发危机</button>
+        <button class="hud-btn" id="btnResetView">复位</button>
+      </div>
+    </header>
+
+    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容拖拽排布桌面与插槽（按 Space 继续）</div>
+    <div class="kclass-banner" id="kclassBanner">
+      <span>CK 级现实重构预警 — 站点休谟濒临崩溃！请立即部署稳定锚 / 记忆删除剂或镇压突破</span>
+      <strong id="kclassCountdown">20.0s</strong>
+    </div>
+
+    <!-- Fullscreen Pannable & Zoomable Graph-Paper Desk -->
+    <div class="desk-viewport" id="deskViewport">
+      <div class="desk-world" id="deskWorld">
+        <!-- Stacklands-Style Physical Pack Dispenser Shelf on Tabletop -->
+        <div class="pack-shelf-tray" id="packShelfTray">
+          <div class="pack-shelf-head">
+            <span>PACK SHELF // 桌面实体卡包架 — 直接拖入 PE-能源箱（或点击）购包落桌</span>
+            <span id="shelfCycleNote">每周期自动补货 · 第 2 周期解锁高危禁闭袋 · 第 3 周期解锁黑市盲盒</span>
+          </div>
+          <div class="pack-shelf-slots" id="packShelfSlots"></div>
+        </div>
+
+        <!-- Scheme D: Lightweight Blueprint Facility Sectors connected by Conduits -->
+        <div class="bp-sector" id="sectorB1" style="left: 192px; top: 178px; width: 396px; height: 444px;">
+          <div class="bp-sector-header">
+            <span>B1 · 控制与观测翼</span>
+            <span class="bp-sector-buff">作业速度 +20%</span>
+          </div>
+        </div>
+        <div class="bp-sector" id="sectorHub" style="left: 614px; top: 178px; width: 326px; height: 444px;">
+          <div class="bp-sector-header">
+            <span>HUB · 站点行动中枢</span>
+            <span class="bp-sector-buff">VERBS · 管网枢纽</span>
+          </div>
+        </div>
+        <div class="bp-sector sector-isolated" id="sectorB2" style="left: 966px; top: 178px; width: 344px; height: 444px;">
+          <div class="bp-sector-header">
+            <span>B2 · 人员与高危隔离翼</span>
+            <span class="bp-sector-buff">双层屏蔽 · 阻断模因</span>
+          </div>
+        </div>
+        <div class="bp-sector" id="sectorB3" style="left: 192px; top: 644px; width: 944px; height: 220px;">
+          <div class="bp-sector-header">
+            <span>B3 · 协议锚点 · 能源仓 · 机密档案袋整备区</span>
+            <span class="bp-sector-buff">拖卡靠近触发圆规半径连线 · 拖远即物理隔离</span>
+          </div>
+        </div>
+
+        <!-- Facility Conduits, Compass Radius Rings & Lines (under cards) -->
+        <svg class="desk-tether-svg" id="tetherSvg"></svg>
+
+        <!-- Dynamic Verbs & Cards mount layers -->
+        <div id="verbsLayer"></div>
+        <div id="cardsLayer"></div>
+
+        <!-- Crisp Relationship Pill Badges (float cleanly above card gutters) -->
+        <svg class="desk-tether-svg" id="linkLabelsSvg" style="z-index: 18;"></svg>
+      </div>
+    </div>
+    <div class="desk-vignette"></div>
+
+    <!-- Bottom-Left Live Archival Ticker -->
+    <div class="desk-ticker" id="deskTicker"></div>
+
+    <!-- Bottom-Center Cultist-Style Verb Drawer -->
+    <section class="verb-drawer" id="verbDrawer">
+      <div class="vd-header">
+        <div class="vd-title">
+          <span id="vdIcon"></span>
+          <div>
+            <h3 id="vdName">收容作业</h3>
+            <div style="font-family: var(--mono); font-size: 10px; color: var(--muted);" id="vdSub">WORK · 7.0s</div>
+          </div>
+        </div>
+        <button class="close-x" id="btnCloseVerb" style="position: static;">×</button>
+      </div>
+      <p class="vd-desc" id="vdDesc"></p>
+      <div class="vd-slots" id="vdSlots"></div>
+      <div class="vd-footer">
+        <span style="font-size: 11px; color: var(--muted);" id="vdHint">点击空槽高亮桌面上可匹配的卡片，或直接将卡片拖入动词块</span>
+        <button class="btn btn-primary" id="btnStartVerb">开始执行</button>
+      </div>
+    </section>
+
+    <!-- Right Non-Blocking 1:2 3D Archival Card Inspector Drawer -->
+    <aside class="inspect-drawer" id="inspectDrawer">
+      <div class="inspect-head">
+        <span id="inspectHeaderCode">ARCHIVAL INSPECTOR</span>
+        <button class="close-x" id="btnCloseInspect" style="position: static; width: 26px; height: 26px;">×</button>
+      </div>
+      <div id="inspectMount" style="width: 100%; display: flex; justify-content: center;"></div>
+      <div class="inspect-weather-row" id="inspectExtraControls"></div>
+    </aside>
+
+    <!-- Foil Booster Pack Tearing Modal (Side-by-Side Hero Vitrine on Reveal!) -->
+    <div class="modal-backdrop" id="packModal">
+      <div class="pack-modal-box" id="packModalBox">
+        <button class="close-x" id="btnClosePack">×</button>
+        <div class="pack-stage-wrap">
+          <div class="pack-reveal-burst" id="packBurst"></div>
+          <canvas class="pack-hero-canvas" id="heroPackCanvas" width="260" height="375"></canvas>
+          <div id="packRevealedCardMount" style="display: none;"></div>
+        </div>
+        <div class="pack-info-col">
+          <div>
+            <div style="font-family: var(--mono); font-size: 11px; color: var(--gold); font-weight: 700; letter-spacing: 0.08em;" id="packModalKicker">
+              CLASSIFIED CONTAINMENT POUCH
+            </div>
+            <h3 style="margin: 4px 0 0; font-size: 19px; color: var(--ink);" id="packModalTitle">启封机密收容档案袋</h3>
+          </div>
+          <div class="pack-reveal-summary" id="packRevealSummary">
+            <p style="margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft);" id="packRevealQuote"></p>
+            <div class="pack-loot-list" id="packLootList"></div>
+            <div style="font-size: 11px; color: var(--muted);" id="packRevealHint">提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光。</div>
+          </div>
+          <div class="tear-slider-wrap" id="tearControls">
+            <div class="tear-track" id="tearTrack">
+              <div class="tear-progress" id="tearProgress"></div>
+              <span style="position: relative; z-index: 2;">点击或向右滑动撕开封口</span>
+            </div>
+          </div>
+          <div id="packPostActions" style="display: none; gap: 10px;">
+            <button class="btn btn-primary" id="btnPlaceOnDesk">全部投放到方格纸桌面</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Periodic 3-Choose-1 Blind-Quote Ritual Modal -->
+    <div class="modal-backdrop" id="choiceModal">
+      <div class="req-modal-box" style="width: 740px;">
+        <button class="close-x" id="btnCloseChoice">×</button>
+        <div>
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--stamp-red);font-weight:700;letter-spacing:0.08em;">MANDATORY CONTAINMENT DIRECTIVE · 三选一盲文请神</div>
+          <h3 style="margin:3px 0 0;font-size:18px;">总部已空投 3 份匿名机密档案袋 — 请凭引文择一启封</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">袋面已隐去异常名称。阅读档案密文与风险分级，选择 1 袋亲手撕开收容上桌（抽到重复异常将自动升阶 Lv+1）。</p>
+        </div>
+        <div class="choice-grid" id="choiceGrid"></div>
+      </div>
+    </div>
+
+    <!-- Archive Codex Modal (Shows ONLY Discovered Anomalies & Discovery Counts — Zero Spoilers!) -->
+    <div class="modal-backdrop" id="codexModal">
+      <div class="codex-modal-box">
+        <button class="close-x" id="btnCloseCodex">×</button>
+        <div class="codex-head">
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);font-weight:700;letter-spacing:0.08em;">SITE-09 PERMANENT ARCHIVE</div>
+          <h3 style="margin:3px 0 0;font-size:17px;">站点博物档案馆（纯密教无剧透记录）</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">仅登记已收容过的异常档案与已自发试出的隐秘实验数量。所有未知交互请结合卡面密文在桌面自由尝试。</p>
+        </div>
+        <div class="codex-stats-row" id="codexStatsRow"></div>
+        <div class="codex-grid" id="codexGrid"></div>
+      </div>
+    </div>
+
+    <!-- K-Class Site Incident Final Report Modal -->
+    <div class="modal-backdrop" id="gameoverModal">
+      <div class="codex-modal-box" style="max-width:460px;text-align:center;">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--stamp-red);font-weight:800;letter-spacing:0.12em;">CK-CLASS REALITY RESTRUCTURING</div>
+        <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);">SITE-09 站点现实失稳结案报告</h2>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.55;color:var(--ink-soft);">站点休谟指数归零，暖白档案桌已折叠入高维裂隙。所有已发现图鉴与隐秘实验次数已永久保留。</p>
+        <div class="codex-stats-row" id="gameoverStats"></div>
+        <button class="btn btn-primary" id="btnRestartRun" style="margin-top:16px;width:100%;justify-content:center;padding:10px;">重启新站点（保留档案馆记录）</button>
+      </div>
+    </div>
+
+    <script type="module" src="./js/tabletop.js"></script>
+  </body>
+</html>

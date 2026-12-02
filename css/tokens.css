@@ -1,0 +1,167 @@
+:root {
+  /* Core archival paper palette */
+  --bg: #efeee9;
+  --bg-deep: #e6e3da;
+  --paper: #f6f1e6;
+  --paper-pure: #fbf9f4;
+  --ink: #221b25;
+  --ink-soft: #433a49;
+  --muted: rgba(34, 27, 37, 0.62);
+  --faint: rgba(34, 27, 37, 0.13);
+  --grid-line: rgba(34, 27, 37, 0.055);
+
+  /* Accents */
+  --gold: #a7772f;
+  --gold-light: #e7c98b;
+  --gold-bright: #f6e6bd;
+  --bronze: #8e5f25;
+  --stamp-red: #b5322e;
+  --stamp-red-bg: rgba(181, 50, 46, 0.1);
+  --blueprint-blue: #2f5a8c;
+  --blueprint-line: rgba(47, 90, 140, 0.28);
+  --nav-bg: #221a2d;
+  --nav-border: rgba(231, 201, 139, 0.25);
+
+  /* Typography */
+  --sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Easing */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Risk / Rarity tokens (default ZAYIN / SAFE) */
+  --rc: #b4ad9f;
+  --rd: #7e7769;
+  --chip: linear-gradient(125deg, #d7cfc0, #ebe4d6 55%, #cfc6b5);
+  --chip-ink: #4f483d;
+  --slab: linear-gradient(160deg, #fdf8ee, #eee3cf);
+  --edge1: #cbbba0;
+  --edge2: #a89677;
+  --glow: rgba(180, 173, 159, 0.45);
+}
+
+/* Risk Tier Themes (SCP x Lobotomy) */
+[data-tier="ZAYIN"] {
+  --rc: #b4ad9f;
+  --rd: #787062;
+  --chip: linear-gradient(125deg, #d8d0c0, #ece6d8 55%, #cfc5b4);
+  --chip-ink: #4d463c;
+  --slab: linear-gradient(160deg, #fdf8ee, #efe3ce);
+  --edge1: #cbb99b;
+  --edge2: #a29072;
+  --glow: rgba(190, 180, 160, 0.45);
+}
+
+[data-tier="TETH"] {
+  --rc: #6ea8ff;
+  --rd: #2b5db2;
+  --chip: linear-gradient(120deg, #1d4590, #3f78d6 55%, #1d4590);
+  --chip-ink: #eef6ff;
+  --slab: linear-gradient(160deg, #ecf5ff, #c5dbfb);
+  --edge1: #6f9be0;
+  --edge2: #3d6bb8;
+  --glow: rgba(90, 162, 255, 0.5);
+}
+
+[data-tier="HE"] {
+  --rc: #b78cff;
+  --rd: #6b3fc0;
+  --chip: linear-gradient(120deg, #4f2796, #8d5fe0 55%, #4f2796);
+  --chip-ink: #f8efff;
+  --slab: linear-gradient(160deg, #f4ecff, #d6c3f8);
+  --edge1: #8f68d6;
+  --edge2: #643fb0;
+  --glow: rgba(169, 108, 255, 0.5);
+}
+
+[data-tier="WAW"] {
+  --rc: #f1c253;
+  --rd: #b57710;
+  --chip: linear-gradient(120deg, #a86c0d, #f3cf68 50%, #a86c0d);
+  --chip-ink: #3a2500;
+  --slab: linear-gradient(150deg, #fff7d4, #f9df85 58%, #f1bd56);
+  --edge1: #cf9224;
+  --edge2: #9c680f;
+  --glow: rgba(255, 181, 58, 0.58);
+}
+
+[data-tier="ALEPH"] {
+  --rc: #f08cc4;
+  --rd: #8a56d0;
+  --chip: linear-gradient(110deg, #ffb3d1, #ffe7a3, #a8f0d2, #a9c8ff, #dcb2ff);
+  --chip-ink: #2b1c40;
+  --slab: linear-gradient(135deg, #ffdce9, #fff4cd 28%, #d8f8e8 54%, #d8e6ff 78%, #eedbff);
+  --edge1: #b79be8;
+  --edge2: #8a6ad0;
+  --glow: rgba(255, 110, 180, 0.58);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Warm archival graph-paper background with soft radial vignette */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px);
+  background-size: 36px 36px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 44%, #000 32%, transparent 94%);
+  mask-image: radial-gradient(ellipse at 50% 44%, #000 32%, transparent 94%);
+  transition: filter 0.5s var(--ease), transform 0.6s var(--ease);
+}
+
+/* Subtle Hume distortion / breach alarm atmosphere */
+body.breach-active::before {
+  background-image:
+    linear-gradient(to bottom, rgba(181, 50, 46, 0.11) 1px, transparent 1px),
+    linear-gradient(to right, rgba(181, 50, 46, 0.11) 1px, transparent 1px);
+}
+
+body.hume-warp::before {
+  animation: humeGridWarp 3.6s ease-in-out infinite;
+}
+
+@keyframes humeGridWarp {
+  0%, 100% { transform: skewX(0deg) scale(1); }
+  35% { transform: skewX(1.2deg) scale(1.012); }
+  70% { transform: skewX(-1.1deg) scale(1.008); }
+}
+
+/* Breach red corner vignette */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(181, 50, 46, 0.24) 100%);
+  transition: opacity 0.4s ease;
+}
+
+body.breach-active::after {
+  opacity: 1;
+  animation: alarmPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes alarmPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}

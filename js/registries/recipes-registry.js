@@ -1,0 +1,274 @@
+/* Extensible Declarative Pure-Cultist Recipe Registry (Zero Hardcoded if/else in Core Engine!) */
+
+import { PROTOCOLS } from '../data.js';
+
+export const RECIPE_REGISTRY = [
+  // 1. Cleanse Mental Contamination with Amnestics (WORK or STUDY)
+  {
+    id: 'cleanse_fear_amnestics',
+    discoveryLabel: '记忆清洗精神污染',
+    verb: ['work', 'study'],
+    priority: 100,
+    match({ cards }) {
+      return cards.some((c) => c.kind === 'fear') && cards.some((c) => c.protoId === 'amnestics');
+    },
+    execute({ cards, verb, api }) {
+      cards.filter((c) => c.kind === 'personnel').forEach((p) => api.spawn(p, verb.x + 110, verb.y));
+      api.addHume(0.10);
+      api.log('[认知净化] A级记忆删除剂彻底消融了精神污染，站点休谟 +0.10。', 'good');
+    },
+  },
+
+  // 2. Cleanse Mental Contamination with Idle Gramophone Lullaby (STUDY)
+  {
+    id: 'cleanse_fear_gramophone',
+    discoveryLabel: '留声机童年旋律抚平恐惧',
+    verb: ['study'],
+    priority: 98,
+    match({ cards }) {
+      return cards.some((c) => c.kind === 'fear') && cards.some((c) => c.anomalyData?.sprite === 'gramophone');
+    },
+    execute({ cards, verb, api }) {
+      const gram = cards.find((c) => c.anomalyData?.sprite === 'gramophone');
+      api.spawn(gram, verb.x - 90, verb.y);
+      api.addHume(0.12);
+      api.log('[听觉抚慰] 空转留声机的旧旋律安抚并消融了精神污染，休谟 +0.12。', 'good');
+    },
+  },
+
+  // 3. SCP-914 Converter + D-Class -> Cybernetic Elite Agent
+  {
+    id: 'refine_914_dclass',
+    discoveryLabel: '转化炉超精加工 D级人员 → 义体特工',
+    verb: ['study'],
+    priority: 95,
+    match({ cards }) {
+      return cards.some((c) => c.anomalyData?.sprite === 'clockwork') && cards.some((c) => c.stackKey === 'dclass');
+    },
+    execute({ cards, verb, api }) {
+      const conv = cards.find((c) => c.anomalyData?.sprite === 'clockwork');
+      api.spawn(conv, verb.x - 100, verb.y);
+      api.spawn({
+        kind: 'personnel',
+        tier: 'WAW',
+        name: '914 义体改造特工',
+        subtitle: '发条超精造物 · 高效镇压',
+        sigil: 'suppression',
+        desc: '经由黄铜四档转化炉超精加工诞生的铜铁义体特工，兼具作业与强力镇压能力。',
+        aspects: ['personnel', 'suppression'],
+        count: 1,
+        stackable: false,
+      }, verb.x + 100, verb.y + 80);
+      api.log('[914 超精加工] 齿轮轰鸣！D级人员脱胎换骨为【914 义体改造特工】！', 'good');
+    },
+  },
+
+  // 4. SCP-914 Converter + Energy -> High-Purity Singularity Core (worth 3 Energy!)
+  {
+    id: 'refine_914_energy',
+    discoveryLabel: '转化炉压缩奇点核（抵 3 能源）',
+    verb: ['study'],
+    priority: 94,
+    match({ cards }) {
+      return cards.some((c) => c.anomalyData?.sprite === 'clockwork') && cards.some((c) => c.kind === 'energy');
+    },
+    execute({ cards, verb, api }) {
+      const conv = cards.find((c) => c.anomalyData?.sprite === 'clockwork');
+      api.spawn(conv, verb.x - 100, verb.y);
+      api.spawnSingularity(verb.x + 100, verb.y + 80);
+      api.log('[914 精炼] PE-能源箱被压缩为【高纯度奇点核】（单张抵 3 份周期能源）！', 'good');
+    },
+  },
+
+  // 5. SCP-914 Converter + Protocol -> Thaumiel Mega-Anchor (R=380px)
+  {
+    id: 'refine_914_protocol',
+    discoveryLabel: '转化炉锻造 Thaumiel 巨型稳定锚',
+    verb: ['study'],
+    priority: 93,
+    match({ cards }) {
+      return cards.some((c) => c.anomalyData?.sprite === 'clockwork') && cards.some((c) => c.kind === 'protocol');
+    },
+    execute({ cards, verb, api }) {
+      const conv = cards.find((c) => c.anomalyData?.sprite === 'clockwork');
+      api.spawn(conv, verb.x - 100, verb.y);
+      api.spawn({
+        kind: 'protocol',
+        tier: 'ALEPH',
+        name: 'Thaumiel 巨型稳定锚',
+        subtitle: '超大半径 380px · 全翼庇护',
+        sigil: 'sra',
+        protoId: 'mega-sra',
+        radius: 380,
+        radiusKind: 'blue',
+        desc: '经转化炉超精重构的机密级现实稳定锚，半径覆盖半张档案桌！',
+        aspects: ['protocol'],
+        count: 1,
+        stackable: false,
+      }, verb.x + 100, verb.y + 80);
+      api.log('[914 超精加工] 协议升格为【Thaumiel 巨型稳定锚】（R=380px）！', 'good');
+    },
+  },
+
+  // 6. Merge Two Clues -> High-Risk Containment Pouch
+  {
+    id: 'merge_clues_pouch',
+    discoveryLabel: '双密文拼合高危禁闭袋',
+    verb: ['study'],
+    priority: 90,
+    match({ cards }) {
+      return cards.length === 2 && cards.every((c) => c.kind === 'clue');
+    },
+    execute({ verb, api }) {
+      api.spawnPouch('highrisk', verb.x, verb.y + 120);
+      api.log('[密文破译] 两份报告拼合出了【高危禁闭收容袋】！', 'good');
+    },
+  },
+
+  // 7. Extract E.G.O from 3/3 Decrypted Anomaly
+  {
+    id: 'extract_ego',
+    discoveryLabel: '榨取异常专属 E.G.O 武装',
+    verb: ['study'],
+    priority: 85,
+    match({ slots }) {
+      const a = slots[0].card;
+      const b = slots[1]?.card;
+      return Boolean(a?.anomalyData?.observation >= 3 && (!b || b.kind === 'personnel'));
+    },
+    execute({ slots, verb, api }) {
+      const a = slots[0].card;
+      const b = slots[1]?.card;
+      api.spawn(a, verb.x - 100, verb.y);
+      if (b) api.spawn(b, verb.x + 100, verb.y);
+      api.spawn({
+        kind: 'ego',
+        tier: a.tier,
+        name: `E.G.O · ${a.anomalyData.ego}`,
+        subtitle: `提取自 ${a.anomalyData.code}`,
+        sigil: 'ego',
+        desc: `从 ${a.name} 榨取的异常武装：投入【作业】可令能源翻倍，投入【突破危机】可强力镇压。`,
+        aspects: ['ego', 'suppression'],
+        count: 1,
+        stackable: false,
+      }, verb.x, verb.y + 125);
+      api.log(`[E.G.O 提取] 专属武装【${a.anomalyData.ego}】已实体化落在桌面！`, 'good');
+    },
+  },
+
+  // 8. Stairwell 404 + Any Anomaly -> Abyss Forbidden Codex
+  {
+    id: 'cross_stairwell_abyss',
+    discoveryLabel: '404 阶梯深渊打捞密文',
+    verb: ['study'],
+    priority: 80,
+    match({ cards }) {
+      return cards.length === 2 && cards.every((c) => c.kind === 'anomaly') && cards.some((c) => c.anomalyData?.sprite === 'stairwell');
+    },
+    execute({ cards, verb, api }) {
+      api.spawn(cards[0], verb.x - 105, verb.y);
+      api.spawn(cards[1], verb.x + 105, verb.y);
+      api.spawnClue('深渊禁忌密文', '404 阶梯底端回收记录', 'ALEPH', verb.x, verb.y + 125);
+      api.log('[404 深渊打捞] 从无尽阶梯底端回收了【深渊禁忌密文】！', 'good');
+    },
+  },
+
+  // 9. Mimic + Cabinet Zero -> Cognitohazard Fragment Codex
+  {
+    id: 'cross_mimic_cabinet',
+    discoveryLabel: '拟态体 × 零号档案柜认知共振',
+    verb: ['study'],
+    priority: 79,
+    match({ cards }) {
+      const sp = cards.map((c) => c.anomalyData?.sprite);
+      return sp.includes('mimic') && sp.includes('cabinet');
+    },
+    execute({ cards, verb, api }) {
+      api.spawn(cards[0], verb.x - 105, verb.y);
+      api.spawn(cards[1], verb.x + 105, verb.y);
+      api.spawnClue('逆模因残页密文', '认知夹缝析出记录', 'WAW', verb.x, verb.y + 125);
+      api.log('[认知共振] 拟态体与零号档案柜碰撞析出了【逆模因残页密文】！', 'good');
+    },
+  },
+
+  // 10. Embers + Fairytale Cross-Test -> Overload Energy + Breach!
+  {
+    id: 'cross_embers_fairytale',
+    discoveryLabel: '过载余烬 × 童话圣像熔毁',
+    verb: ['study'],
+    priority: 78,
+    match({ cards }) {
+      return cards.length === 2 && cards.every((c) => c.kind === 'anomaly') &&
+        cards.some((c) => c.anomalyData?.weather === 'embers') &&
+        cards.some((c) => c.anomalyData?.realm === 'fairytale');
+    },
+    execute({ cards, verb, api }) {
+      api.spawn(cards[0], verb.x - 105, verb.y);
+      api.spawn(cards[1], verb.x + 105, verb.y);
+      api.spawnEnergy(3, verb.x, verb.y + 125, '熔毁过载能源');
+      api.triggerBreach();
+    },
+  },
+
+  // 11. GoI Sell High-Risk WAW/ALEPH Anomaly -> 3 Energy + MTF
+  {
+    id: 'goi_sell_keter',
+    discoveryLabel: '向外部组织甩卖高危异常',
+    verb: ['talk'],
+    priority: 90,
+    match({ cards }) {
+      const c = cards[0];
+      return Boolean(c?.kind === 'anomaly' && (c.tier === 'WAW' || c.tier === 'ALEPH'));
+    },
+    execute({ cards, verb, api }) {
+      const envoy = cards[0];
+      api.spawnEnergy(3, verb.x - 40, verb.y + 130, '黑市收购款');
+      api.spawnMtf(verb.x + 110, verb.y + 100, 'MTF 雇佣特遣队');
+      api.log(`[黑市交割] 已将高危异常 ${envoy.name} 移交外部组织，换回 3 能源与 MTF 增援！`, 'good');
+    },
+  },
+
+  // 12. GoI Trade Clue/Codex -> MTF Reinforcement
+  {
+    id: 'goi_codex_summon',
+    discoveryLabel: '以禁忌密文征召特遣队',
+    verb: ['talk'],
+    priority: 85,
+    match({ cards }) {
+      return Boolean(cards[0]?.kind === 'clue');
+    },
+    execute({ verb, api }) {
+      api.spawnMtf(verb.x + 90, verb.y + 120, 'MTF 九尾狐增援');
+      api.log('[特遣征召] 密文换取了 1 支【MTF 九尾狐增援】空降桌面！', 'good');
+    },
+  },
+];
+
+export function registerRecipe(rule) {
+  RECIPE_REGISTRY.push(rule);
+  RECIPE_REGISTRY.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+}
+
+export function getTotalRecipeCount() {
+  // Include 2 inline WORK modifier discoveries (work_with_ego, work_safe_amnestics)
+  return RECIPE_REGISTRY.length + 2;
+}
+
+export function matchAndExecuteRecipe(verb, api) {
+  const cards = verb.slots.map((s) => s.card).filter(Boolean);
+  const sorted = [...RECIPE_REGISTRY].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  for (const rule of sorted) {
+    const verbs = Array.isArray(rule.verb) ? rule.verb : [rule.verb];
+    if (!verbs.includes(verb.kind)) continue;
+    if (rule.match({ cards, slots: verb.slots, verb })) {
+      api.recordDiscovery(rule.id, rule.discoveryLabel);
+      rule.execute({ cards, slots: verb.slots, verb, api });
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getRandomProtocol() {
+  return PROTOCOLS[Math.floor(Math.random() * PROTOCOLS.length)];
+}

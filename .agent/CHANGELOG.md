@@ -1,0 +1,31 @@
+# CHANGELOG
+
+## 2026-12-02
+
+### v0.3.5 P0 Polish & 1280×800 Visual Verification
+- Fixed non-anomaly pack reveal hint text (`#packRevealHint` in `index.html`, dynamic branching in `js/tabletop.js` `finishTear()`): Logistics/Blackmarket supply manifests now display tactical supply guidance instead of referencing the `1:2` 3D archival card, while anomaly reveals keep the 3D tilt hint (plus duplicate-ascension note).
+- Verified `1280×800` layout in live browser (`0` console errors, `0` failed requests) and adjusted `centerCamera()` vertical safe corridor (`(vh - 106) / 820`), `.paused-indicator` (`bottom: 10px`), and `.verb-drawer` (`bottom: 44px`) in `js/tabletop.js` / `css/tabletop.css` so Pack Shelf clears `.hud-bar` (`+12.24px`), `#sectorB3` clears `.paused-indicator` (`+7.76px`), and `#verbDrawer` clears `.paused-indicator` (`+9.55px`) with zero overlap.
+- Re-ran `node --check` across all 14 JS/MJS files (`ALL PASS`).
+- Initialized Git repository (`main` branch), added `.gitignore`, linked `origin` to `https://github.com/bsaizne/Archive-Zero.git`, and pushed initial v0.3.5 backup.
+
+### Context Archive Initialization
+- Updated `AGENTS.md` (preserved all existing user/tool context rules and appended verified project commands, directories, legacy boundaries, and design invariants).
+- Populated `.agent/STATE.md`, `.agent/TODO.md`, `.agent/INDEX.md`, `.agent/DECISIONS.md`, and `.agent/CHANGELOG.md` based on verified files and `node --check` results (14/14 JS/MJS files passed).
+- Synced `PRD.md` (and Artifact PRD) to v0.3.5 covering the Stacklands physical Pack Shelf, real-time flowing cycle bar, per-cycle restock/unlock, and 14 hidden recipes; archived completed PRD-sync TODO.
+
+### Recorded Project Milestones (v0.1 → v0.3.5, Verified from Current Codebase)
+- **v0.1 (Legacy Comparison Prototype)**: Built Scheme 1 (Archival Desk) & Scheme 3 (Blueprint Facility Cross-Section) comparison demo (`legacy-layouts.html`, `js/app.js`, `js/diorama.js`) with `1:2` 3D linen card (`css/card.css`, `js/card.js`), foil pack renderer (`js/pack.js`), and Web Audio synth (`js/audio.js`).
+- **v0.2 (Cultist Tabletop + Scheme D + Style A Lock + SCP/Lobotomy Overhaul)**:
+  - Implemented Cultist-style freeform pan/zoom tabletop (`index.html`, `css/tabletop.css`, `js/tabletop.js`) with Verbs, bidirectional Aspect highlighting, magnetic crisis slots, and Scheme D blueprint sectors + compass radii + blue/gold/red spatial links.
+  - Replaced all emojis with custom etched SVG sigils (`js/sigils.js`), locked Style A (`css/themes.css`), and redrew 10 authentic SCP × Lobotomy abnormalities inside `96×52` concrete Containment Cells (`js/data.js`, `js/pixel-art.js`).
+  - Fixed `1:2` card `cqi` container query bug (moved `container-type: inline-size` to `.card-face`) and upgraded pack reveal into a `720px` side-by-side vitrine (`css/layout.css`).
+- **v0.3 (Registry Architecture + Pack Core Engine)**:
+  - Extracted declarative registries (`js/registries/packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`) and added `eventBus` + `PRD.md`.
+  - Implemented Lean Day 1 start (`js/tabletop-data.js`), 4 themed foil packs, 3-Choose-1 blind-quote ritual, and duplicate anomaly ascension (`Lv.2+`).
+- **v0.3.5 (Stacklands Physical Pack Shelf + Real-Time Cycle Rhythm)**:
+  - Replaced shop modal with physical 4-slot Pack Shelf directly on the tabletop (drag Energy to buy, per-cycle restock & unlock at Cycle 2/3).
+  - Added top-HUD real-time flowing cycle progress bar, `结算本周期` shortcut, every-cycle periodic draws, single-row 1280px HUD polish, adjusted `centerCamera()`, and moved `.paused-indicator` to bottom-center.
+
+### Notes
+
+- Created `checkpoint-2026-12-02-174024.md` checkpoint (0 modified/untracked file(s)).
