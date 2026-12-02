@@ -790,15 +790,82 @@ body::before {
 }
 
 .supply-manifest-card {
+  position: relative;
   width: 288px;
   border-radius: 14px;
   padding: 18px 18px;
-  background: var(--paper-pure);
+  background:
+    linear-gradient(160deg, #fdfaf3, #f2ead9);
   border: 2px solid var(--gold);
-  box-shadow: 0 18px 36px rgba(24, 17, 34, 0.22);
+  box-shadow: 0 20px 42px rgba(24, 17, 34, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
+  animation: supplyManifestPop 0.62s cubic-bezier(0.16, 1.14, 0.3, 1) both;
+}
+
+.supply-manifest-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(112deg, transparent 28%, rgba(255, 250, 232, 0.55) 48%, transparent 66%);
+  background-size: 240% 100%;
+  animation: manifestGlint 0.9s 0.18s var(--ease) both;
+}
+
+.supply-manifest-item {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.62);
+  border-left: 3px solid var(--blueprint-blue);
+  animation: packFadeSlideUp 0.36s calc(0.24s + var(--stagger-i, 0) * 85ms) var(--ease) both;
+}
+
+@keyframes supplyManifestPop {
+  0% {
+    opacity: 0;
+    transform: translateY(44px) scale(0.76) rotateX(18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03) rotateX(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
+@keyframes manifestGlint {
+  from { background-position: 140% 0; }
+  to { background-position: -80% 0; }
+}
+
+/* Tactile Landing Pop when Newly Unsealed Cards Deploy onto the Desk */
+.desk-card.just-deployed {
+  animation: deskCardDeployPop 0.68s cubic-bezier(0.16, 1.18, 0.3, 1) both;
+  box-shadow: 0 0 0 3px rgba(231, 201, 139, 0.85), 0 18px 34px rgba(24, 17, 34, 0.28);
+}
+
+@keyframes deskCardDeployPop {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-34px) scale(1.16) rotate(-3deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(3px) scale(0.97) rotate(0.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
 }
 
 /* Bottom-Left Compact Site Ticker Log */

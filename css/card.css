@@ -53,6 +53,8 @@
   background: linear-gradient(155deg, var(--rc), var(--rd));
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
   transform: translateZ(0.5px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   overflow: hidden;
   container-type: inline-size;
 }
@@ -405,4 +407,137 @@
 .gloss-pill.ego-tag {
   background: linear-gradient(120deg, #9b6516, #ebc564 55%, #9b6516);
   color: #362200;
+}
+
+/* 7. Physical 3D Embossed Archival Card Back (seen during Pack Reveal 3D Flip) */
+.archival-card .card-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  padding: 8px;
+  background: linear-gradient(155deg, #272033, #17121f);
+  border: 1.5px solid var(--rc);
+  box-shadow: inset 0 0 0 1px rgba(246, 230, 189, 0.22);
+  transform: rotateY(180deg) translateZ(7.5px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: none;
+}
+
+.card-back-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  border: 1px dashed rgba(231, 201, 139, 0.36);
+  background:
+    radial-gradient(circle at 50% 46%, rgba(231, 201, 139, 0.14), transparent 58%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 14px;
+  color: #f3e4be;
+}
+
+.cb-kicker,
+.cb-foot {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(243, 228, 190, 0.72);
+}
+
+.cb-seal {
+  position: relative;
+  width: 106px;
+  height: 106px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cb-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--rc);
+  box-shadow: 0 0 22px var(--glow);
+}
+
+.cb-ring-inner {
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 1px dashed rgba(246, 230, 189, 0.55);
+}
+
+.cb-sigil {
+  color: var(--rc);
+  transform: scale(1.9);
+  display: inline-flex;
+}
+
+.cb-tier-tag {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  box-shadow: 0 0 16px var(--glow);
+}
+
+/* Dramatic 3D Pack Reveal Flip-In & Specular Foil Sweep */
+.archival-card.is-revealing {
+  animation: archivalCardRevealFlip 0.82s cubic-bezier(0.16, 1.12, 0.28, 1) forwards;
+}
+
+.archival-card.is-revealing .card-inner::after {
+  animation: revealFoilSweep 0.9s 0.34s var(--ease) both;
+}
+
+@keyframes archivalCardRevealFlip {
+  0% {
+    opacity: 0;
+    transform: translateY(58px) scale(0.56) rotateY(-185deg) rotateX(16deg) rotateZ(-5deg);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(-18px) scale(0.94) rotateY(-118deg) rotateX(9deg) rotateZ(2deg);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.055) rotateY(14deg) rotateX(-4deg) rotateZ(0.8deg);
+  }
+  84% {
+    transform: translateY(2px) scale(0.992) rotateY(-5deg) rotateX(2deg) rotateZ(-0.4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateY(-3deg) rotateX(1.5deg) rotateZ(0deg);
+  }
+}
+
+@property --mx {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 42%;
+}
+
+@keyframes revealFoilSweep {
+  0% {
+    --mx: -20%;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    --mx: 135%;
+    opacity: 0.95;
+  }
 }

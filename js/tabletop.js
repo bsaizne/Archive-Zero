@@ -17,7 +17,7 @@ import {
 } from './registries/meta-ui-registry.js';
 import { renderStyledDiorama, renderIconicCardArt } from './pixel-art.js';
 import { sigil } from './sigils.js';
-import { renderFoilPack } from './pack.js';
+import { renderFoilPack, PackRevealFX, TIER_FX_PALETTES } from './pack.js';
 import { createFullCardElement } from './card.js';
 import { sound } from './audio.js';
 
@@ -1509,137 +1509,349 @@ function openThreeChoiceModal(isMandatory = false) {
 }
 
 /* =========================================================
-   FOIL PACK TEARING & MULTI-CARD BURST MODAL
+   FOIL PACK TEARING & MULTI-CARD BURST MODAL (v0.5.1 Tactile Ceremony)
    ========================================================= */
 let tearVal = 0;
 let isTearing = false;
+let isCanvasSwiping = false;
+let canvasSwipeStartX = 0;
+let canvasSwipeMoved = false;
+let lastTearTickVal = 0;
+let packTilt = { x: 0, y: 0 };
+let packFx = null;
+let packAnimRaf = null;
+let packRevealTimers = [];
+
+function getPackFx() {
+  if (!packFx && $('packFxCanvas')) {
+    packFx = new PackRevealFX($('packFxCanvas'));
+  }
+  return packFx;
+}
+
+function cleanupPackModalEffects() {
+  if (packAnimRaf) {
+    cancelAnimationFrame(packAnimRaf);
+    packAnimRaf = null;
+  }
+  packRevealTimers.forEach((id) => clearTimeout(id));
+  packRevealTimers = [];
+  isTearing = false;
+  isCanvasSwiping = false;
+  getPackFx()?.clear();
+  const box = $('packModalBox');
+  if (box) {
+    box.classList.remove('shake-light', 'shake-med', 'shake-heavy');
+  }
+  $('packFlashVeil')?.classList.remove('flash');
+  $('packBurst')?.classList.remove('boom');
+  $('tearTrack')?.classList.remove('is-tearing');
+  const cv = $('heroPackCanvas');
+  if (cv) {
+    cv.classList.remove('is-interactive', 'is-ripping');
+    cv.style.transform = '';
+  }
+}
+
+function closePackModal() {
+  cleanupPackModalEffects();
+  $('packModal').classList.remove('open');
+  state.activePackSession = null;
+}
+
+function updateTearUi(val) {
+  const pct = Math.max(0, Math.min(1, val));
+  $('tearProgress').style.width = `${(pct * 100).toFixed(1)}%`;
+  const thumb = $('tearThumb');
+  const track = $('tearTrack');
+  if (thumb && track) {
+    const travel = Math.max(0, track.clientWidth - 36);
+    thumb.style.left = `${3 + travel * pct}px`;
+  }
+}
+
+function renderActivePackPouch(tear = tearVal, drop = 0) {
+  const sess = state.activePackSession;
+  if (!sess) return;
+  renderFoilPack($('heroPackCanvas'), {
+    theme: sess.foilTheme,
+    tear,
+    drop,
+    tiltX: packTilt.x,
+    tiltY: packTilt.y,
+    tier: sess.revealTier,
+    title: sess.pouchLabel,
+  });
+}
 
 function openPackTearModal(packId = 'standard', presetAnomaly = null, isMandatoryDirective = false) {
+  cleanupPackModalEffects();
   sound.playClick();
   tearVal = 0;
+  lastTearTickVal = 0;
+  packTilt = { x: 0, y: 0 };
+
   const def = getPackDef(packId);
+  // Pre-roll paid pack outcome so the glowing tear slit previews true rarity color on rip!
+  const pendingRoll = isMandatoryDirective && presetAnomaly
+    ? { primaryAnomaly: structuredClone(presetAnomaly), extras: [] }
+    : def.roll();
+  if (presetAnomaly && !isMandatoryDirective) {
+    pendingRoll.primaryAnomaly = structuredClone(presetAnomaly);
+  }
+  const revealTier = pendingRoll.primaryAnomaly
+    ? pendingRoll.primaryAnomaly.tier
+    : def.id === 'blackmarket'
+      ? 'HE'
+      : 'SUPPLY';
+
   state.activePackSession = {
     packId: def.id,
     foilTheme: def.foilTheme,
     title: isMandatoryDirective ? '总部强制收容指派' : def.name,
+    pouchLabel: isMandatoryDirective ? '强制收容' : def.short,
     presetAnomaly,
     isMandatoryDirective,
+    pendingRoll,
+    revealTier,
+    isCompleting: false,
     rolled: null,
   };
 
-  $('packModalBox').classList.remove('is-revealed');
+  const box = $('packModalBox');
+  box.classList.remove('is-revealed');
+  box.dataset.revealTier = revealTier;
   $('heroPackCanvas').style.display = 'block';
   $('packRevealedCardMount').style.display = 'none';
+  $('packRevealedCardMount').innerHTML = '';
   $('tearControls').style.display = 'flex';
   $('packPostActions').style.display = 'none';
-  $('tearProgress').style.width = '0%';
-  $('packBurst').classList.remove('boom');
+  const stamp = $('packStampBadge');
+  if (stamp) {
+    stamp.classList.remove('is-stamped');
+    stamp.textContent = '';
+    delete stamp.dataset.stampKind;
+  }
+  updateTearUi(0);
+
   $('packModalKicker').textContent = isMandatoryDirective
     ? 'MANDATORY CONTAINMENT DIRECTIVE · 强制收容'
     : `CLASSIFIED POUCH · ${def.badge}`;
   $('packModalTitle').textContent = presetAnomaly ? `启封选定匿名袋 [${presetAnomaly.tier}]` : `启封 ${def.name}`;
-  renderFoilPack($('heroPackCanvas'), { theme: def.foilTheme, tear: 0, title: isMandatoryDirective ? '强制收容' : def.short });
+  renderActivePackPouch(0, 0);
   $('packModal').classList.add('open');
 }
 
 function finishTear() {
   const sess = state.activePackSession;
-  if (!sess || sess.rolled) return;
-  sound.playFoilRip();
-  let t = tearVal;
-  const iv = setInterval(() => {
-    t += 0.18;
-    renderFoilPack($('heroPackCanvas'), { theme: sess.foilTheme, tear: Math.min(1, t), title: sess.title });
-    if (t >= 1) {
-      clearInterval(iv);
-      const def = getPackDef(sess.packId);
-      const rolled = sess.isMandatoryDirective && sess.presetAnomaly
-        ? { primaryAnomaly: structuredClone(sess.presetAnomaly), extras: [] }
-        : def.roll();
-      if (sess.presetAnomaly && !sess.isMandatoryDirective) {
-        rolled.primaryAnomaly = structuredClone(sess.presetAnomaly);
-      }
-      sess.rolled = rolled;
+  if (!sess || sess.isCompleting || sess.rolled) return;
+  sess.isCompleting = true;
+  isTearing = false;
+  isCanvasSwiping = false;
 
-      $('packBurst').classList.add('boom');
-      sound.playReveal(rolled.primaryAnomaly?.tier || def.tier);
-      $('heroPackCanvas').style.display = 'none';
-      $('tearControls').style.display = 'none';
+  const cv = $('heroPackCanvas');
+  cv.classList.add('is-ripping');
+  cv.style.transform = '';
+  $('tearTrack')?.classList.add('is-tearing');
 
-      const mount = $('packRevealedCardMount');
-      mount.innerHTML = '';
+  const startTear = tearVal;
+  const ripDuration = Math.max(150, (1 - startTear) * 320);
+  const startAt = performance.now();
+  let lastSparkAt = 0;
+  let lastSoundT = startTear;
 
-      if (rolled.primaryAnomaly) {
-        const anom = rolled.primaryAnomaly;
-        const isDup = state.cards.some((c) => c.kind === 'anomaly' && c.anomalyData?.code === anom.code);
-        const cardEl = createFullCardElement(anom, state.tick, null, state.artStyle);
-        cardEl.style.width = '296px';
-        mount.appendChild(cardEl);
-        $('packModalKicker').textContent = `${anom.code} · ${anom.tier} / ${anom.scpClass}${isDup ? ' · 重复升阶 Lv+1' : ''}`;
-        $('packModalTitle').textContent = anom.name;
-        $('packRevealQuote').textContent = `${anom.quote}（${anom.type}）`;
-        $('packLootList').innerHTML = `
-          <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--bronze);margin-bottom:2px;">${sess.isMandatoryDirective ? '总部强制收容指派（需自行购包筹措收容设施）：' : '本次启封将落桌的全部档案：'}</div>
-          <div class="pack-loot-row"><strong>1. ${anom.name}${isDup ? '（自动升阶）' : ''}</strong><span class="dc-tier" data-tier="${anom.tier}">${anom.tier} 异常</span></div>
-          ${rolled.extras.map((ex, i) => `<div class="pack-loot-row"><span>${i + 2}. ${ex.label}</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);">随包附赠</span></div>`).join('')}
-        `;
-        $('packRevealHint').textContent = isDup
-          ? '提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光；重复收容将自动为桌面同名异常升阶。'
-          : '提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光。';
-      } else {
-        // Non-anomaly Tactical Pack (Logistics / Blackmarket Supply!)
-        mount.innerHTML = `
-          <div class="supply-manifest-card">
-            <div style="font-family:var(--mono);font-size:10px;color:var(--gold);font-weight:700;">SITE-09 SUPPLY MANIFEST</div>
-            <h3 style="margin:0;font-size:18px;color:var(--ink);">${rolled.headline}</h3>
-            <p style="margin:0;font-size:12px;line-height:1.5;color:var(--ink-soft);">${rolled.quote}</p>
-            <div style="border-top:1px dashed var(--faint);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
-              ${rolled.extras.map((ex) => `<div style="font-size:12.5px;font-weight:700;color:var(--ink);">• ${ex.label}</div>`).join('')}
-            </div>
-          </div>
-        `;
-        $('packModalKicker').textContent = `${def.short} · 战术补给清单`;
-        $('packModalTitle').textContent = rolled.headline;
-        $('packRevealQuote').textContent = rolled.quote;
-        $('packLootList').innerHTML = rolled.extras
-          .map((ex, i) => `<div class="pack-loot-row"><strong>${i + 1}. ${ex.label}</strong><span style="font-family:var(--mono);font-size:10.5px;color:var(--gold);">战术卡片</span></div>`)
-          .join('');
-        $('packRevealHint').textContent = '提示：本次启封为战术补给清单，不含 1:2 异常档案卡；点击下方按钮即可将全部补给卡投放至桌面。';
-      }
+  const animateRip = (now) => {
+    if (state.activePackSession !== sess) return;
+    const raw = Math.min(1, (now - startAt) / ripDuration);
+    const eased = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+    const currentTear = startTear + (1 - startTear) * eased;
+    tearVal = currentTear;
+    updateTearUi(currentTear);
+    renderActivePackPouch(currentTear, 0);
 
-      mount.style.display = 'block';
-      $('packModalBox').classList.add('is-revealed');
-      $('packPostActions').style.display = 'flex';
+    if (now - lastSparkAt > 34) {
+      lastSparkAt = now;
+      getPackFx()?.emitTearSparks(currentTear, sess.revealTier);
     }
-  }, 24);
+    if (currentTear - lastSoundT >= 0.17) {
+      lastSoundT = currentTear;
+      sound.playFoilTick(currentTear);
+    }
+
+    if (raw < 1) {
+      packAnimRaf = requestAnimationFrame(animateRip);
+      return;
+    }
+
+    // Peak Tear Break: Shockwave, Particles, Flash Veil, Modal Shake, Foil Drop-Away
+    sess.rolled = sess.pendingRoll;
+    const tier = sess.revealTier;
+    const pal = TIER_FX_PALETTES[tier] || TIER_FX_PALETTES.TETH;
+
+    sound.playFoilRip(tier);
+    getPackFx()?.burst(tier);
+    $('packBurst').classList.add('boom');
+    $('packFlashVeil')?.classList.add('flash');
+    $('tearControls').style.display = 'none';
+
+    const box = $('packModalBox');
+    if (pal.shake !== 'none') {
+      box.classList.add(`shake-${pal.shake}`);
+    }
+
+    const dropStart = performance.now();
+    const dropDur = 175;
+    const animateDrop = (ts) => {
+      if (state.activePackSession !== sess) return;
+      const dt = Math.min(1, (ts - dropStart) / dropDur);
+      renderActivePackPouch(1, dt * dt);
+      if (dt < 1) {
+        packAnimRaf = requestAnimationFrame(animateDrop);
+      } else {
+        packAnimRaf = null;
+        presentRevealedPackContents(sess);
+      }
+    };
+    packAnimRaf = requestAnimationFrame(animateDrop);
+  };
+
+  packAnimRaf = requestAnimationFrame(animateRip);
+}
+
+function presentRevealedPackContents(sess) {
+  if (state.activePackSession !== sess || !sess.rolled) return;
+  const def = getPackDef(sess.packId);
+  const rolled = sess.rolled;
+  const tier = sess.revealTier;
+
+  $('heroPackCanvas').style.display = 'none';
+  const mount = $('packRevealedCardMount');
+  mount.innerHTML = '';
+
+  let stampText = 'DISPATCHED · 战术签收';
+  let stampKind = 'supply';
+
+  if (rolled.primaryAnomaly) {
+    const anom = rolled.primaryAnomaly;
+    const isDup = state.cards.some((c) => c.kind === 'anomaly' && c.anomalyData?.code === anom.code);
+    const isNewCodex = !state.meta.discoveredAnomalies.includes(anom.code);
+    const cardEl = createFullCardElement(anom, state.tick, null, state.artStyle);
+    cardEl.style.width = '296px';
+    const innerCard = cardEl.querySelector('.archival-card');
+    if (innerCard) {
+      innerCard.classList.add('is-revealing');
+      packRevealTimers.push(
+        setTimeout(() => innerCard.classList.remove('is-revealing'), 880)
+      );
+    }
+    mount.appendChild(cardEl);
+
+    if (isDup) {
+      stampText = 'ASCENDED · 升阶 Lv+1';
+      stampKind = 'ascend';
+    } else if (isNewCodex) {
+      stampText = 'NEW ARCHIVE · 首次收录';
+      stampKind = 'new';
+    } else {
+      stampText = 'CONTAINED · 档案核准';
+      stampKind = 'supply';
+    }
+
+    $('packModalKicker').textContent = `${anom.code} · ${anom.tier} / ${anom.scpClass}${isDup ? ' · 重复升阶 Lv+1' : ''}`;
+    $('packModalTitle').textContent = anom.name;
+    $('packRevealQuote').textContent = `${anom.quote}（${anom.type}）`;
+    $('packLootList').innerHTML = `
+      <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--bronze);margin-bottom:2px;">${sess.isMandatoryDirective ? '总部强制收容指派（需自行购包筹措收容设施）：' : '本次启封将落桌的全部档案：'}</div>
+      <div class="pack-loot-row" style="--stagger-i:0;"><strong>1. ${anom.name}${isDup ? '（自动升阶）' : ''}</strong><span class="dc-tier" data-tier="${anom.tier}">${anom.tier} 异常</span></div>
+      ${rolled.extras.map((ex, i) => `<div class="pack-loot-row" style="--stagger-i:${i + 1};"><span>${i + 2}. ${ex.label}</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);">随包附赠</span></div>`).join('')}
+    `;
+    $('packRevealHint').textContent = isDup
+      ? '提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光；重复收容将自动为桌面同名异常升阶。'
+      : '提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光。';
+  } else {
+    // Non-anomaly Tactical Pack (Logistics / Blackmarket Supply!)
+    mount.innerHTML = `
+      <div class="supply-manifest-card">
+        <div style="font-family:var(--mono);font-size:10px;color:var(--gold);font-weight:700;letter-spacing:0.08em;">SITE-09 SUPPLY MANIFEST</div>
+        <h3 style="margin:0;font-size:18px;color:var(--ink);">${rolled.headline}</h3>
+        <p style="margin:0;font-size:12px;line-height:1.5;color:var(--ink-soft);">${rolled.quote}</p>
+        <div style="border-top:1px dashed var(--faint);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+          ${rolled.extras.map((ex, i) => `<div class="supply-manifest-item" style="--stagger-i:${i};">• ${ex.label}</div>`).join('')}
+        </div>
+      </div>
+    `;
+    $('packModalKicker').textContent = `${def.short} · 战术补给清单`;
+    $('packModalTitle').textContent = rolled.headline;
+    $('packRevealQuote').textContent = rolled.quote;
+    $('packLootList').innerHTML = rolled.extras
+      .map((ex, i) => `<div class="pack-loot-row" style="--stagger-i:${i};"><strong>${i + 1}. ${ex.label}</strong><span style="font-family:var(--mono);font-size:10.5px;color:var(--gold);">战术卡片</span></div>`)
+      .join('');
+    $('packRevealHint').textContent = '提示：本次启封为战术补给清单，不含 1:2 异常档案卡；点击下方按钮即可将全部补给卡投放至桌面。';
+  }
+
+  sound.playCardWhoosh();
+  sound.playReveal(tier);
+  mount.style.display = 'block';
+  $('packModalBox').classList.add('is-revealed');
+  $('packPostActions').style.display = 'flex';
+
+  // Slam Risograph classification rubber stamp right as card finishes landing
+  packRevealTimers.push(
+    setTimeout(() => {
+      if (state.activePackSession !== sess) return;
+      const stamp = $('packStampBadge');
+      if (!stamp) return;
+      stamp.textContent = stampText;
+      stamp.dataset.stampKind = stampKind;
+      stamp.classList.remove('is-stamped');
+      void stamp.offsetWidth;
+      stamp.classList.add('is-stamped');
+      sound.playStamp();
+    }, 460)
+  );
 }
 
 function deployPackSessionToDesk() {
   const sess = state.activePackSession;
   if (!sess?.rolled) return;
   const { primaryAnomaly, extras } = sess.rolled;
+  const deployedIds = [];
 
   if (primaryAnomaly) {
-    deployOrAscendAnomaly(primaryAnomaly, 420, 234);
+    const res = deployOrAscendAnomaly(primaryAnomaly, 420, 234);
+    if (res?.card?.id) deployedIds.push(res.card.id);
   }
   extras.forEach((ex, i) => {
     const bx = 540 + i * 130;
     const by = 684;
-    if (ex.type === 'energy') spawnOrStackCard(makeEnergySpec(ex.count || 1, '随包能源'), bx, by);
-    else if (ex.type === 'protocol') spawnOrStackCard(makeProtocolSpec(ex.proto), bx, by);
-    else if (ex.type === 'mtf') spawnOrStackCard(makeMtfSpec(), 340, 684);
-    else if (ex.type === 'dclass') spawnOrStackCard(makeDClassSpec(ex.count || 2), 382, 684);
-    else if (ex.type === 'singularity') spawnOrStackCard(makeSingularitySpec(), bx, by);
-    else if (ex.type === 'clue') spawnOrStackCard(makeClueSpec('黑市禁忌密文', 'GoI 走私密文', 'WAW'), bx, by);
-    else if (ex.type === 'fear') spawnOrStackCard(makeFearSpec(), 320, 502);
+    let c = null;
+    if (ex.type === 'energy') c = spawnOrStackCard(makeEnergySpec(ex.count || 1, '随包能源'), bx, by);
+    else if (ex.type === 'protocol') c = spawnOrStackCard(makeProtocolSpec(ex.proto), bx, by);
+    else if (ex.type === 'mtf') c = spawnOrStackCard(makeMtfSpec(), 340, 684);
+    else if (ex.type === 'dclass') c = spawnOrStackCard(makeDClassSpec(ex.count || 2), 382, 684);
+    else if (ex.type === 'singularity') c = spawnOrStackCard(makeSingularitySpec(), bx, by);
+    else if (ex.type === 'clue') c = spawnOrStackCard(makeClueSpec('黑市禁忌密文', 'GoI 走私密文', 'WAW'), bx, by);
+    else if (ex.type === 'fear') c = spawnOrStackCard(makeFearSpec(), 320, 502);
+    if (c?.id) deployedIds.push(c.id);
   });
 
   sound.playStamp();
   eventBus.emit('packOpened', sess);
   pushTicker(`[启封落桌] ${sess.title} 内含卡牌已全部投放到方格纸桌面。`, 'good');
-  $('packModal').classList.remove('open');
-  state.activePackSession = null;
+  closePackModal();
   renderSpatialLayer();
+
+  // Tactile landing highlight on newly deployed desk cards
+  deployedIds.forEach((cid, idx) => {
+    const el = document.querySelector(`.desk-card[data-card-id="${cid}"]`);
+    if (!el) return;
+    el.style.animationDelay = `${idx * 65}ms`;
+    el.classList.add('just-deployed');
+    setTimeout(() => {
+      el.classList.remove('just-deployed');
+      el.style.animationDelay = '';
+    }, 900 + idx * 65);
+  });
 }
 
 /* =========================================================
@@ -2270,24 +2482,110 @@ function bindEvents() {
   $('btnStartVerb').addEventListener('click', startVerbExecution);
   $('btnCloseInspect').addEventListener('click', closeInspectorDrawer);
 
-  $('btnClosePack').addEventListener('click', () => $('packModal').classList.remove('open'));
-  $('heroPackCanvas').addEventListener('click', finishTear);
+  $('btnClosePack').addEventListener('click', closePackModal);
+
+  // Interactive foil pouch hover tilt + direct swipe-to-rip + click-to-open
+  const heroPack = $('heroPackCanvas');
+  heroPack.addEventListener('pointermove', (e) => {
+    const sess = state.activePackSession;
+    if (!sess || sess.isCompleting || sess.rolled) return;
+    const rect = heroPack.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    packTilt.x = (nx - 0.5) * 2;
+    packTilt.y = (ny - 0.5) * 2;
+
+    if (isCanvasSwiping) {
+      const dx = e.clientX - canvasSwipeStartX;
+      if (Math.abs(dx) > 8) canvasSwipeMoved = true;
+      const nextTear = Math.max(0.05, Math.min(1, dx / (rect.width * 0.72)));
+      if (nextTear > tearVal) {
+        tearVal = nextTear;
+        updateTearUi(tearVal);
+        if (tearVal - lastTearTickVal >= 0.1) {
+          lastTearTickVal = tearVal;
+          sound.playFoilTick(tearVal);
+          getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
+        }
+      }
+      renderActivePackPouch(tearVal * 0.85, 0);
+      if (tearVal >= 0.72) {
+        isCanvasSwiping = false;
+        finishTear();
+      }
+      return;
+    }
+
+    heroPack.classList.add('is-interactive');
+    heroPack.style.transform = `perspective(680px) rotateY(${(packTilt.x * 11).toFixed(2)}deg) rotateX(${(-packTilt.y * 8).toFixed(2)}deg) scale(1.03)`;
+    renderActivePackPouch(tearVal * 0.85, 0);
+  });
+
+  heroPack.addEventListener('pointerleave', () => {
+    if (isCanvasSwiping) return;
+    packTilt = { x: 0, y: 0 };
+    heroPack.classList.remove('is-interactive');
+    heroPack.style.transform = '';
+    if (state.activePackSession && !state.activePackSession.isCompleting && !state.activePackSession.rolled) {
+      renderActivePackPouch(tearVal * 0.85, 0);
+    }
+  });
+
+  heroPack.addEventListener('pointerdown', (e) => {
+    const sess = state.activePackSession;
+    if (!sess || sess.isCompleting || sess.rolled) return;
+    isCanvasSwiping = true;
+    canvasSwipeMoved = false;
+    canvasSwipeStartX = e.clientX;
+    heroPack.classList.add('is-ripping');
+    heroPack.setPointerCapture(e.pointerId);
+  });
+
+  const endCanvasSwipe = () => {
+    if (!isCanvasSwiping) return;
+    isCanvasSwiping = false;
+    heroPack.classList.remove('is-ripping');
+    // Both clean click and swipe-release complete the tear smoothly
+    if (!canvasSwipeMoved || tearVal >= 0.22) {
+      finishTear();
+    } else {
+      tearVal = 0;
+      lastTearTickVal = 0;
+      updateTearUi(0);
+      renderActivePackPouch(0, 0);
+    }
+  };
+  heroPack.addEventListener('pointerup', endCanvasSwipe);
+  heroPack.addEventListener('pointercancel', endCanvasSwipe);
+
   const track = $('tearTrack');
   track.addEventListener('pointerdown', (e) => {
+    const sess = state.activePackSession;
+    if (!sess || sess.isCompleting || sess.rolled) return;
     isTearing = true;
+    track.classList.add('is-tearing');
     track.setPointerCapture(e.pointerId);
     const rect = track.getBoundingClientRect();
-    tearVal = Math.max(0.1, Math.min(1, (e.clientX - rect.left) / rect.width));
-    $('tearProgress').style.width = `${tearVal * 100}%`;
+    tearVal = Math.max(0.08, Math.min(1, (e.clientX - rect.left) / rect.width));
+    updateTearUi(tearVal);
+    renderActivePackPouch(tearVal * 0.85, 0);
+    sound.playFoilTick(tearVal);
+    getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
   });
   track.addEventListener('pointermove', (e) => {
     if (!isTearing) return;
+    const sess = state.activePackSession;
+    if (!sess || sess.isCompleting || sess.rolled) return;
     const rect = track.getBoundingClientRect();
     tearVal = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    $('tearProgress').style.width = `${tearVal * 100}%`;
-    const sess = state.activePackSession;
-    if (sess) renderFoilPack($('heroPackCanvas'), { theme: sess.foilTheme, tear: tearVal * 0.55, title: sess.title });
-    if (tearVal > 0.78) {
+    updateTearUi(tearVal);
+    renderActivePackPouch(tearVal * 0.85, 0);
+    if (tearVal - lastTearTickVal >= 0.1) {
+      lastTearTickVal = tearVal;
+      sound.playFoilTick(tearVal);
+      getPackFx()?.emitTearSparks(tearVal, sess.revealTier);
+    }
+    if (tearVal > 0.74) {
       isTearing = false;
       finishTear();
     }
@@ -2295,6 +2593,7 @@ function bindEvents() {
   const finishTearPointer = () => {
     if (!isTearing) return;
     isTearing = false;
+    track.classList.remove('is-tearing');
     finishTear();
   };
   track.addEventListener('pointerup', finishTearPointer);
@@ -2308,7 +2607,7 @@ function bindEvents() {
     } else if (e.key === 'Escape') {
       closeVerbDrawer();
       closeInspectorDrawer();
-      $('packModal').classList.remove('open');
+      closePackModal();
       $('codexModal').classList.remove('open');
       $('choiceModal').classList.remove('open');
     }

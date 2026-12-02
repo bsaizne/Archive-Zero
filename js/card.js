@@ -159,6 +159,18 @@ export function createFullCardElement(anomaly, tick = 0, workingAgent = null, ar
           </div>
         </div>
       </div>
+      <div class="card-back" aria-hidden="true">
+        <div class="card-back-inner">
+          <div class="cb-kicker">SITE-09 // CLASSIFIED</div>
+          <div class="cb-seal">
+            <div class="cb-ring-outer"></div>
+            <div class="cb-ring-inner"></div>
+            <div class="cb-sigil">${sigil('archive')}</div>
+          </div>
+          <div class="cb-tier-tag">${anomaly.tier}</div>
+          <div class="cb-foot">ARCHIVE ZERO DOSSIER</div>
+        </div>
+      </div>
     </div>
   `;
 
@@ -169,6 +181,7 @@ export function createFullCardElement(anomaly, tick = 0, workingAgent = null, ar
   // Interactive 3D tilt, glare, and lenticular strip tracking
   const cardEl = stage.querySelector('.archival-card');
   stage.addEventListener('pointermove', (e) => {
+    if (cardEl.classList.contains('is-revealing')) return;
     const rect = stage.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width; // 0..1
     const ny = (e.clientY - rect.top) / rect.height; // 0..1

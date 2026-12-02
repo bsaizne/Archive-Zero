@@ -6,11 +6,11 @@ ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09`) — a zero-dependency pur
 
 ## Current Phase
 
-v0.5.0 Playable Vertical Slice (Scheme A Dual-Wing + Open Action Strip, Decoupled Pack Economy, Automatic Qliphoth Breaches, SCP Meta UI Anomalies, Mobile Touch Support).
+v0.5.1 Playable Vertical Slice (Scheme A Dual-Wing + Open Action Strip, Decoupled Pack Economy, Automatic Qliphoth Breaches, SCP Meta UI Anomalies, Mobile Touch Support, Tactile Pack-Opening Ceremony).
 
 ## Current Task
 
-Completed v0.5 Core Loop & Scheme A Tabletop Redesign (`1280×800` & `390×844` verified) and pushed backup to GitHub; ready for user's next instruction.
+Upgraded pack-opening ceremony (`js/pack.js`, `js/audio.js`, `js/card.js`, `js/tabletop.js`, CSS) and pushed to GitHub; ready for user's next instruction.
 
 ## Completed
 
@@ -18,11 +18,12 @@ Completed v0.5 Core Loop & Scheme A Tabletop Redesign (`1280×800` & `390×844` 
 - Built 4 extensible declarative registries (`packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`) + `eventBus` in `js/tabletop.js`, with 16 hidden Pure-Cultist recipes, CK-Class meltdown, and `localStorage` Codex (`archive_zero_meta_v3`).
 - Implemented **v0.4 SCP Meta UI Anomalies**: unshielded memetic neighbor text corruption (restored via B2/Faraday), 3-stage antimemetic `T-08-204` fade/cloaking, and `W级记忆强化剂` (`mnestics`) 260px reveal field + full-desk sonar pulse.
 - Implemented **v0.4.1 Mobile Responsive & Touch Adaptation**: 2-finger pinch-to-zoom, touch double-tap, floating zoom dock, 2-row compact mobile HUD (`75px` at `390×844`), Bottom Sheet inspector, vertical pack reveal, and horizontal 3-Choose-1 cards.
-- Implemented **v0.5 Core Loop & Scheme A Redesign**: rebuilt desktop into symmetrical upper `B1`/`B2` wings + open unboxed horizontal 3-Verb Action Strip (`WORK`/`STUDY`/`TALK` + dynamic right-flank `BREACH`) + full-width `B3` deck; removed `#sectorHub`, `UNSEAL`, duplicate desk clock, and manual `突发危机` HUD button; decoupled Pack Shelf (real Energy cost, no refund energy, no free odd-cycle drops) from even-cycle anomaly-only 3-Choose-1 directive; wired full automatic Qliphoth stability countdown (`稳 X/Y`) & auto-breach triggers.
+- Implemented **v0.5 Core Loop & Scheme A Redesign**: rebuilt desktop into symmetrical upper `B1`/`B2` wings + open unboxed horizontal 3-Verb Action Strip (`WORK`/`STUDY`/`TALK` + dynamic right-flank `BREACH`) + full-width `B3` deck; decoupled Pack Shelf from even-cycle anomaly-only 3-Choose-1 directive; wired automatic Qliphoth stability countdown & auto-breach triggers.
+- Implemented **v0.5.1 Tactile Pack-Opening Ceremony**: direct swipe-to-rip & 3D pointer tilt on foil pouch, progressive jagged peel with rarity light-leakage slit, Canvas 2D `PackRevealFX` (rip slash, blueprint compass rings, foil confetti/stars, ambient motes), tier-scaled shake/flash/aura, embossed 3D archival `.card-back` 180° flip-in, Risograph classification rubber stamp slam, tiered Web Audio rip/whoosh/chords, and desk card landing pop.
 
 ## Current Problem
 
-- No active runtime or layout errors (`node --check` passed on all 15 JS/MJS files; v0.5 ESM assertions passed; live browser verified `1280×800` & `390×844` with `0` console errors and `0` failed requests).
+- No active runtime or syntax errors (`node --check` passed on all JS/MJS files; Pack FX/DOM/invariant ESM assertions passed). Live Chrome DevTools visual check skipped because remote debugging was not enabled in Chrome.
 
 ## Current Implementation
 
@@ -55,4 +56,4 @@ Completed v0.5 Core Loop & Scheme A Tabletop Redesign (`1280×800` & `390×844` 
 
 ## Last Updated
 
-2026-12-02 19:11
+2026-12-02 19:42
