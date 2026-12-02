@@ -151,6 +151,47 @@ class SoundEngine {
       osc.stop(s + 0.24);
     });
   }
+
+  playMnesticPulse() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Crystalline teal-gold mnestic sonar sweep
+    [330, 495, 660, 990].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+      const s = now + idx * 0.055;
+      osc.frequency.setValueAtTime(freq, s);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, s + 0.36);
+      gain.gain.setValueAtTime(0.001, s);
+      gain.gain.linearRampToValueAtTime(0.075, s + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0008, s + 0.44);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(s);
+      osc.stop(s + 0.48);
+    });
+  }
+
+  playMemeticGlitch() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.setValueAtTime(118, now + 0.03);
+    osc.frequency.setValueAtTime(245, now + 0.06);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 920;
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(filter).connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
 }
 
 export const sound = new SoundEngine();

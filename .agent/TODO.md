@@ -6,10 +6,10 @@
 
 ## P1 — Next
 
-- [ ] Implement v0.4 SCP Meta UI anomalies: unshielded memetic cards corrupt neighbor text; antimemetic `T-08-204` fades invisible if untouched for 1 cycle (requiring W-Class mnestics).
 - [ ] Add per-agent SAN sanity bars; SAN depletion triggers breakdown or mutation into a new anomaly card.
 - [ ] Add tabletop QoL: one-click auto-tidy desk layout, mid-run auto-save/resume (`localStorage`), and Codex reset confirmation button.
 - [ ] Improve card ejection placement (`findOpenSpotNear`) to prefer each card's home sector (`B1`/`B2`/`B3`) and avoid Verb overlap.
+- [ ] (Optional v0.4 add-on) Add gaze-paradox subtle shift for `O-04-66 背对镜子的雕塑` when unobserved outside `双人凝视协议` radius.
 
 ## P2 — Later
 

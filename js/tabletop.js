@@ -7,6 +7,14 @@ import { ASPECT_META, createInitialDeskCards, createInitialVerbs } from './table
 import { PACK_DEFS, ALL_ANOMALIES, getPackDef, generateThreeChoiceOffers } from './registries/packs-registry.js';
 import { matchAndExecuteRecipe, getTotalRecipeCount, getRandomProtocol } from './registries/recipes-registry.js';
 import { CONDUIT_PIPES, cardCenter, getCardSector, evaluateSpatialGraph } from './registries/spatial-rules.js';
+import {
+  ANTIMEME_CONFIG,
+  getMemeticCorruptedDisplay,
+  getMemeticWhisper,
+  ensureAntimemeState,
+  touchAntimemeCard,
+  computeAntimemeStage,
+} from './registries/meta-ui-registry.js';
 import { renderStyledDiorama, renderIconicCardArt } from './pixel-art.js';
 import { sigil } from './sigils.js';
 import { renderFoilPack } from './pack.js';
@@ -68,6 +76,11 @@ const state = {
   gameOver: false,
   breachesSuppressedThisRun: 0,
   hazardAccum: 0,
+  metaPhase: 0,
+  metaPhaseAccum: 0,
+  whisperAccum: 0,
+  whisperIdx: 0,
+  lastCloakHintAt: 0,
   tick: 0,
   zCounter: 20,
   camera: { x: -120, y: -115, scale: 0.92 },
@@ -85,6 +98,9 @@ const state = {
     auroraBoosted: new Set(),
     humeShielded: new Set(),
     faradayShielded: new Set(),
+    mnesticRevealed: new Set(),
+    memeticInfected: new Map(),
+    unshieldedMemeticSources: [],
     redHazardCount: 0,
     blueShieldCount: 0,
   },
@@ -206,14 +222,26 @@ function makeSingularitySpec() {
 function makeProtocolSpec(proto) {
   return {
     kind: 'protocol',
-    tier: 'TETH',
+    tier: proto.id === 'mnestics' ? 'HE' : 'TETH',
     name: proto.name,
-    subtitle: proto.id === 'sra' ? '半径 260px · 休谟稳定场' : proto.id === 'faraday' ? '半径 250px · 模因屏蔽场' : 'SCP 定制收容协议',
+    subtitle: proto.id === 'sra'
+      ? '半径 260px · 休谟稳定场'
+      : proto.id === 'faraday'
+        ? '半径 250px · 模因屏蔽场'
+        : proto.id === 'mnestics'
+          ? '半径 260px · 双击显影脉冲'
+          : 'SCP 定制收容协议',
     sigil: proto.icon,
     desc: proto.desc,
     aspects: ['protocol', ...(proto.id === 'amnestics' ? ['suppression'] : [])],
-    radius: proto.id === 'sra' ? 260 : proto.id === 'faraday' ? 250 : null,
-    radiusKind: 'blue',
+    radius: proto.id === 'sra'
+      ? 260
+      : proto.id === 'faraday'
+        ? 250
+        : proto.id === 'mnestics'
+          ? ANTIMEME_CONFIG.mnesticRadius
+          : null,
+    radiusKind: proto.id === 'mnestics' ? 'teal' : 'blue',
     count: 1,
     stackable: true,
     stackKey: `proto-${proto.id}`,
@@ -322,8 +350,14 @@ function makeAnomalyCardSpec(anom) {
 /* =========================================================
    ASPECT & SLOT MATCHING + SPAWNING
    ========================================================= */
+function isCardCloakedAntimeme(card) {
+  if (card?.kind !== 'anomaly' || card.anomalyData?.metaTrait !== 'antimeme') return false;
+  return computeAntimemeStage(card, state.spatial.mnesticRevealed?.has(card.id)) === 'cloaked';
+}
+
 function cardMatchesSlot(card, slot) {
   if (!card || !slot) return false;
+  if (isCardCloakedAntimeme(card)) return false;
   return slot.req.some((reqAspect) => card.aspects.includes(reqAspect));
 }
 
@@ -380,6 +414,7 @@ function deployOrAscendAnomaly(anom, nearX = 360, nearY = 380) {
     existing.anomalyData.maxStability += 1;
     existing.anomalyData.stability = existing.anomalyData.maxStability;
     existing.subtitle = `${existing.anomalyData.code} · Lv.${existing.level} 升阶`;
+    touchAntimemeCard(existing);
     renderCards();
     pushTicker(`[收容升阶] 重复启封 ${existing.name}！已升格为 Lv.${existing.level}（基础产能 +30%、稳定上限 +1）！`, 'good');
     return { ascended: true, card: existing };
@@ -413,12 +448,19 @@ function renderSpatialLayer() {
     const isFocused = card.id === focusId;
     if (!isFocused && card.kind !== 'protocol') return;
     const c = cardCenter(card);
-    const rCls = card.radiusKind === 'gold' ? 'gold' : card.radiusKind === 'danger' ? 'danger' : '';
+    const rCls = card.radiusKind === 'gold'
+      ? 'gold'
+      : card.radiusKind === 'danger'
+        ? 'danger'
+        : card.radiusKind === 'teal'
+          ? 'teal'
+          : '';
     const op = isFocused ? 0.95 : 0.4;
     out += `<circle class="compass-ring ${rCls}" cx="${c.x}" cy="${c.y}" r="${card.radius}" style="opacity:${op};" />`;
     if (isFocused) {
-      out += `<line x1="${c.x}" y1="${c.y}" x2="${c.x + card.radius}" y2="${c.y}" stroke="rgba(54,87,120,0.35)" stroke-dasharray="3 3" />`;
-      out += `<text x="${c.x + card.radius - 36}" y="${c.y - 6}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="rgba(54,87,120,0.75)">R=${card.radius}</text>`;
+      const labelColor = card.radiusKind === 'teal' ? 'rgba(31,122,115,0.85)' : 'rgba(54,87,120,0.75)';
+      out += `<line x1="${c.x}" y1="${c.y}" x2="${c.x + card.radius}" y2="${c.y}" stroke="${labelColor}" stroke-dasharray="3 3" />`;
+      out += `<text x="${c.x + card.radius - 36}" y="${c.y - 6}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700" fill="${labelColor}">R=${card.radius}</text>`;
     }
   });
 
@@ -428,7 +470,13 @@ function renderSpatialLayer() {
   state.spatial.links.forEach((lk) => {
     const mx = (lk.from.x + lk.to.x) / 2;
     const my = (lk.from.y + lk.to.y) / 2;
-    const strokeCol = lk.color === 'red' ? '#a63432' : lk.color === 'gold' ? '#9e6f2c' : '#365778';
+    const strokeCol = lk.color === 'red'
+      ? '#a63432'
+      : lk.color === 'gold'
+        ? '#9e6f2c'
+        : lk.color === 'teal'
+          ? '#1f7a73'
+          : '#365778';
     out += `<path class="rel-line ${lk.color}" d="M ${lk.from.x} ${lk.from.y} Q ${mx} ${my - 12} ${lk.to.x} ${lk.to.y}" />`;
     const bw = Math.max(60, lk.label.length * 10 + 12);
     labelsOut += `
@@ -456,6 +504,125 @@ function renderSpatialLayer() {
 
   svg.innerHTML = out;
   if (lblSvg) lblSvg.innerHTML = labelsOut;
+  syncMetaUiDom();
+}
+
+/* =========================================================
+   SCP META UI ANOMALIES SYNC & MNESTIC PULSE (v0.4)
+   ========================================================= */
+function syncMetaUiDom() {
+  const infectedMap = state.spatial.memeticInfected || new Map();
+  const revealedSet = state.spatial.mnesticRevealed || new Set();
+  let cloakedCount = 0;
+
+  document.querySelectorAll('#cardsLayer .desk-card').forEach((el) => {
+    const card = state.cards.find((c) => c.id === el.dataset.cardId);
+    if (!card) return;
+    const nameEl = el.querySelector('.dc-name');
+    const subEl = el.querySelector('.dc-sub');
+    const isAntimeme = card.kind === 'anomaly' && card.anomalyData?.metaTrait === 'antimeme';
+    const isRevealedByField = revealedSet.has(card.id);
+    const stage = isAntimeme ? computeAntimemeStage(card, isRevealedByField) : 'clear';
+
+    if (isAntimeme) {
+      const st = ensureAntimemeState(card);
+      st.stage = stage;
+      if (stage === 'cloaked') cloakedCount += 1;
+      const locked = isRevealedByField || (st.mnesticLockCycles || 0) > 0;
+      el.classList.toggle('is-antimeme-fading', stage === 'fading');
+      el.classList.toggle('is-antimeme-cloaked', stage === 'cloaked');
+      el.classList.toggle('is-mnestic-locked', locked);
+    }
+
+    const memInfo = infectedMap.get(card.id);
+    const showMemetic = Boolean(memInfo) && stage !== 'cloaked';
+    el.classList.toggle('is-memetic-corrupted', showMemetic);
+
+    if (!nameEl || !subEl) return;
+    if (stage === 'cloaked') {
+      nameEl.textContent = ANTIMEME_CONFIG.cloakedMask.name;
+      subEl.textContent = ANTIMEME_CONFIG.cloakedMask.subtitle;
+    } else if (stage === 'fading') {
+      nameEl.textContent = ANTIMEME_CONFIG.fadingMask.name;
+      subEl.textContent = ANTIMEME_CONFIG.fadingMask.subtitle;
+    } else if (showMemetic) {
+      const glitch = getMemeticCorruptedDisplay(card, memInfo.sourceSprite, state.metaPhase);
+      nameEl.textContent = glitch.name;
+      subEl.textContent = glitch.subtitle;
+    } else {
+      nameEl.textContent = card.name;
+      if (isAntimeme) {
+        const lock = card.antimemeState?.mnesticLockCycles || 0;
+        subEl.textContent = lock > 0
+          ? `${card.anomalyData.code} · 记忆显影锁定 (${lock}周期)`
+          : isRevealedByField
+            ? `${card.anomalyData.code} · W级显影场锚定`
+            : card.subtitle;
+      } else {
+        subEl.textContent = card.subtitle;
+      }
+    }
+  });
+
+  const humeStat = $('humeVal')?.closest('.hud-stat');
+  if (humeStat) {
+    humeStat.classList.toggle('hume-unregistered', cloakedCount > 0);
+    humeStat.title = cloakedCount > 0
+      ? `警告：检测到 ${cloakedCount} 处未登记休谟损耗（桌上存在隐身逆模因异常，需 W级记忆强化剂显影）`
+      : '站点休谟现实稳定指数';
+  }
+}
+
+function triggerMnesticPulse(card) {
+  if (!card || card.protoId !== 'mnestics') return;
+  const center = cardCenter(card);
+  const stillExists = card.count > 1;
+  if (stillExists) card.count -= 1;
+  else {
+    state.cards = state.cards.filter((c) => c.id !== card.id);
+    if (state.selectedCardId === card.id) closeInspectorDrawer();
+  }
+
+  sound.playMnesticPulse();
+  const world = $('deskWorld');
+  if (world) {
+    const wave = document.createElement('div');
+    wave.className = 'mnestic-pulse-wave';
+    wave.style.left = `${center.x}px`;
+    wave.style.top = `${center.y}px`;
+    world.appendChild(wave);
+    setTimeout(() => wave.remove(), 1100);
+  }
+
+  let revealedCount = 0;
+  let totalAntimeme = 0;
+  state.cards.forEach((c) => {
+    if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
+      totalAntimeme += 1;
+      const prevStage = computeAntimemeStage(c, state.spatial.mnesticRevealed?.has(c.id));
+      if (prevStage !== 'clear') revealedCount += 1;
+      touchAntimemeCard(c);
+      c.antimemeState.mnesticLockCycles = ANTIMEME_CONFIG.mnesticPulseLockCycles;
+    }
+  });
+
+  if (revealedCount > 0) {
+    pushTicker(
+      `[W级显影脉冲] 记忆扫描波掠过全站！强制显形 ${revealedCount} 份隐身逆模因档案并锁定 ${ANTIMEME_CONFIG.mnesticPulseLockCycles} 周期抗遗忘！`,
+      'good',
+    );
+  } else if (totalAntimeme > 0) {
+    pushTicker(
+      `[W级显影脉冲] 已为桌上 ${totalAntimeme} 份逆模因档案注入抗遗忘锚定（维持 ${ANTIMEME_CONFIG.mnesticPulseLockCycles} 周期）。`,
+      'good',
+    );
+  } else {
+    pushTicker('[W级显影脉冲] 全站记忆扫描完毕，当前未发现隐身逆模因目标。', 'info');
+  }
+
+  renderCards();
+  renderSpatialLayer();
+  if (stillExists && state.selectedCardId === card.id) openInspectorDrawer(card.id);
 }
 
 /* =========================================================
@@ -709,9 +876,15 @@ function renderCards() {
         renderCards();
         openPackTearModal(pid);
       });
+    } else if (card.protoId === 'mnestics') {
+      el.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        triggerMnesticPulse(card);
+      });
     }
     layer.appendChild(el);
   });
+  syncMetaUiDom();
 }
 
 /* =========================================================
@@ -720,6 +893,16 @@ function renderCards() {
 function onCardPointerDown(e, card, el) {
   if (e.button !== 0 || state.gameOver) return;
   e.stopPropagation();
+  if (isCardCloakedAntimeme(card)) {
+    const now = performance.now();
+    if (now - state.lastCloakHintAt > 2600) {
+      state.lastCloakHintAt = now;
+      sound.playMemeticGlitch();
+      pushTicker('[认知盲区] 你的目光滑过了这片空方格纸……需用【W级记忆强化剂】靠近或双击释放显影脉冲！', 'warn');
+    }
+    return;
+  }
+  touchAntimemeCard(card);
   state.zCounter += 1;
   card.z = state.zCounter;
   el.style.zIndex = String(card.z);
@@ -1053,6 +1236,10 @@ function buildRecipeApi() {
     spawnPouch: (packId, x, y) => spawnOrStackCard(makePouchSpec(packId), x, y),
     spawnMtf: (x, y, name) => spawnOrStackCard(makeMtfSpec(name), x, y),
     spawnClue: (name, sub, tier, x, y) => spawnOrStackCard(makeClueSpec(name, sub, tier), x, y),
+    spawnProtocol: (protoId, x, y) => {
+      const proto = PROTOCOLS.find((p) => p.id === protoId) || PROTOCOLS[0];
+      return spawnOrStackCard(makeProtocolSpec(proto), x, y);
+    },
     addHume: (delta) => {
       state.hume = Math.max(0.02, Math.min(1.08, state.hume + delta));
       updateHumeHUD();
@@ -1095,6 +1282,19 @@ function collectVerbOutputs(verb) {
         if (s2?.protoId === 'amnestics') {
           aData.stability = Math.min(aData.maxStability, aData.stability + 1);
           recordDiscovery('work_safe_amnestics', '记忆删除剂无伤作业');
+        }
+        if (s0.anomalyData?.metaTrait === 'antimeme') {
+          touchAntimemeCard(s0);
+          if (s2?.protoId === 'mnestics') {
+            const extraHidden = aData.rules.find((r) => !r.revealed);
+            if (extraHidden) {
+              extraHidden.revealed = true;
+              aData.observation = Math.min(3, aData.observation + 1);
+              unlocked = true;
+            }
+            ensureAntimemeState(s0).mnesticLockCycles = ANTIMEME_CONFIG.mnesticPulseLockCycles;
+            recordDiscovery('work_mnestics_antimeme', 'W级记忆强化深层观测逆模因');
+          }
         }
 
         spawnOrStackCard(s0, verb.x - 130, verb.y);
@@ -1382,6 +1582,28 @@ function resolveTimeCycle(timeVerb) {
   updateArchiveHUD();
   eventBus.emit('cycleEnd', { cycle: state.cycle, paid });
 
+  // Advance antimemetic forgetfulness across desk anomalies each cycle
+  let newlyCloaked = 0;
+  state.cards.forEach((c) => {
+    if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
+      const st = ensureAntimemeState(c);
+      if (st.mnesticLockCycles > 0) {
+        st.mnesticLockCycles -= 1;
+      } else if (!state.spatial.mnesticRevealed?.has(c.id)) {
+        const wasCloaked = st.stage === 'cloaked';
+        st.untouchedCycles += 1;
+        if (!wasCloaked && st.untouchedCycles >= ANTIMEME_CONFIG.cloakAfterCycles) {
+          st.stage = 'cloaked';
+          newlyCloaked += 1;
+        }
+      }
+    }
+  });
+  if (newlyCloaked > 0) {
+    sound.playMemeticGlitch();
+    pushTicker('[逆模因隐身] 连续 1 周期未观测——桌上某份档案已从视野中彻底淡隐，需【W级记忆强化剂】显影！', 'warn');
+  }
+
   if (paid) {
     sound.playStamp();
     pushTicker(`[无限周期 ${String(state.cycle).padStart(2, '0')}] 磁力征收 ${needed} 能源完成，收容场平稳。`, 'info');
@@ -1539,10 +1761,21 @@ function openInspectorDrawer(cardId) {
     : `${card.kind.toUpperCase()} · 档案详情`;
 
   if (card.kind === 'anomaly') {
+    touchAntimemeCard(card);
     const fullCard = createFullCardElement(card.anomalyData, state.tick, null, state.artStyle);
     fullCard.style.width = '276px';
     inspectorDioramaCanvas = fullCard.querySelector('.full-diorama-canvas');
     mount.appendChild(fullCard);
+
+    if (state.spatial.memeticInfected?.has(card.id)) {
+      const warn = document.createElement('div');
+      warn.className = 'inspect-memetic-banner';
+      warn.textContent = '模因干扰：邻格存在未屏蔽认知危害，请隔离至 B2 或部署法拉第屏蔽笼。';
+      mount.appendChild(warn);
+      mount.classList.add('is-memetic-corrupted');
+    } else {
+      mount.classList.remove('is-memetic-corrupted');
+    }
 
     extra.innerHTML = WEATHER_ORDER.map((wid) => {
       const w = WEATHERS[wid];
@@ -1557,6 +1790,7 @@ function openInspectorDrawer(cardId) {
       });
     });
   } else {
+    mount.classList.toggle('is-memetic-corrupted', Boolean(state.spatial.memeticInfected?.has(card.id)));
     const aspectBadges = card.aspects
       .map((a) => `<span class="aspect-pip ${ASPECT_META[a]?.cls || ''}" style="font-size:11px;padding:3px 7px;">${sigil(a)}${ASPECT_META[a]?.label || a}</span>`)
       .join('');
@@ -1586,6 +1820,13 @@ function openInspectorDrawer(cardId) {
         openPackTearModal(pid);
       });
       extra.appendChild(btn);
+    }
+    if (card.protoId === 'mnestics') {
+      const pulseBtn = document.createElement('button');
+      pulseBtn.className = 'btn btn-gold';
+      pulseBtn.innerHTML = `${sigil('mnestics')} 释放全站 W级显影脉冲（消耗 1 份）`;
+      pulseBtn.addEventListener('click', () => triggerMnesticPulse(card));
+      extra.appendChild(pulseBtn);
     }
     if (card.count > 1) {
       const splitBtn = document.createElement('button');
@@ -1680,9 +1921,54 @@ function gameLoop(now) {
     }
   }
 
+  // Periodic SCP Memetic text corruption shift (runs smoothly even while paused if leaks exist)
+  state.metaPhaseAccum += dt;
+  if (state.metaPhaseAccum >= 1.8) {
+    state.metaPhaseAccum = 0;
+    if ((state.spatial.memeticInfected?.size || 0) > 0) {
+      state.metaPhase += 1;
+      syncMetaUiDom();
+    }
+  }
+
   if (state.speed > 0 && !state.gameOver) {
     const simDt = dt * state.speed;
     let needsCardRerender = false;
+    let needsMetaSync = false;
+
+    // Real-time antimemetic cognitive fade timer
+    state.cards.forEach((c) => {
+      if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
+        const st = ensureAntimemeState(c);
+        const protectedNow = (st.mnesticLockCycles || 0) > 0 || state.spatial.mnesticRevealed?.has(c.id);
+        if (!protectedNow && st.stage !== 'cloaked') {
+          const prevStage = st.stage;
+          st.untouchedSec += simDt;
+          const nextStage = computeAntimemeStage(c, false);
+          if (nextStage !== prevStage) {
+            st.stage = nextStage;
+            needsMetaSync = true;
+            if (nextStage === 'fading') {
+              pushTicker('[认知淡化] 零号空白档案柜正在从视网膜边缘褪色——触碰它或准备 W级记忆强化剂！', 'warn');
+            }
+          }
+        }
+      }
+    });
+    if (needsMetaSync) syncMetaUiDom();
+
+    // Occasional eerie memetic whispers in ticker when unshielded memetic leaks persist
+    if ((state.spatial.unshieldedMemeticSources?.length || 0) > 0) {
+      state.whisperAccum += simDt;
+      if (state.whisperAccum >= 18) {
+        state.whisperAccum = 0;
+        const src = state.spatial.unshieldedMemeticSources[state.whisperIdx % state.spatial.unshieldedMemeticSources.length];
+        pushTicker(getMemeticWhisper(src.anomalyData?.sprite, state.whisperIdx), 'warn');
+        state.whisperIdx += 1;
+      }
+    } else {
+      state.whisperAccum = 0;
+    }
 
     state.verbs.forEach((verb) => {
       if (verb.status === 'running') {
@@ -1694,8 +1980,11 @@ function gameLoop(now) {
     state.hazardAccum += simDt;
     if (state.hazardAccum >= 10) {
       state.hazardAccum = 0;
-      if (state.spatial.redHazardCount > 0) {
-        state.hume = Math.max(0.02, state.hume - Math.min(0.08, state.spatial.redHazardCount * 0.025));
+      const cloakedAntimemes = state.cards.filter((c) => isCardCloakedAntimeme(c)).length;
+      if (state.spatial.redHazardCount > 0 || cloakedAntimemes > 0) {
+        const redDrain = Math.min(0.08, state.spatial.redHazardCount * 0.025);
+        const stealthDrain = cloakedAntimemes * ANTIMEME_CONFIG.cloakedHumeDrainPerTick;
+        state.hume = Math.max(0.02, state.hume - redDrain - stealthDrain);
         updateHumeHUD();
       } else if (state.spatial.blueShieldCount > 0 && state.hume < 1.0) {
         state.hume = Math.min(1.0, state.hume + 0.02);

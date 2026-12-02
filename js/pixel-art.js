@@ -339,6 +339,22 @@ const SPRITE_AMNESTICS = [
   '.....OOOOOOOO.....',
 ];
 
+const SPRITE_MNESTICS = [
+  '......OOOOOO......',
+  '......OBBBBO......',
+  '.......ObbO.......',
+  '......OgBBgO......',
+  '.....OgBggBgO.....',
+  '....OgBWWWWBgO....',
+  '...OgBWgOOgWBgO...',
+  '...OgBWOggOWBgO...',
+  '...OgBWgOOgWBgO...',
+  '....OgBWWWWBgO....',
+  '.....OgBBBBgO.....',
+  '......OggggO......',
+  '.......OOOO.......',
+];
+
 const SPRITE_ENERGY = [
   '.....OOOOOOOO.....',
   '....OmmmmmmmmO....',
@@ -678,7 +694,13 @@ export function renderIconicCardArt(canvas, card) {
   if (card.kind === 'personnel') {
     grid = card.id?.includes('mtf') ? SPRITE_MTF : SPRITE_AGENT;
   } else if (card.kind === 'protocol') {
-    grid = card.protoId === 'amnestics' ? SPRITE_AMNESTICS : card.protoId === 'faraday' ? SPRITE_FARADAY : SPRITE_SRA;
+    grid = card.protoId === 'amnestics'
+      ? SPRITE_AMNESTICS
+      : card.protoId === 'mnestics'
+        ? SPRITE_MNESTICS
+        : card.protoId === 'faraday'
+          ? SPRITE_FARADAY
+          : SPRITE_SRA;
   } else if (card.kind === 'pouch') {
     grid = SPRITE_POUCH;
   } else if (card.kind === 'clue') {

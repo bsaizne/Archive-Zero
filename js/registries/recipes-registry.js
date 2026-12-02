@@ -36,6 +36,24 @@ export const RECIPE_REGISTRY = [
     },
   },
 
+  // 2.5 Invert A-Class Amnestics into W-Class Mnestics (via 914 Converter or Clue)
+  {
+    id: 'invert_amnestics_to_mnestics',
+    discoveryLabel: '逆转合成 W级记忆强化剂',
+    verb: ['study'],
+    priority: 96,
+    match({ cards }) {
+      return cards.some((c) => c.protoId === 'amnestics') &&
+        cards.some((c) => c.anomalyData?.sprite === 'clockwork' || c.kind === 'clue');
+    },
+    execute({ cards, verb, api }) {
+      const conv = cards.find((c) => c.anomalyData?.sprite === 'clockwork');
+      if (conv) api.spawn(conv, verb.x - 100, verb.y);
+      api.spawnProtocol('mnestics', verb.x + 95, verb.y + 85);
+      api.log('[药剂逆转] A级记忆删除剂被逆转为【W级记忆强化剂】——现在你可以直视逆模因盲区了！', 'good');
+    },
+  },
+
   // 3. SCP-914 Converter + D-Class -> Cybernetic Elite Agent
   {
     id: 'refine_914_dclass',
@@ -250,8 +268,8 @@ export function registerRecipe(rule) {
 }
 
 export function getTotalRecipeCount() {
-  // Include 2 inline WORK modifier discoveries (work_with_ego, work_safe_amnestics)
-  return RECIPE_REGISTRY.length + 2;
+  // Include 3 inline WORK modifier discoveries (work_with_ego, work_safe_amnestics, work_mnestics_antimeme)
+  return RECIPE_REGISTRY.length + 3;
 }
 
 export function matchAndExecuteRecipe(verb, api) {

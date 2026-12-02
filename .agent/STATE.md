@@ -6,29 +6,29 @@ ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09`) — a zero-dependency pur
 
 ## Current Phase
 
-v0.3.5 Playable Vertical Slice (Extensible Registry Architecture + Stacklands Physical Pack Shelf & Real-Time Cycle Rhythm).
+v0.4.0 Playable Vertical Slice (SCP Meta UI Anomalies + Declarative Registry Architecture + Stacklands Physical Pack Shelf).
 
 ## Current Task
 
-Completed v0.3.5 P0 polish & `1280×800` visual verification; ready to plan v0.4 feature priority with the user.
+Completed v0.4 SCP Meta UI Anomalies (memetic text corruption + antimemetic fade & W-Class Mnestics counterplay) and backed up to GitHub; ready to plan next v0.4 P1 feature with the user.
 
 ## Completed
 
 - Built zero-dependency local server (`server.mjs`), 0-emoji etched SVG sigil system (`js/sigils.js`), Web Audio procedural sound synth (`js/audio.js`), and `1:2` 3D linen archival cards (`css/card.css`, `js/card.js`) with 720px side-by-side pack reveal vitrine.
 - Locked Art Direction to **Style A (博物印刷 / Risograph Archival Print)** and overhauled all 10 original SCP × Lobotomy abnormalities with `96×52` concrete Containment Cell pixel interiors (`js/data.js`, `js/pixel-art.js`).
-- Refactored core gameplay into 3 extensible declarative registries (`js/registries/packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`) + `eventBus` in `js/tabletop.js`, implementing 14 hidden Pure-Cultist recipes, Scheme D spatial links with real numerical effects, endless upkeep escalation, CK-Class meltdown, and `localStorage` Codex (`archive_zero_meta_v3`).
-- Implemented Lean Day 1 start, Stacklands-style **physical top Pack Shelf** (4 themed foil packs, drag-energy-to-buy, per-cycle stock restock & unlock), real-time flowing cycle bar (`Space` pause / `1×` / `2×` / `结算本周期`), every-cycle periodic draws (even cycles: 3-Choose-1 blind-quote ritual; odd cycles ≥3: free tabletop pouch), and duplicate anomaly ascension (`Lv.2+`).
-- Completed v0.3.5 P0 polish & `1280×800` verification: dynamic `#packRevealHint` for anomaly vs. non-anomaly supply packs (`index.html`, `js/tabletop.js`), refined `centerCamera()` + `.paused-indicator` + `.verb-drawer` vertical clearances (zero overlap verified in browser), and synced `PRD.md` to v0.3.5.
+- Refactored core gameplay into 4 extensible declarative registries (`packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`) + `eventBus` in `js/tabletop.js`, implementing 16 hidden Pure-Cultist recipes, Scheme D spatial links, endless upkeep escalation, CK-Class meltdown, and `localStorage` Codex (`archive_zero_meta_v3`).
+- Implemented Lean Day 1 start, Stacklands-style physical top Pack Shelf, real-time flowing cycle bar, every-cycle periodic draws, duplicate anomaly ascension (`Lv.2+`), and `1280×800` zero-overlap layout polish.
+- Implemented **v0.4 SCP Meta UI Anomalies**: unshielded memetic cards corrupt all neighboring cards' printed titles/subtitles with Risograph misregistration jitter (restored instantly via B2 isolation or Faraday cage); antimemetic `T-08-204` fades and cloaks invisible if untouched for 1 cycle while silently draining Hume; added `W级记忆强化剂` (`mnestics`) with 260px teal reveal field, double-click full-desk sonar pulse (2-cycle lock), and zero-spoiler inversion/work recipes.
 
 ## Current Problem
 
-- No active runtime or layout errors (`node --check` passed on all 14 JS/MJS files; `1280×800` live browser check reported `0` console errors, `0` failed requests, and zero overlap across HUD, Pack Shelf, B3, `.paused-indicator`, and `.verb-drawer`).
+- No active runtime or layout errors (`node --check` passed on all 15 JS/MJS files; registry ESM assertions passed; `1280×800` live browser test reported `0` console errors and `0` failed requests).
 
 ## Current Implementation
 
 - **Entry**: `index.html` → ES module `js/tabletop.js` served via `node server.mjs` (`http://127.0.0.1:5178/`).
-- **Registries**: `packs-registry.js` (4 packs + 3-choose-1 generator), `recipes-registry.js` (12 registry rules + 2 inline WORK modifiers), `spatial-rules.js` (4 blueprint sectors + 3 pairwise spatial rules + protocol radii).
-- **Persistence**: `localStorage` key `archive_zero_meta_v3` stores best cycle, discovered anomalies (10), and discovered recipe count (14). No mid-run board save yet.
+- **Registries**: `packs-registry.js` (4 packs + 3-choose-1 generator), `recipes-registry.js` (13 registry rules + 3 inline WORK modifiers = 16 hidden recipes), `spatial-rules.js` (4 blueprint sectors + 3 pairwise rules + protocol radii + memetic neighbor spread), `meta-ui-registry.js` (memetic profiles + 3-stage antimeme fade rules).
+- **Persistence**: `localStorage` key `archive_zero_meta_v3` stores best cycle, discovered anomalies (10), and discovered recipe count (16). No mid-run board save yet.
 - **Git / Packages**: Git initialized on `main` with remote `origin` (`https://github.com/bsaizne/Archive-Zero.git`); no `package.json` or test suite.
 
 ## Current Decision
@@ -39,7 +39,7 @@ Completed v0.3.5 P0 polish & `1280×800` visual verification; ready to plan v0.4
 
 ## Next Actions
 
-1. Confirm with user which v0.4 feature to plan and build first: SCP Meta UI anomalies (memetic text corruption / antimemetic `T-08-204` fade), Agent SAN sanity & mutation, or tabletop QoL (auto-tidy layout, mid-run auto-save/resume, Codex reset).
+1. Confirm with user which v0.4 P1 feature to plan next: Agent SAN sanity & mutation, tabletop QoL (auto-tidy layout, mid-run auto-save/resume, Codex reset), or `findOpenSpotNear` home-sector ejection improvement.
 
 ## Important Constraints
 
@@ -55,4 +55,4 @@ Completed v0.3.5 P0 polish & `1280×800` visual verification; ready to plan v0.4
 
 ## Last Updated
 
-2026-12-02 18:02
+2026-12-02 18:27

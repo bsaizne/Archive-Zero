@@ -78,13 +78,15 @@ export function evaluateSpatialGraph(cards) {
   const auroraBoosted = new Set();
   const humeShielded = new Set();
   const faradayShielded = new Set();
+  const mnesticRevealed = new Set();
+  const memeticInfected = new Map();
   let redHazardCount = 0;
   let blueShieldCount = 0;
 
   const anomalies = cards.filter((c) => c.kind === 'anomaly');
   const protocols = cards.filter((c) => c.kind === 'protocol' && c.radius);
 
-  // 1. Protocol Coverage Pass (SRA & Faraday)
+  // 1. Protocol Coverage Pass (SRA, Faraday & W-Class Mnestics)
   protocols.forEach((p) => {
     const pc = cardCenter(p);
     anomalies.forEach((a) => {
@@ -98,13 +100,17 @@ export function evaluateSpatialGraph(cards) {
           faradayShielded.add(a.id);
           blueShieldCount += 1;
           links.push({ from: pc, to: ac, color: 'blue', label: '模因屏蔽' });
+        } else if (p.protoId === 'mnestics' && a.anomalyData?.metaTrait === 'antimeme') {
+          mnesticRevealed.add(a.id);
+          blueShieldCount += 1;
+          links.push({ from: pc, to: ac, color: 'teal', label: '记忆显影' });
         }
       }
     });
   });
 
   // 2. Pairwise Anomaly Rules Pass
-  const ctx = { faradayShielded, humeShielded };
+  const ctx = { faradayShielded, humeShielded, mnesticRevealed };
   for (let i = 0; i < anomalies.length; i++) {
     for (let j = i + 1; j < anomalies.length; j++) {
       const a = anomalies[i];
@@ -126,5 +132,38 @@ export function evaluateSpatialGraph(cards) {
     }
   }
 
-  return { links, auroraBoosted, humeShielded, faradayShielded, redHazardCount, blueShieldCount };
+  // 3. Unshielded Memetic UI Corruption Spread (infects ALL neighboring cards within 265px outside B2!)
+  const unshieldedMemeticSources = anomalies.filter(
+    (a) => a.anomalyData?.metaTrait === 'memetic' && !faradayShielded.has(a.id) && !getCardSector(a)?.blocksMemetic,
+  );
+  unshieldedMemeticSources.forEach((src) => {
+    const sc = cardCenter(src);
+    cards.forEach((target) => {
+      if (target.id === src.id) return;
+      if (target.protoId === 'faraday' || faradayShielded.has(target.id)) return;
+      if (getCardSector(target)?.blocksMemetic) return;
+      const tc = cardCenter(target);
+      if (Math.hypot(sc.x - tc.x, sc.y - tc.y) <= 265) {
+        if (!memeticInfected.has(target.id)) {
+          memeticInfected.set(target.id, {
+            sourceId: src.id,
+            sourceName: src.name,
+            sourceSprite: src.anomalyData?.sprite || 'default',
+          });
+        }
+      }
+    });
+  });
+
+  return {
+    links,
+    auroraBoosted,
+    humeShielded,
+    faradayShielded,
+    mnesticRevealed,
+    memeticInfected,
+    unshieldedMemeticSources,
+    redHazardCount,
+    blueShieldCount,
+  };
 }

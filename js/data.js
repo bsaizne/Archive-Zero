@@ -20,6 +20,7 @@ export const PROTOCOLS = [
   { id: 'mirror', name: '双人凝视协议', short: '凝视镜', icon: 'mirror', desc: '维持单向持续观测，防止无人关注触发突破', counter: 'gaze' },
   { id: 'faraday', name: '法拉第屏蔽笼', short: '屏蔽笼', icon: 'faraday', desc: '阻断模因与认知危害向相邻收容间扩散', counter: 'signal' },
   { id: 'amnestics', name: 'A级记忆删除剂', short: '记忆删', icon: 'amnestics', desc: '清除精神污染、重置仇恨并应急压制低阶突破', counter: 'memetic' },
+  { id: 'mnestics', name: 'W级记忆强化剂', short: '记忆强', icon: 'mnestics', desc: '抗逆模因显影药剂：半径 260px 破除逆模因隐身，双击服用可释放全站显影脉冲并锁定 2 周期抗遗忘', counter: 'antimeme' },
 ];
 
 export const INITIAL_ANOMALIES = [
@@ -139,7 +140,7 @@ export const INITIAL_ANOMALIES = [
     protocols: ['sra'],
     quote: '“它只是一只普通四层铁皮柜。但每个清点完抽屉的特工，都忘了自己为何站在这里。”',
     rules: [
-      { text: '极低休谟值：建议常驻【斯克兰顿稳定锚】覆盖，以防现实重构。', revealed: false },
+      { text: '强逆模因与休谟黑洞：1 周期未触碰将从视野中淡隐，需【W级记忆强化剂】显影并搭配稳定锚收容。', revealed: false },
       { text: '与血肉拟态体【“经理，开门”】交叉研究时，会在认知夹缝中析出禁忌密文。', revealed: false },
       { text: '提取 E.G.O：涂黑印章（最高级镇压武装，大幅抵御精神污染）。', revealed: false },
     ],

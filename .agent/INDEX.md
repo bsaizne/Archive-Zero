@@ -10,7 +10,7 @@
 ## Core Engine (`js/`)
 
 - `js/tabletop.js` — Main game engine: camera pan/zoom, card drag/stack physics, Pack Shelf buying/restocking, Verb execution loop, `eventBus`, CK-Class meltdown, `localStorage` Codex (`archive_zero_meta_v3`), and 60fps/12fps animation loop.
-- `js/data.js` — Master catalog of 10 original SCP × Lobotomy abnormalities (`INITIAL_ANOMALIES`, `PACK_POOL`), 5 containment cell atmospheres (`WEATHERS`), 4 categories (`REALMS`), and 4 containment protocols (`PROTOCOLS`).
+- `js/data.js` — Master catalog of 10 original SCP × Lobotomy abnormalities (`INITIAL_ANOMALIES`, `PACK_POOL`), 5 containment cell atmospheres (`WEATHERS`), 4 categories (`REALMS`), and 5 containment protocols (`PROTOCOLS`, including `W级记忆强化剂`).
 - `js/tabletop-data.js` — Lean Day 1 starting cards (`createInitialDeskCards`), 5 core Verb definitions (`createInitialVerbs`), and Aspect tag metadata (`ASPECT_META`).
 - `js/pixel-art.js` — Procedural `96×52` concrete Containment Cell renderer (`renderStyledDiorama`) with 10 hand-crafted abnormality sprites + `72×38` bespoke pixel art for personnel, protocols, energy, clues, E.G.O, fear, and pouches (`renderIconicCardArt`).
 - `js/sigils.js` — Complete 0-emoji custom etched geometric SVG sigil library (`SIGILS`, `sigil()`).
@@ -21,8 +21,9 @@
 ## Extensible Declarative Registries (`js/registries/`)
 
 - `js/registries/packs-registry.js` — `PACK_DEFS` (4 tactical foil packs with cost, unlockCycle, stockPerCycle, roll tables), `registerPackDef`, and `generateThreeChoiceOffers` (blind-quote 3-Choose-1 generator).
-- `js/registries/recipes-registry.js` — `RECIPE_REGISTRY` (12 declarative Pure-Cultist recipes + `registerRecipe`, `matchAndExecuteRecipe`, `getTotalRecipeCount`).
-- `js/registries/spatial-rules.js` — `SECTOR_DEFS` (B1/HUB/B2/B3), `CONDUIT_PIPES`, `SPATIAL_PAIR_RULES`, `registerSpatialRule`, and `evaluateSpatialGraph`.
+- `js/registries/recipes-registry.js` — `RECIPE_REGISTRY` (13 declarative Pure-Cultist recipes + 3 inline WORK modifiers = 16 total, plus `registerRecipe`, `matchAndExecuteRecipe`, `getTotalRecipeCount`).
+- `js/registries/spatial-rules.js` — `SECTOR_DEFS` (B1/HUB/B2/B3), `CONDUIT_PIPES`, `SPATIAL_PAIR_RULES`, `registerSpatialRule`, and `evaluateSpatialGraph` (including `memeticInfected` & `mnesticRevealed`).
+- `js/registries/meta-ui-registry.js` — Declarative SCP Meta UI anomalies registry: per-source memetic corruption profiles & whispers, plus `T-08-204` 3-stage antimemetic cognitive fade/cloaking config & helpers.
 
 ## Stylesheets (`css/`)
 

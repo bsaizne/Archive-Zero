@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### v0.4 SCP Meta UI Anomalies (Memetic Corruption + Antimemetic Fade & W-Class Mnestics)
+- Added declarative `js/registries/meta-ui-registry.js` defining per-anomaly memetic text corruption profiles (`mimic`, `redshoes`, `stairwell`), ticker whispers, and 3-stage antimemetic cognitive fade/cloaking rules (`clear` → `fading` after 12s untouched → `cloaked` after 1 untouched cycle).
+- Added 5th official containment protocol `W级记忆强化剂` (`mnestics`) across `js/data.js`, `js/sigils.js` (etched eye-ampoule SVG), `js/pixel-art.js` (`SPRITE_MNESTICS`), and `js/audio.js` (`playMnesticPulse`, `playMemeticGlitch`).
+- Extended `js/registries/spatial-rules.js` (`memeticInfected` for all neighbors within 265px of unshielded memetic sources outside B2; `mnesticRevealed` 260px teal detection field) and `js/registries/recipes-registry.js` (added `invert_amnestics_to_mnestics` + inline `work_mnestics_antimeme`, bringing total hidden recipes to `16`).
+- Wired live Risograph ink-misregistration corruption, antimemetic cloaking interaction block & stealth Hume drain (`hume-unregistered`), double-click/inspector full-desk `.mnestic-pulse-wave` scan (2-cycle anti-fade lock), and B2/Faraday instant text restoration in `js/tabletop.js` and `css/tabletop.css`.
+- Verified via `node --check` (15/15 files PASS), Node ESM registry unit assertions (ALL PASS), and `1280×800` live browser playthrough (`0` console errors, `0` failed requests; live verified `F-06-88` & `O-10-999` neighbor corruption + B2 restoration + `W级记忆强化剂` pulse wave).
+
 ### v0.3.5 P0 Polish & 1280×800 Visual Verification
 - Fixed non-anomaly pack reveal hint text (`#packRevealHint` in `index.html`, dynamic branching in `js/tabletop.js` `finishTear()`): Logistics/Blackmarket supply manifests now display tactical supply guidance instead of referencing the `1:2` 3D archival card, while anomaly reveals keep the 3D tilt hint (plus duplicate-ascension note).
 - Verified `1280×800` layout in live browser (`0` console errors, `0` failed requests) and adjusted `centerCamera()` vertical safe corridor (`(vh - 106) / 820`), `.paused-indicator` (`bottom: 10px`), and `.verb-drawer` (`bottom: 44px`) in `js/tabletop.js` / `css/tabletop.css` so Pack Shelf clears `.hud-bar` (`+12.24px`), `#sectorB3` clears `.paused-indicator` (`+7.76px`), and `#verbDrawer` clears `.paused-indicator` (`+9.55px`) with zero overlap.

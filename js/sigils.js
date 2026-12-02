@@ -30,6 +30,7 @@ export const SIGILS = {
   mirror: `<svg ${SVG_BASE}><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
   faraday: `<svg ${SVG_BASE}><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/></svg>`,
   amnestics: `<svg ${SVG_BASE}><path d="M9.5 3h5M10.5 3v4.5L6.5 18a2 2 0 0 0 1.8 2.8h7.4a2 2 0 0 0 1.8-2.8L13.5 7.5V3"/><path d="M8.5 14.5h7"/></svg>`,
+  mnestics: `<svg ${SVG_BASE}><path d="M9 3h6M10 3v3.5L6 13.5a6.2 6.2 0 0 0 12 0L14 6.5V3"/><path d="M7.5 13.5s1.8-2.5 4.5-2.5 4.5 2.5 4.5 2.5-1.8 2.5-4.5 2.5-4.5-2.5-4.5-2.5z"/><circle cx="12" cy="13.5" r="1.2" fill="currentColor"/></svg>`,
 
   // Weather Icons
   clear: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>`,

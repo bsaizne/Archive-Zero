@@ -300,6 +300,11 @@ body::before {
   stroke: rgba(181, 50, 46, 0.5);
 }
 
+.compass-ring.teal {
+  fill: rgba(31, 122, 115, 0.045);
+  stroke: rgba(31, 122, 115, 0.52);
+}
+
 .rel-line {
   fill: none;
   stroke-width: 2.2;
@@ -311,6 +316,13 @@ body::before {
   stroke-dasharray: 7 4;
   opacity: 0.82;
   animation: tetherFlow 1.4s linear infinite;
+}
+
+.rel-line.teal {
+  stroke: #1f7a73;
+  stroke-dasharray: 5 4;
+  opacity: 0.9;
+  animation: tetherFlow 1.15s linear infinite;
 }
 
 .rel-line.gold {
@@ -983,10 +995,119 @@ body::before {
 }
 
 .desk-card.is-antimeme {
-  opacity: 0.72;
+  opacity: 0.92;
+  transition: opacity 0.45s ease, filter 0.45s ease, box-shadow 0.2s ease;
 }
 .desk-card.is-antimeme:hover {
   opacity: 1;
+}
+
+/* v0.4 SCP Meta UI: Antimemetic 3-Stage Cognitive Fade & Cloaking */
+.desk-card.is-antimeme.is-antimeme-fading {
+  opacity: 0.38;
+  filter: saturate(0.45) contrast(0.92);
+}
+.desk-card.is-antimeme.is-antimeme-fading:hover {
+  opacity: 0.78;
+}
+.desk-card.is-antimeme.is-antimeme-cloaked {
+  opacity: 0.065;
+  filter: blur(1.2px) grayscale(0.95);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.desk-card.is-antimeme.is-antimeme-cloaked:hover {
+  opacity: 0.11;
+  transform: none;
+  box-shadow: none;
+}
+.desk-card.is-antimeme.is-mnestic-locked {
+  opacity: 1;
+  filter: none;
+  outline: 2px solid rgba(31, 122, 115, 0.72);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(31, 122, 115, 0.16), 0 8px 18px rgba(34, 27, 37, 0.16);
+}
+
+/* v0.4 SCP Meta UI: Unshielded Memetic Ink-Misregistration Corruption */
+.desk-card.is-memetic-corrupted {
+  outline: 1.5px dashed rgba(166, 52, 50, 0.78);
+  outline-offset: 2px;
+  animation: memeticJitter 2.6s steps(2, end) infinite;
+}
+.desk-card.is-memetic-corrupted .dc-name {
+  color: #9e2222;
+  font-family: var(--mono);
+  letter-spacing: -0.02em;
+  text-shadow: 1.5px 0 rgba(166, 52, 50, 0.32), -1px 0 rgba(54, 87, 120, 0.24);
+}
+.desk-card.is-memetic-corrupted .dc-sub {
+  color: #a63432;
+  font-weight: 700;
+}
+
+@keyframes memeticJitter {
+  0%, 88%, 100% { filter: none; }
+  90% { filter: contrast(1.12) sepia(0.18); }
+  94% { filter: contrast(1.18) saturate(1.25); }
+}
+
+/* v0.4 W-Class Mnestics Full-Desk Sonar Pulse Wave */
+.mnestic-pulse-wave {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  margin-top: -20px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(31, 122, 115, 0.85);
+  background: radial-gradient(circle, rgba(31, 122, 115, 0.18) 0%, rgba(196, 141, 44, 0.08) 55%, transparent 72%);
+  box-shadow: 0 0 24px rgba(31, 122, 115, 0.35);
+  pointer-events: none;
+  z-index: 25;
+  animation: mnesticExpand 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes mnesticExpand {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(46);
+    opacity: 0;
+  }
+}
+
+/* HUD Hume Unregistered Antimemetic Drain Indicator */
+.hud-stat.hume-unregistered {
+  border-color: rgba(166, 52, 50, 0.65);
+  background: rgba(166, 52, 50, 0.12);
+  color: #8f2222;
+  animation: unregisteredPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes unregisteredPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(166, 52, 50, 0.18); }
+  50% { box-shadow: 0 0 0 4px rgba(166, 52, 50, 0.24); }
+}
+
+.inspect-memetic-banner {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(166, 52, 50, 0.6);
+  background: rgba(166, 52, 50, 0.08);
+  color: #8f2222;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+}
+
+#inspectMount.is-memetic-corrupted .archival-card,
+#inspectMount.is-memetic-corrupted .inspect-simple-card {
+  box-shadow: 2px 0 0 rgba(166, 52, 50, 0.28), -2px 0 0 rgba(54, 87, 120, 0.22);
 }
 
 .desk-card.is-breached {
