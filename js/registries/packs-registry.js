@@ -15,7 +15,7 @@ export const PACK_DEFS = {
     stockPerCycle: 2,
     tier: 'TETH',
     badge: 'Z / T / H',
-    desc: '普鲁士蓝密封袋：稳定开出 ZAYIN–HE 级收容异常 + PE-能源箱 + 随机协议。',
+    desc: '普鲁士蓝密封袋：消耗 1 能源扩充 1 只 ZAYIN–HE 稳健异常 + 1 份随机协议（不返还能源）。',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['ZAYIN', 'TETH', 'HE'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -23,7 +23,6 @@ export const PACK_DEFS = {
       return {
         primaryAnomaly: anom,
         extras: [
-          { type: 'energy', count: 1, label: 'PE-能源箱 ×1' },
           { type: 'protocol', proto, label: `${proto.name} ×1` },
         ],
       };
@@ -38,8 +37,8 @@ export const PACK_DEFS = {
     unlockCycle: 1,
     stockPerCycle: 2,
     tier: 'TETH',
-    badge: '救命装备',
-    desc: '橄榄灰补给袋：不出异常！专出 MTF / 特工 / 稳定锚 / 屏蔽笼 / 记忆删除剂。',
+    badge: '保命装备',
+    desc: '橄榄灰补给袋：不出异常！专出 MTF / D级人员 + 2 份收容协议（稳定锚/屏蔽笼/删除剂/W级强化剂）。',
     roll(rng = Math.random) {
       const protoA = PROTOCOLS[Math.floor(rng() * PROTOCOLS.length)];
       const protoB = PROTOCOLS[(PROTOCOLS.indexOf(protoA) + 1 + Math.floor(rng() * 2)) % PROTOCOLS.length];
@@ -68,7 +67,7 @@ export const PACK_DEFS = {
     stockPerCycle: 1,
     tier: 'WAW',
     badge: 'W / A 必出',
-    desc: '暗红黄铜密封袋：必出 WAW / ALEPH 顶级产能异常 + 2 能源，落桌初始稳定度偏低！',
+    desc: '暗红黄铜密封袋：消耗 2 能源必出 WAW / ALEPH 顶级产能异常 + 1 份协议，落桌初始稳定度偏低！',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['WAW', 'ALEPH'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -77,7 +76,6 @@ export const PACK_DEFS = {
       return {
         primaryAnomaly: anom,
         extras: [
-          { type: 'energy', count: 2, label: 'PE-能源箱 ×2' },
           { type: 'protocol', proto, label: `${proto.name} ×1` },
         ],
       };
@@ -93,7 +91,7 @@ export const PACK_DEFS = {
     stockPerCycle: 1,
     tier: 'HE',
     badge: 'GoI 珍品',
-    desc: '绛紫烫金黑市货：高概率出 914 转化炉 / 奇点核 / 禁忌密文，也可能夹带精神污染！',
+    desc: '绛紫烫金黑市货：高概率出 914 转化炉 / 奇点核 / 禁忌密文，也可能夹带精神污染陷阱！',
     roll(rng = Math.random) {
       const r = rng();
       if (r < 0.38) {
@@ -102,7 +100,6 @@ export const PACK_DEFS = {
           primaryAnomaly: converter,
           extras: [
             { type: 'clue', label: '黑市禁忌密文 ×1' },
-            { type: 'energy', count: 1, label: 'PE-能源箱 ×1' },
           ],
         };
       }

@@ -22,7 +22,7 @@
 
 - `js/registries/packs-registry.js` — `PACK_DEFS` (4 tactical foil packs with cost, unlockCycle, stockPerCycle, roll tables), `registerPackDef`, and `generateThreeChoiceOffers` (blind-quote 3-Choose-1 generator).
 - `js/registries/recipes-registry.js` — `RECIPE_REGISTRY` (13 declarative Pure-Cultist recipes + 3 inline WORK modifiers = 16 total, plus `registerRecipe`, `matchAndExecuteRecipe`, `getTotalRecipeCount`).
-- `js/registries/spatial-rules.js` — `SECTOR_DEFS` (B1/HUB/B2/B3), `CONDUIT_PIPES`, `SPATIAL_PAIR_RULES`, `registerSpatialRule`, and `evaluateSpatialGraph` (including `memeticInfected` & `mnesticRevealed`).
+- `js/registries/spatial-rules.js` — `SECTOR_DEFS` (dual wings `B1`/`B2` + full-width `B3`), `CONDUIT_PIPES`, `SPATIAL_PAIR_RULES`, `registerSpatialRule`, and `evaluateSpatialGraph` (including `redHazardCardIds`, `memeticInfected`, and `mnesticRevealed`).
 - `js/registries/meta-ui-registry.js` — Declarative SCP Meta UI anomalies registry: per-source memetic corruption profiles & whispers, plus `T-08-204` 3-stage antimemetic cognitive fade/cloaking config & helpers.
 
 ## Stylesheets (`css/`)

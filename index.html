@@ -40,8 +40,7 @@
       </div>
 
       <div class="hud-cluster">
-        <button class="hud-btn gold" id="btnNextCycleNow" title="提前结束本周期，立刻触发能源征收、卡包架补货与周期抽卡">结束本周期</button>
-        <button class="hud-btn danger" id="btnSpawnBreach">突发危机</button>
+        <button class="hud-btn gold" id="btnNextCycleNow" title="提前结束本周期，立刻触发能源征收、卡包架补货与偶数周期强制收容">结算本周期</button>
         <button class="hud-btn" id="btnResetView">复位</button>
       </div>
     </header>
@@ -58,34 +57,34 @@
         <!-- Stacklands-Style Physical Pack Dispenser Shelf on Tabletop -->
         <div class="pack-shelf-tray" id="packShelfTray">
           <div class="pack-shelf-head">
-            <span>PACK SHELF // 桌面实体卡包架 — 直接拖入 PE-能源箱（或点击）购包落桌</span>
-            <span id="shelfCycleNote">每周期自动补货 · 第 2 周期解锁高危禁闭袋 · 第 3 周期解锁黑市盲盒</span>
+            <span>PACK SHELF // 桌面实体卡包架 — 拖入 PE-能源箱（或点击）消耗能源购包</span>
+            <span id="shelfCycleNote">每周期补货库存 · 偶数周期触发总部强制收容（三选一） · 第 2/3 周期解锁高阶袋</span>
           </div>
           <div class="pack-shelf-slots" id="packShelfSlots"></div>
         </div>
 
-        <!-- Scheme D: Lightweight Blueprint Facility Sectors connected by Conduits -->
-        <div class="bp-sector" id="sectorB1" style="left: 192px; top: 178px; width: 396px; height: 444px;">
+        <!-- Scheme A (v0.5): Side-by-Side Upper Containment Wings + Open Horizontal Action Strip + Full-Width B3 -->
+        <div class="bp-sector" id="sectorB1" style="left: 192px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
             <span>B1 · 控制与观测翼</span>
             <span class="bp-sector-buff">作业速度 +20%</span>
           </div>
         </div>
-        <div class="bp-sector" id="sectorHub" style="left: 614px; top: 178px; width: 326px; height: 444px;">
+        <div class="bp-sector sector-isolated" id="sectorB2" style="left: 764px; top: 170px; width: 546px; height: 300px;">
           <div class="bp-sector-header">
-            <span>HUB · 站点行动中枢</span>
-            <span class="bp-sector-buff">VERBS · 管网枢纽</span>
+            <span>B2 · 双层屏蔽隔离翼</span>
+            <span class="bp-sector-buff">双层铅壁 · 阻断模因</span>
           </div>
         </div>
-        <div class="bp-sector sector-isolated" id="sectorB2" style="left: 966px; top: 178px; width: 344px; height: 444px;">
-          <div class="bp-sector-header">
-            <span>B2 · 人员与高危隔离翼</span>
-            <span class="bp-sector-buff">双层屏蔽 · 阻断模因</span>
-          </div>
+
+        <!-- Unboxed Cultist-Style Horizontal Action Strip Guide (No Box Clutter!) -->
+        <div class="action-strip-guide" aria-hidden="true">
+          <span class="asg-label">ACTION DECK // 行动仪具带 — 拖卡入槽执行作业、交叉研究或组织交涉（稳定度归零将自动爆发突破）</span>
         </div>
-        <div class="bp-sector" id="sectorB3" style="left: 192px; top: 644px; width: 944px; height: 220px;">
+
+        <div class="bp-sector" id="sectorB3" style="left: 192px; top: 652px; width: 1118px; height: 212px;">
           <div class="bp-sector-header">
-            <span>B3 · 协议锚点 · 能源仓 · 机密档案袋整备区</span>
+            <span>B3 · 人员 · 协议锚点 · 能源整备区</span>
             <span class="bp-sector-buff">拖卡靠近触发圆规半径连线 · 拖远即物理隔离</span>
           </div>
         </div>

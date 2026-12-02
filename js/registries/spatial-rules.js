@@ -1,19 +1,19 @@
-/* Extensible Scheme D Blueprint Sectors & Spatial Link Rules Registry */
+/* Extensible Scheme A Dual-Wing Blueprint Sectors & Spatial Link Rules Registry (v0.5) */
 
 export const SECTOR_DEFS = [
-  { id: 'sectorB1', code: 'B1', x: 192, y: 178, w: 396, h: 444, role: 'control', workSpeedMult: 0.8 },
-  { id: 'sectorHub', code: 'HUB', x: 614, y: 178, w: 326, h: 444, role: 'hub' },
-  { id: 'sectorB2', code: 'B2', x: 966, y: 178, w: 344, h: 444, role: 'isolation', blocksMemetic: true },
-  { id: 'sectorB3', code: 'B3', x: 192, y: 644, w: 944, h: 220, role: 'staging' },
+  { id: 'sectorB1', code: 'B1', x: 192, y: 170, w: 546, h: 300, role: 'control', workSpeedMult: 0.8 },
+  { id: 'sectorB2', code: 'B2', x: 764, y: 170, w: 546, h: 300, role: 'isolation', blocksMemetic: true },
+  { id: 'sectorB3', code: 'B3', x: 192, y: 652, w: 1118, h: 212, role: 'staging' },
 ];
 
 export const CONDUIT_PIPES = [
-  'M 588 320 L 614 320',
-  'M 588 485 L 614 485',
-  'M 940 320 L 966 320',
-  'M 940 485 L 966 485',
-  'M 777 622 L 777 644',
-  'M 390 622 L 390 644',
+  'M 738 272 L 764 272',
+  'M 738 378 L 764 378',
+  'M 527 470 L 527 502',
+  'M 975 470 L 975 502',
+  'M 527 620 L 527 652',
+  'M 751 620 L 751 652',
+  'M 975 620 L 975 652',
 ];
 
 export function cardCenter(card) {
@@ -80,6 +80,7 @@ export function evaluateSpatialGraph(cards) {
   const faradayShielded = new Set();
   const mnesticRevealed = new Set();
   const memeticInfected = new Map();
+  const redHazardCardIds = new Set();
   let redHazardCount = 0;
   let blueShieldCount = 0;
 
@@ -122,7 +123,11 @@ export function evaluateSpatialGraph(cards) {
       SPATIAL_PAIR_RULES.forEach((rule) => {
         if (dist <= rule.radius && rule.test(a, b, ctx)) {
           links.push({ from: ac, to: bc, color: rule.color, label: rule.label });
-          if (rule.kind === 'hazard') redHazardCount += 1;
+          if (rule.kind === 'hazard') {
+            redHazardCount += 1;
+            redHazardCardIds.add(a.id);
+            redHazardCardIds.add(b.id);
+          }
           if (rule.kind === 'auroraBoost') {
             auroraBoosted.add(a.id);
             auroraBoosted.add(b.id);
@@ -163,6 +168,7 @@ export function evaluateSpatialGraph(cards) {
     mnesticRevealed,
     memeticInfected,
     unshieldedMemeticSources,
+    redHazardCardIds,
     redHazardCount,
     blueShieldCount,
   };

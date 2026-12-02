@@ -263,6 +263,49 @@ body::before {
   color: var(--blueprint-blue);
 }
 
+/* Unboxed Cultist-Style Horizontal Action Strip Guide (v0.5) */
+.action-strip-guide {
+  position: absolute;
+  left: 192px;
+  top: 480px;
+  width: 1118px;
+  height: 162px;
+  pointer-events: none;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.action-strip-guide::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 81px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(167, 119, 47, 0.24) 18%,
+    rgba(167, 119, 47, 0.34) 50%,
+    rgba(167, 119, 47, 0.24) 82%,
+    transparent 100%
+  );
+}
+
+.asg-label {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(122, 86, 38, 0.72);
+  background: rgba(247, 244, 236, 0.78);
+  padding: 1px 10px;
+  border-radius: 99px;
+}
+
 /* SVG layer for facility conduits, compass radius rings, dynamic links & magnetic tethers */
 .desk-tether-svg {
   position: absolute;
@@ -1114,6 +1157,41 @@ body::before {
 
 .desk-card.is-breached {
   background: linear-gradient(155deg, #e5484d, #8c1d24);
+}
+
+/* v0.5 Qliphoth Stability Counter & Low-Stability Breach Warning */
+.dc-stab-pill {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(20, 16, 26, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4efe4;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.dc-stab-pill.low {
+  background: rgba(166, 36, 34, 0.94);
+  border-color: rgba(255, 198, 188, 0.75);
+  color: #fff6f4;
+  animation: alarmPulse 1.1s ease-in-out infinite;
+}
+
+.desk-card.is-low-stability {
+  outline: 2px solid rgba(181, 50, 46, 0.78);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(181, 50, 46, 0.16), 0 8px 18px rgba(34, 27, 37, 0.18);
+}
+
+.desk-card.is-low-stability .dc-timer-bar > i {
+  background: var(--stamp-red);
 }
 
 /* Stack visual back layers */

@@ -71,6 +71,8 @@ const state = {
   verbs: createInitialVerbs(),
   speed: 1,
   cycle: 1,
+  cycleDuration: 28,
+  cycleElapsed: 6,
   hume: 0.96,
   kclassLeft: null,
   gameOver: false,
@@ -104,6 +106,7 @@ const state = {
     mnesticRevealed: new Set(),
     memeticInfected: new Map(),
     unshieldedMemeticSources: [],
+    redHazardCardIds: new Set(),
     redHazardCount: 0,
     blueShieldCount: 0,
   },
@@ -807,6 +810,14 @@ function renderPackShelf() {
   });
 }
 
+function updateCycleHudBar() {
+  const pct = Math.min(1, state.cycleElapsed / state.cycleDuration);
+  const fill = $('cycleBarFill');
+  const sec = $('cycleSecLeft');
+  if (fill) fill.style.width = `${(pct * 100).toFixed(1)}%`;
+  if (sec) sec.textContent = `${Math.max(0, state.cycleDuration - state.cycleElapsed).toFixed(0)}s`;
+}
+
 function updateVerbTimersDOM() {
   state.verbs.forEach((verb) => {
     const el = document.querySelector(`.verb-tile[data-verb-id="${verb.id}"]`);
@@ -816,15 +827,8 @@ function updateVerbTimersDOM() {
     const pct = verb.status === 'running' ? Math.min(1, verb.elapsed / verb.duration) : verb.status === 'complete' ? 1 : 0;
     if (fg) fg.setAttribute('stroke-dashoffset', (RING_CIRC * (1 - pct)).toFixed(1));
     if (badge) badge.textContent = `${Math.max(0, verb.duration - verb.elapsed).toFixed(1)}s`;
-
-    // Sync top HUD Stacklands-style Real-Time Cycle Bar with TIME PASSES verb!
-    if (verb.kind === 'time') {
-      const fill = $('cycleBarFill');
-      const sec = $('cycleSecLeft');
-      if (fill) fill.style.width = `${(pct * 100).toFixed(1)}%`;
-      if (sec) sec.textContent = `${Math.max(0, verb.duration - verb.elapsed).toFixed(0)}s`;
-    }
   });
+  updateCycleHudBar();
   renderSpatialLayer();
 }
 
@@ -845,6 +849,7 @@ function renderCards() {
     const isMatch = openVerb && openVerb.status !== 'complete' && (openVerb.status === 'idle' || openVerb.kind === 'breach') && focusedSlot && cardMatchesSlot(card, focusedSlot);
     const isAntimeme = card.kind === 'anomaly' && card.anomalyData?.metaTrait === 'antimeme';
     const isBreached = card.kind === 'anomaly' && card.anomalyData?.breached;
+    const isLowStability = card.kind === 'anomaly' && !isBreached && card.anomalyData.stability <= 1;
 
     el.className = [
       'desk-card',
@@ -853,6 +858,7 @@ function renderCards() {
       isMatch ? 'slot-match-glow' : '',
       isAntimeme ? 'is-antimeme' : '',
       isBreached ? 'is-breached' : '',
+      isLowStability ? 'is-low-stability' : '',
     ].filter(Boolean).join(' ');
 
     el.dataset.cardId = card.id;
@@ -869,6 +875,7 @@ function renderCards() {
         <div class="dc-art">
           <canvas width="96" height="52"></canvas>
           <span class="dc-art-badge">${sigil(w.icon)} ${a.breached ? '突破' : w.short}</span>
+          <span class="dc-stab-pill ${a.stability <= 1 ? 'low' : ''}">稳 ${a.stability}/${a.maxStability}</span>
         </div>
       `;
     } else {
@@ -1165,6 +1172,7 @@ function slotCardIntoVerb(card, verb, slot) {
     const sec = getCardSector(slot.card);
     slot.card._workMult = sec?.workSpeedMult || 1;
     slot.card._hadAurora = state.spatial.auroraBoosted.has(card.id);
+    slot.card._hadHumeShield = state.spatial.humeShielded.has(card.id);
     slot.card._unshieldedMemetic =
       slot.card.anomalyData?.metaTrait === 'memetic' &&
       !state.spatial.faradayShielded.has(card.id) &&
@@ -1246,10 +1254,7 @@ function renderVerbDrawer() {
   const btn = $('btnStartVerb');
   const canStart = verb.status === 'idle' && verb.slots.every((s) => s.optional || Boolean(s.card));
 
-  if (verb.kind === 'time') {
-    btn.style.display = 'none';
-    $('vdHint').textContent = `无限模式第 ${state.cycle} 周期：结束时磁力征收 ${currentUpkeepNeed()} 能源；每 2 周期空投三选一盲文请神`;
-  } else if (verb.kind === 'breach') {
+  if (verb.kind === 'breach') {
     btn.style.display = 'none';
     $('vdHint').textContent = '警报：按 Space 暂停，把【MTF / 特工 / E.G.O / 记忆删除剂】拖入镇压槽';
   } else if (verb.status === 'running') {
@@ -1260,9 +1265,7 @@ function renderVerbDrawer() {
   } else {
     btn.style.display = 'inline-flex';
     btn.disabled = !canStart;
-    btn.textContent = verb.kind === 'unseal' && verb.slots[0].card?.kind === 'pouch'
-      ? '立即启封收容袋'
-      : `开始执行 (${verb.duration}s)`;
+    btn.textContent = `开始执行 (${verb.duration}s)`;
     $('vdHint').textContent = canStart
       ? '相性已满足，点击开始运转'
       : '纯密教试错：点击空槽高亮桌面上符合相性的卡片，不同组合触发隐藏配方';
@@ -1273,14 +1276,6 @@ function startVerbExecution() {
   const verb = state.verbs.find((v) => v.id === state.openVerbId);
   if (!verb || verb.status !== 'idle') return;
   if (!verb.slots.every((s) => s.optional || Boolean(s.card))) return;
-
-  if (verb.kind === 'unseal' && verb.slots[0].card?.kind === 'pouch') {
-    const pid = verb.slots[0].card.packId || 'standard';
-    verb.slots[0].card = null;
-    closeVerbDrawer();
-    openPackTearModal(pid);
-    return;
-  }
 
   if (verb.kind === 'work') {
     verb.duration = Number((7 * (verb.slots[0].card?._workMult || 1)).toFixed(1));
@@ -1295,10 +1290,6 @@ function startVerbExecution() {
 }
 
 function finishVerb(verb) {
-  if (verb.kind === 'time') {
-    resolveTimeCycle(verb);
-    return;
-  }
   if (verb.kind === 'breach') {
     resolveBreachFailed(verb);
     return;
@@ -1365,6 +1356,8 @@ function collectVerbOutputs(verb) {
         if (s2?.protoId === 'amnestics') {
           aData.stability = Math.min(aData.maxStability, aData.stability + 1);
           recordDiscovery('work_safe_amnestics', '记忆删除剂无伤作业');
+        } else if (s0._hadHumeShield && aData.stability < aData.maxStability) {
+          aData.stability = Math.min(aData.maxStability, aData.stability + 1);
         }
         if (s0.anomalyData?.metaTrait === 'antimeme') {
           touchAntimemeCard(s0);
@@ -1380,14 +1373,15 @@ function collectVerbOutputs(verb) {
           }
         }
 
-        spawnOrStackCard(s0, verb.x - 130, verb.y);
-        if (s1) spawnOrStackCard(s1, verb.x + 130, verb.y);
-        if (s2 && s2.kind === 'ego') spawnOrStackCard(s2, verb.x + 100, verb.y + 100);
-        spawnOrStackCard(makeEnergySpec(energyGain), verb.x, verb.y + 135);
+        const returnedAnom = spawnOrStackCard(s0, verb.x - 130, 320);
+        if (s1) spawnOrStackCard(s1, verb.x + 130, 684);
+        if (s2 && s2.kind === 'ego') spawnOrStackCard(s2, verb.x + 100, 684);
+        spawnOrStackCard(makeEnergySpec(energyGain), verb.x, 684);
 
         if (s0._unshieldedMemetic && s2?.protoId !== 'amnestics') {
-          spawnOrStackCard(makeFearSpec(), verb.x - 50, verb.y + 150);
+          spawnOrStackCard(makeFearSpec(), verb.x - 50, 640);
           pushTicker(`[模因反噬] ${s0.name} 未被隔离或屏蔽，产出 +${energyGain} 能源但溢出了【精神污染】！`, 'warn');
+          adjustAnomalyStability(returnedAnom, -1, '未屏蔽模因反噬');
         } else {
           pushTicker(
             unlocked
@@ -1411,11 +1405,6 @@ function collectVerbOutputs(verb) {
       } else {
         pushTicker('[无特殊反应] 这组样本未触发隐藏配方，已退回桌面。', 'info');
       }
-    } else if (verb.kind === 'unseal') {
-      const inp = verb.slots[0].card;
-      const packId = inp?.kind === 'clue' ? 'highrisk' : 'standard';
-      spawnOrStackCard(makePouchSpec(packId), verb.x, verb.y + 135);
-      pushTicker(`[总部空投] 已送达【${getPackDef(packId).name}】。`, 'good');
     } else if (verb.kind === 'talk') {
       const envoy = verb.slots[0].card;
       if (envoy && (envoy.kind === 'personnel' || envoy.kind === 'anomaly')) {
@@ -1511,7 +1500,7 @@ function openThreeChoiceModal(isMandatory = false) {
     });
     el.addEventListener('click', () => {
       $('choiceModal').classList.remove('open');
-      openPackTearModal(offer.packId, offer.anomaly);
+      openPackTearModal(offer.packId, offer.anomaly, true);
     });
     grid.appendChild(el);
   });
@@ -1525,15 +1514,16 @@ function openThreeChoiceModal(isMandatory = false) {
 let tearVal = 0;
 let isTearing = false;
 
-function openPackTearModal(packId = 'standard', presetAnomaly = null) {
+function openPackTearModal(packId = 'standard', presetAnomaly = null, isMandatoryDirective = false) {
   sound.playClick();
   tearVal = 0;
   const def = getPackDef(packId);
   state.activePackSession = {
     packId: def.id,
     foilTheme: def.foilTheme,
-    title: def.name,
+    title: isMandatoryDirective ? '总部强制收容指派' : def.name,
     presetAnomaly,
+    isMandatoryDirective,
     rolled: null,
   };
 
@@ -1544,9 +1534,11 @@ function openPackTearModal(packId = 'standard', presetAnomaly = null) {
   $('packPostActions').style.display = 'none';
   $('tearProgress').style.width = '0%';
   $('packBurst').classList.remove('boom');
-  $('packModalKicker').textContent = `CLASSIFIED POUCH · ${def.badge}`;
+  $('packModalKicker').textContent = isMandatoryDirective
+    ? 'MANDATORY CONTAINMENT DIRECTIVE · 强制收容'
+    : `CLASSIFIED POUCH · ${def.badge}`;
   $('packModalTitle').textContent = presetAnomaly ? `启封选定匿名袋 [${presetAnomaly.tier}]` : `启封 ${def.name}`;
-  renderFoilPack($('heroPackCanvas'), { theme: def.foilTheme, tear: 0, title: def.short });
+  renderFoilPack($('heroPackCanvas'), { theme: def.foilTheme, tear: 0, title: isMandatoryDirective ? '强制收容' : def.short });
   $('packModal').classList.add('open');
 }
 
@@ -1561,8 +1553,10 @@ function finishTear() {
     if (t >= 1) {
       clearInterval(iv);
       const def = getPackDef(sess.packId);
-      const rolled = def.roll();
-      if (sess.presetAnomaly) {
+      const rolled = sess.isMandatoryDirective && sess.presetAnomaly
+        ? { primaryAnomaly: structuredClone(sess.presetAnomaly), extras: [] }
+        : def.roll();
+      if (sess.presetAnomaly && !sess.isMandatoryDirective) {
         rolled.primaryAnomaly = structuredClone(sess.presetAnomaly);
       }
       sess.rolled = rolled;
@@ -1585,7 +1579,7 @@ function finishTear() {
         $('packModalTitle').textContent = anom.name;
         $('packRevealQuote').textContent = `${anom.quote}（${anom.type}）`;
         $('packLootList').innerHTML = `
-          <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--bronze);margin-bottom:2px;">本次启封将落桌的全部档案：</div>
+          <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--bronze);margin-bottom:2px;">${sess.isMandatoryDirective ? '总部强制收容指派（需自行购包筹措收容设施）：' : '本次启封将落桌的全部档案：'}</div>
           <div class="pack-loot-row"><strong>1. ${anom.name}${isDup ? '（自动升阶）' : ''}</strong><span class="dc-tier" data-tier="${anom.tier}">${anom.tier} 异常</span></div>
           ${rolled.extras.map((ex, i) => `<div class="pack-loot-row"><span>${i + 2}. ${ex.label}</span><span style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);">随包附赠</span></div>`).join('')}
         `;
@@ -1626,18 +1620,18 @@ function deployPackSessionToDesk() {
   const { primaryAnomaly, extras } = sess.rolled;
 
   if (primaryAnomaly) {
-    deployOrAscendAnomaly(primaryAnomaly, 380, 380);
+    deployOrAscendAnomaly(primaryAnomaly, 420, 234);
   }
   extras.forEach((ex, i) => {
-    const bx = 560 + i * 110;
-    const by = 682;
+    const bx = 540 + i * 130;
+    const by = 684;
     if (ex.type === 'energy') spawnOrStackCard(makeEnergySpec(ex.count || 1, '随包能源'), bx, by);
     else if (ex.type === 'protocol') spawnOrStackCard(makeProtocolSpec(ex.proto), bx, by);
-    else if (ex.type === 'mtf') spawnOrStackCard(makeMtfSpec(), 1060, 420);
-    else if (ex.type === 'dclass') spawnOrStackCard(makeDClassSpec(ex.count || 2), 1060, 420);
+    else if (ex.type === 'mtf') spawnOrStackCard(makeMtfSpec(), 340, 684);
+    else if (ex.type === 'dclass') spawnOrStackCard(makeDClassSpec(ex.count || 2), 382, 684);
     else if (ex.type === 'singularity') spawnOrStackCard(makeSingularitySpec(), bx, by);
     else if (ex.type === 'clue') spawnOrStackCard(makeClueSpec('黑市禁忌密文', 'GoI 走私密文', 'WAW'), bx, by);
-    else if (ex.type === 'fear') spawnOrStackCard(makeFearSpec(), 680, 560);
+    else if (ex.type === 'fear') spawnOrStackCard(makeFearSpec(), 320, 502);
   });
 
   sound.playStamp();
@@ -1649,23 +1643,41 @@ function deployPackSessionToDesk() {
 }
 
 /* =========================================================
-   ENDLESS CYCLE, BREACH & K-CLASS MELTDOWN
+   ENDLESS CYCLE, AUTOMATIC QLIPHOTH STABILITY & BREACH (v0.5)
    ========================================================= */
-function resolveTimeCycle(timeVerb) {
+function adjustAnomalyStability(card, delta, reason = '') {
+  if (!card || card.kind !== 'anomaly' || !card.anomalyData) return;
+  const a = card.anomalyData;
+  if (a.breached) return;
+  const prev = a.stability;
+  a.stability = Math.max(0, Math.min(a.maxStability, a.stability + delta));
+  if (a.stability === prev) return;
+
+  if (delta < 0 && a.stability === 1) {
+    sound.playMemeticGlitch();
+    pushTicker(`[稳定预警] ${card.name} 稳定计数降至 1/${a.maxStability}（${reason || '收容波动'}），随时可能突破收容！`, 'warn');
+  } else if (a.stability <= 0) {
+    spawnBreachVerb(card, reason || '稳定度归零');
+    return;
+  }
+  renderCards();
+}
+
+function resolveTimeCycle() {
   const needed = currentUpkeepNeed();
   const paid = consumeEnergyFromDesk(needed);
 
   state.cycle += 1;
+  state.cycleElapsed = 0;
   if (state.cycle > state.meta.bestCycle) {
     state.meta.bestCycle = state.cycle;
     saveMeta();
   }
-  timeVerb.elapsed = 0;
-  timeVerb.status = 'running';
   updateArchiveHUD();
+  updateCycleHudBar();
   eventBus.emit('cycleEnd', { cycle: state.cycle, paid });
 
-  // Advance antimemetic forgetfulness across desk anomalies each cycle
+  // 1. Advance antimemetic forgetfulness across desk anomalies each cycle
   let newlyCloaked = 0;
   state.cards.forEach((c) => {
     if (c.kind === 'anomaly' && c.anomalyData?.metaTrait === 'antimeme') {
@@ -1687,45 +1699,66 @@ function resolveTimeCycle(timeVerb) {
     pushTicker('[逆模因隐身] 连续 1 周期未观测——桌上某份档案已从视野中彻底淡隐，需【W级记忆强化剂】显影！', 'warn');
   }
 
+  // 2. Energy Upkeep Settlement & Automatic Deep-Cycle Containment Pressure
   if (paid) {
     sound.playStamp();
-    pushTicker(`[无限周期 ${String(state.cycle).padStart(2, '0')}] 磁力征收 ${needed} 能源完成，收容场平稳。`, 'info');
+    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')}] 自动征收 ${needed} 能源完成，卡包架已补货。`, 'info');
   } else {
     state.hume = Math.max(0.05, state.hume - 0.22);
     updateHumeHUD();
     sound.playAlarm();
-    pushTicker(`[能源断供] 桌面不足 ${needed} 能源！休谟暴跌并引发收容突破！`, 'warn');
-    spawnBreachVerb();
+    pushTicker(`[能源断供] 桌面不足 ${needed} 能源！休谟暴跌并触发自动收容突破！`, 'warn');
+    const target = state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached && (c.tier === 'WAW' || c.tier === 'ALEPH')) ||
+      state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
+    if (target) adjustAnomalyStability(target, -99, '能源征收断供');
+    else spawnBreachVerb(null, '能源征收断供');
   }
 
-  // 2. Restock Top Physical Pack Shelf & unlock higher-tier dispensers!
+  // Deep-Cycle Containment Pressure (Cycle >= 3 or Low Hume < 0.65)
+  if (!state.gameOver && paid && (state.cycle >= 3 || state.hume < 0.65)) {
+    const candidates = state.cards.filter((c) => c.kind === 'anomaly' && !c.anomalyData?.breached);
+    const highRisk = candidates.filter((c) => ['HE', 'WAW', 'ALEPH'].includes(c.tier));
+    const pool = highRisk.length > 0 ? highRisk : candidates;
+    if (pool.length > 0) {
+      const victim = pool[Math.floor(Math.random() * pool.length)];
+      if (state.spatial.humeShielded?.has(victim.id) && Math.random() < 0.5) {
+        pushTicker(`[稳定锚拦截] ${victim.name} 受到的周期收容压迫已被斯克兰顿稳流场抵消。`, 'good');
+      } else {
+        adjustAnomalyStability(victim, -1, '周期收容压迫');
+      }
+    }
+  }
+
+  // 3. Restock Top Physical Pack Shelf (No free odd-cycle pouch conflict!)
   restockPackShelf();
 
-  // 3. Every-Cycle Guaranteed Periodic Pack Draw!
-  //    - Even cycles (2, 4, 6...): Mandatory 3-Choose-1 Blind-Quote Ritual!
-  //    - Odd cycles (3, 5, 7...): Free Periodic Supply Foil Pouch dropped physically onto desk!
-  if (!state.gameOver) {
-    if (state.cycle % 2 === 0) {
-      setSpeed(0);
-      openThreeChoiceModal(false);
-    } else if (state.cycle >= 3) {
-      const freePackId = state.cycle >= 5 ? 'blackmarket' : 'standard';
-      spawnOrStackCard(makePouchSpec(freePackId), 740, 682);
-      pushTicker(`[周期配给] 卡包架已补货！总部额外空投 1 袋免费【${getPackDef(freePackId).short}】至桌面！`, 'good');
-    }
+  // 4. Even Cycles (2, 4, 6...): Mandatory 3-Choose-1 Blind-Quote Containment Directive (Anomaly ONLY!)
+  if (!state.gameOver && state.cycle % 2 === 0) {
+    setSpeed(0);
+    openThreeChoiceModal(false);
   }
 
   renderCards();
   renderVerbs();
 }
 
-function spawnBreachVerb() {
+function spawnBreachVerb(targetCard = null, reason = '') {
+  const anomCard = targetCard ||
+    state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached && (c.tier === 'WAW' || c.tier === 'ALEPH')) ||
+    state.cards.find((c) => c.kind === 'anomaly' && !c.anomalyData?.breached) ||
+    state.cards.find((c) => c.kind === 'anomaly');
+
   if (state.verbs.some((v) => v.kind === 'breach')) {
-    pushTicker('中枢已存在正在倒计时的【收容突破】危机，请先镇压！', 'warn');
+    // Cascade shock if another anomaly breaks containment while a breach is already active!
+    state.hume = Math.max(0.05, state.hume - 0.10);
+    updateHumeHUD();
+    sound.playAlarm();
+    spawnOrStackCard(makeFearSpec(), 680, 684);
+    pushTicker(`[连锁失控] ${anomCard?.name || '异常体'} 稳定度归零（${reason || '连锁反应'}），额外冲击休谟 -0.10 并溢出精神污染！`, 'warn');
+    renderCards();
     return;
   }
-  const anomCard = state.cards.find((c) => c.kind === 'anomaly' && (c.tier === 'WAW' || c.tier === 'ALEPH')) ||
-    state.cards.find((c) => c.kind === 'anomaly');
+
   if (anomCard?.anomalyData) {
     anomCard.anomalyData.breached = true;
     anomCard.anomalyData.stability = 0;
@@ -1736,24 +1769,24 @@ function spawnBreachVerb() {
     name: '收容突破',
     en: 'BREACH CRISIS',
     sigil: 'breach',
-    x: 716,
-    y: 492,
-    duration: 22,
+    x: 1126,
+    y: 502,
+    duration: 26,
     elapsed: 0,
     status: 'running',
     magnetic: true,
     breachedCardId: anomCard?.id || null,
-    desc: `紧急收容突破：${anomCard ? anomCard.name : '未知异常'} 正在冲击现实护盾！按 Space 暂停，拖入【MTF / 特工 / E.G.O / 记忆删除剂】镇压。`,
+    desc: `自动突破警报（${reason || '稳定度归零'}）：${anomCard ? anomCard.name : '未知异常'} 正在冲击现实护盾！拖入【MTF / 特工 / E.G.O / 记忆删除剂】镇压。`,
     slots: [
       { key: 'suppress', label: '投入镇压力量', req: ['suppression', 'personnel', 'ego'], optional: false, card: null, magnetic: true },
     ],
   };
   state.verbs.push(breachVerb);
-  state.hume = Math.max(0.12, state.hume - 0.18);
+  state.hume = Math.max(0.12, state.hume - 0.16);
   updateHumeHUD();
   sound.playAlarm();
-  eventBus.emit('breach', { anomaly: anomCard });
-  pushTicker(`[收容突破] ${anomCard?.name || '异常体'} 突破收容！按 Space 暂停并拖入镇压力量。`, 'warn');
+  eventBus.emit('breach', { anomaly: anomCard, reason });
+  pushTicker(`[收容突破] ${anomCard?.name || '异常体'} 因「${reason || '稳定度归零'}」突破收容！请立刻拖入镇压力量。`, 'warn');
   renderVerbs();
   renderCards();
 }
@@ -2053,6 +2086,12 @@ function gameLoop(now) {
       state.whisperAccum = 0;
     }
 
+    // Real-time Top-HUD Cycle Progression (no duplicate desk clock!)
+    state.cycleElapsed += simDt;
+    if (state.cycleElapsed >= state.cycleDuration) {
+      resolveTimeCycle();
+    }
+
     state.verbs.forEach((verb) => {
       if (verb.status === 'running') {
         verb.elapsed += simDt;
@@ -2061,7 +2100,7 @@ function gameLoop(now) {
     });
 
     state.hazardAccum += simDt;
-    if (state.hazardAccum >= 10) {
+    if (state.hazardAccum >= 12) {
       state.hazardAccum = 0;
       const cloakedAntimemes = state.cards.filter((c) => isCardCloakedAntimeme(c)).length;
       if (state.spatial.redHazardCount > 0 || cloakedAntimemes > 0) {
@@ -2069,6 +2108,13 @@ function gameLoop(now) {
         const stealthDrain = cloakedAntimemes * ANTIMEME_CONFIG.cloakedHumeDrainPerTick;
         state.hume = Math.max(0.02, state.hume - redDrain - stealthDrain);
         updateHumeHUD();
+        // Automatic Qliphoth stability decay under persistent red spatial conflicts!
+        const redVictims = state.cards.filter(
+          (c) => c.kind === 'anomaly' && !c.anomalyData?.breached && state.spatial.redHazardCardIds?.has(c.id),
+        );
+        if (redVictims.length > 0) {
+          adjustAnomalyStability(redVictims[0], -1, '空间冲突恶化');
+        }
       } else if (state.spatial.blueShieldCount > 0 && state.hume < 1.0) {
         state.hume = Math.min(1.0, state.hume + 0.02);
         updateHumeHUD();
@@ -2093,7 +2139,11 @@ function gameLoop(now) {
             state.hume = Math.max(0.04, state.hume - 0.12);
             updateHumeHUD();
             sound.playAlarm();
-            pushTicker('[认知侵蚀] 未净化的【精神污染】彻底发作，站点休谟 -0.12！', 'warn');
+            pushTicker('[认知侵蚀] 未净化的【精神污染】彻底发作，站点休谟 -0.12 并动摇收容稳定！', 'warn');
+            const vulnerable = state.cards
+              .filter((x) => x.kind === 'anomaly' && !x.anomalyData?.breached)
+              .sort((a, b) => a.anomalyData.stability - b.anomalyData.stability)[0];
+            if (vulnerable) adjustAnomalyStability(vulnerable, -1, '精神污染发作');
           } else {
             pushTicker(`[归档消散] 限时卡片【${c.name}】已过期。`);
           }
@@ -2206,10 +2256,8 @@ function bindEvents() {
     sound.playClick();
     centerCamera(state.mobileViewMode === 'overview' ? 'focus' : 'overview');
   });
-  $('btnSpawnBreach').addEventListener('click', spawnBreachVerb);
   $('btnNextCycleNow').addEventListener('click', () => {
-    const timeVerb = state.verbs.find((v) => v.kind === 'time');
-    if (timeVerb && !state.gameOver) resolveTimeCycle(timeVerb);
+    if (!state.gameOver) resolveTimeCycle();
   });
   $('btnCloseChoice').addEventListener('click', () => $('choiceModal').classList.remove('open'));
 
@@ -2275,7 +2323,6 @@ function hydrateHudSigils() {
   $('btnSpeed2').innerHTML = `${sigil('fast')} 2×`;
   $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆`;
   $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算本周期`;
-  $('btnSpawnBreach').innerHTML = `${sigil('breach')} 突发危机`;
   $('btnResetView').innerHTML = `${sigil('center')} 复位`;
 }
 
@@ -2283,13 +2330,14 @@ function init() {
   document.body.dataset.art = 'styleA';
   hydrateHudSigils();
   updateArchiveHUD();
+  updateCycleHudBar();
   restockPackShelf();
   centerCamera();
   bindEvents();
   updateHumeHUD();
   renderVerbs();
   renderCards();
-  pushTicker('堆叠大陆式桌面卡包架已就绪：拖【PE-能源箱】到顶部卡包槽直接购包，每周期自动补货并触发周期抽卡！', 'good');
+  pushTicker('SITE-09 行动带就绪：顶部货架消耗能源购包补给，偶数周期接收总部强制收容；留意各异常稳定计数，归零将自动突破！', 'good');
   requestAnimationFrame(gameLoop);
 }
 

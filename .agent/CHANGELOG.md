@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### v0.5 Core Loop & Scheme A Tabletop Redesign (Dual-Wing Layout + Decoupled Economy + Auto-Breach)
+- **Tabletop Layout (Scheme A)**: Removed the boxed vertical `#sectorHub`, redundant `UNSEAL` Verb, and duplicate desk `TIME PASSES` clock tile (`index.html`, `js/tabletop-data.js`, `js/registries/spatial-rules.js`, `css/tabletop.css`). Rebuilt into symmetrical upper containment wings (`B1` + `B2`), an open unboxed horizontal Action Strip (`.action-strip-guide` + 3 aligned core Verbs `WORK`/`STUDY`/`TALK` + dynamic right-flank `BREACH` tile), and a full-width lower `B3` staging deck.
+- **Decoupled Pack Economy**: Removed refund energy from `standard`, `highrisk`, and `blackmarket` anomaly packs (`js/registries/packs-registry.js`), eliminated free odd-cycle tabletop pouch drops, and turned even-cycle 3-Choose-1 into a pure anomaly-only mandatory containment directive (`isMandatoryDirective` in `js/tabletop.js`) so the top Pack Shelf drives genuine Energy spending decisions.
+- **Automatic Qliphoth Stability & Breach Loop**: Removed the manual `#btnSpawnBreach` debug button from the HUD (`index.html`, `js/tabletop.js`), added visible `稳 X/Y` stability badges (`.dc-stab-pill`) & low-stability warnings (`.is-low-stability`), and wired `adjustAnomalyStability()` automatic breach triggers from 4 real gameplay causes (red spatial hazards via `redHazardCardIds`, expired `精神污染`, unshielded memetic `WORK`, unpaid upkeep & Cycle ≥3 containment pressure, mitigated by SRA & Amnestics).
+- Updated `.agent/DECISIONS.md` (#2 & #5) and verified via `node --check` (15/15), Node ESM v0.5 assertions, and live browser testing at `1280×800` & `390×844` (`0` console errors, `0` failed requests).
+
 ### v0.4.1 Mobile Responsive & Touch Adaptation
 - Updated `index.html` with `viewport-fit=cover` / `user-scalable=no`, `.desktop-only-hint` span on `.paused-indicator`, and a mobile-only floating zoom dock (`#mobileZoomDock`: `+` / `−` / `全览↔聚焦`).
 - Implemented multi-touch 2-finger pinch-to-zoom (`0.30×–1.45×`), 1-finger pan with seamless pointer handoff, `pointercancel` cleanup on cards/viewport/tear slider, touch double-tap for pouches & W-Class Mnestics, and dynamic HUD-aware `centerCamera()` (`focus` readable default at ~0.54× vs `overview` full-desk fit) in `js/tabletop.js`.
