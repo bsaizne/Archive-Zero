@@ -1,0 +1,349 @@
+/* ARCHIVE ZERO v0.9.0 — Prison-Architect Full-Viewport 2D Canvas Game UI
+   92%+ open live canvas, razor-clean minimal floating HUD & bottom build dock */
+
+body.pa-mode {
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+  background: #cbc5b6;
+}
+
+.pa-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pa-canvas.is-panning {
+  cursor: grabbing;
+}
+
+.pa-canvas.is-tool {
+  cursor: crosshair;
+}
+
+/* Minimal Floating Top HUD (inherits clean tokens from tabletop.css, sits over canvas) */
+body.pa-mode .hud-bar {
+  position: fixed;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 24;
+  pointer-events: none;
+}
+
+/* Context / Placement / Breach Alert Pill (floating cleanly top-center below HUD) */
+.pa-context-pill {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 23;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(30, 26, 40, 0.94);
+  border: 1.5px solid rgba(231, 201, 139, 0.72);
+  color: #f8f2e4;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(18, 12, 26, 0.32);
+  max-width: calc(100vw - 24px);
+}
+
+.pa-context-pill.show {
+  display: flex;
+}
+
+.pa-context-pill.is-alert {
+  background: rgba(148, 26, 26, 0.95);
+  border-color: #f8b4ac;
+}
+
+.pa-context-pill .btn {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+/* Bottom Prison-Architect Floating Build Toolbar */
+.pa-bottom-wrap {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 24;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.pa-toolbar-stack {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100vw - 250px);
+}
+
+/* Sub-Tool Palette Flyout (only visible when a build/facility/hire/protocol tab is active!) */
+.pa-subbar {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  background: rgba(246, 241, 230, 0.96);
+  border: 1.5px solid rgba(34, 27, 37, 0.22);
+  box-shadow: 0 10px 28px rgba(20, 16, 26, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.pa-subbar.open {
+  display: flex;
+}
+
+.pa-tool-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(34, 27, 37, 0.2);
+  background: #fffdf8;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s, border-color 0.14s, background 0.14s;
+}
+
+.pa-tool-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--gold);
+  background: #fff8e4;
+}
+
+.pa-tool-btn.active {
+  background: var(--nav-bg);
+  color: var(--gold-bright);
+  border-color: var(--gold);
+}
+
+.pa-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pa-tool-cost {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--bronze);
+}
+
+.pa-tool-btn.active .pa-tool-cost {
+  color: var(--gold-light);
+}
+
+/* Primary Category Bar */
+.pa-catbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 12px;
+  background: rgba(26, 23, 35, 0.93);
+  border: 1.5px solid rgba(231, 201, 139, 0.35);
+  box-shadow: 0 10px 28px rgba(16, 12, 24, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.pa-cat-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(246, 241, 230, 0.82);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.pa-cat-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.pa-cat-btn.active {
+  background: rgba(231, 201, 139, 0.22);
+  border-color: rgba(231, 201, 139, 0.65);
+  color: var(--gold-bright);
+}
+
+/* Right-Corner Prison Architect Signature Tactical Controls: UTILITIES & LOCKDOWN */
+.pa-emergency-dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pa-switch-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(47, 90, 140, 0.55);
+  background: rgba(246, 241, 230, 0.94);
+  color: var(--blueprint-blue);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(20, 16, 26, 0.22);
+  white-space: nowrap;
+  transition: transform 0.13s, background 0.16s, color 0.16s;
+}
+
+.pa-switch-btn:hover {
+  transform: translateY(-1px);
+}
+
+.pa-switch-btn.is-on {
+  background: #1d3557;
+  color: #f5c74c;
+  border-color: #f5c74c;
+}
+
+.pa-lockdown-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 2px solid #962222;
+  background: linear-gradient(180deg, #c9322e, #981f1c);
+  color: #fff8f6;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(168, 28, 28, 0.36);
+  white-space: nowrap;
+  transition: transform 0.13s, box-shadow 0.16s;
+}
+
+.pa-lockdown-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(181, 36, 36, 0.48);
+}
+
+.pa-lockdown-btn.is-active {
+  background: linear-gradient(180deg, #ff4540, #b51916);
+  border-color: #ffd8d4;
+  animation: alarmPulse 1s ease-in-out infinite;
+}
+
+/* Live Ticker positioned cleanly above bottom-right buttons */
+body.pa-mode .desk-ticker {
+  right: 14px;
+  left: auto;
+  bottom: 66px;
+  width: 316px;
+}
+
+body.pa-mode .paused-indicator {
+  top: 52px;
+  bottom: auto;
+}
+
+/* Compact 4-Pack Requisition Modal */
+.pa-req-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* Mobile Responsive (390x844) */
+@media (max-width: 820px) {
+  .pa-bottom-wrap {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    left: 6px;
+    right: 6px;
+  }
+  .pa-toolbar-stack {
+    max-width: 100%;
+    width: 100%;
+  }
+  .pa-catbar {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: space-between;
+    padding: 4px 5px;
+    gap: 2px;
+  }
+  .pa-catbar::-webkit-scrollbar {
+    display: none;
+  }
+  .pa-cat-btn {
+    padding: 5px 6px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .pa-emergency-dock {
+    justify-content: space-between;
+  }
+  .pa-switch-btn,
+  .pa-lockdown-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+  .pa-req-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.pa-mode .desk-ticker {
+    left: 8px;
+    right: 8px;
+    bottom: 112px;
+    width: auto;
+    max-width: none;
+  }
+  body.pa-mode .paused-indicator {
+    top: 136px;
+  }
+  .pa-context-pill {
+    top: 136px;
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+}

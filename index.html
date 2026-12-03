@@ -3,86 +3,82 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>ARCHIVE ZERO — SITE-09 地下多层收容站点</title>
+    <title>ARCHIVE ZERO — SITE-09 收容建筑师 (Prison Architect × SCP)</title>
     <link rel="stylesheet" href="./css/tokens.css" />
     <link rel="stylesheet" href="./css/card.css" />
     <link rel="stylesheet" href="./css/layout.css" />
     <link rel="stylesheet" href="./css/tabletop.css" />
-    <link rel="stylesheet" href="./css/site.css" />
+    <link rel="stylesheet" href="./css/pa.css" />
     <link rel="stylesheet" href="./css/themes.css" />
   </head>
-  <body data-art="styleA" class="site-mode">
-    <!-- Top Archival HUD Bar (Style A Risograph Print, ZERO EMOJI) -->
+  <body data-art="styleA" class="pa-mode">
+    <!-- Full-Viewport 60fps 2D Top-Down Prison-Architect Canvas World -->
+    <canvas class="pa-canvas" id="siteCanvas"></canvas>
+
+    <!-- Minimal Floating Top HUD -->
     <header class="hud-bar">
       <div class="hud-cluster">
         <div class="hud-brand">
-          <span class="gold">ARCHIVE</span>
-          <span>ZERO</span>
+          <span class="gold">SITE-09</span>
+          <span>ARCHITECT</span>
         </div>
         <div class="time-controls" role="group" aria-label="时间控制">
           <button class="time-btn paused" id="btnPause" title="空格键暂停/继续">暂停</button>
           <button class="time-btn active" id="btnSpeed1">1×</button>
           <button class="time-btn" id="btnSpeed2">2×</button>
         </div>
-        <span class="cycle-progress-pill" title="实时周期流逝条：走满结算 O5 安全收容津贴、扣除维护费并补货调拨架">
+        <span class="cycle-progress-pill" title="35秒周期结算 O5 收容津贴并扣除维护费">
           <span>周期 <strong id="cycleNum">01</strong></span>
-          <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 15%"></i></span>
+          <span class="cycle-bar-track"><i id="cycleBarFill" style="width: 12%"></i></span>
           <strong id="cycleSecLeft">35s</strong>
         </span>
-        <span class="hud-stat" title="站点预算（唯一核心货币）：来自安全收容周期津贴与现场解密科研拨款">预算 <strong id="fundsVal" style="color:var(--gold);">₵220</strong></span>
-        <span class="hud-stat" title="本周期预计收支：安全异常总津贴 / 站点维护费">收支 <strong id="netFlowVal">+40/-26</strong></span>
+        <span class="hud-stat">预算 <strong id="fundsVal" style="color:var(--gold);">₵220</strong></span>
+        <span class="hud-stat">收支 <strong id="netFlowVal">+40/-26</strong></span>
         <span class="hud-stat">休谟 <strong id="humeVal">0.96 Hm</strong></span>
       </div>
 
       <div class="hud-cluster" style="gap: 5px;">
-        <span class="hud-stat" title="O5 站点评级（Lv.1 → Lv.5，达 Lv.5 可点亮零号归档协议）">评级 <strong id="clearanceVal">O5 Lv.2</strong></span>
-        <span class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）：现场巡检揭开黑条产出">洞察 <strong id="insightSummary">0·0·0·0</strong></span>
-        <button class="hud-btn gold" id="btnOpenTech" title="打开 13 节点站点科技树（预算 + 科研洞察研发）">科技树 <strong id="techCountBadge">0/13</strong></button>
-        <button class="hud-btn" id="btnOpenOps" title="打开交叉研究（E.G.O 提取 / 16 项纯密教隐秘配方）与 O5 外交终端">研究/外交</button>
-        <button class="hud-btn" id="btnOpenCodex" title="查看已收录异常图鉴、自动存档状态与重置选项">档案馆 <strong id="codexCount">1/10</strong></button>
-      </div>
-
-      <div class="hud-cluster">
-        <button class="hud-btn" id="btnNextCycleNow" title="提前结束本周期，立刻结算 O5 收容津贴、扣除维护费并补货">结算</button>
+        <span class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）">洞察 <strong id="insightSummary">0·0·0·0</strong></span>
+        <button class="hud-btn gold" id="btnOpenPacks" title="调拨 O5 收容转运袋与补给包">调拨包</button>
+        <button class="hud-btn" id="btnOpenTech" title="打开 13 节点站点科技树">科技树 <strong id="techCountBadge">0/13</strong></button>
+        <button class="hud-btn" id="btnOpenOps" title="交叉研究（E.G.O 提取 / 16 项纯密教秘密配方）与 O5 外交">研究/外交</button>
+        <button class="hud-btn" id="btnOpenCodex" title="永久档案馆与存档控制">档案馆 <strong id="codexCount">1/10</strong></button>
+        <button class="hud-btn" id="btnNextCycleNow" title="提前结算当前周期">结算</button>
       </div>
     </header>
 
-    <!-- Context Banner: Pending Containment / Armed Tactical Card / Active Breach Dispatch -->
-    <div class="site-context-strip" id="siteContextStrip">
-      <span id="siteContextText"></span>
-      <div style="display:flex;gap:6px;flex-shrink:0;" id="siteContextActions"></div>
+    <!-- Dynamic Floating Context Pill (Anomaly Placement / Breach Emergency) -->
+    <div class="pa-context-pill" id="paContextPill">
+      <span id="paContextText"></span>
+      <div style="display:flex;gap:6px;" id="paContextActions"></div>
     </div>
 
-    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容规划楼层封锁、派遣巡检、研发科技树与部署手牌<span class="desktop-only-hint">（按 Space 继续）</span></div>
+    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容画墙建室、布线供电与布置防爆门<span class="desktop-only-hint">（按 Space 继续）</span></div>
     <div class="kclass-banner" id="kclassBanner">
-      <span id="kclassBannerText">CK 级现实重构预警 — 站点休谟濒临崩溃！请立即部署稳定锚 / 记忆删除剂或镇压突破</span>
+      <span id="kclassBannerText">CK 级现实重构预警 — 站点休谟濒临崩溃！请立刻修复发电机/稳定锚或镇压突破</span>
       <strong id="kclassCountdown">20.0s</strong>
     </div>
 
-    <!-- Main Underground Multi-Layer Architectural Cross-Section -->
-    <main class="site-main" id="siteMain">
-      <div class="site-building" id="siteBuilding"></div>
-    </main>
-
-    <!-- Bottom Tactical Hand & Staff Roster Dock -->
-    <footer class="tactical-dock" id="tacticalDock">
-      <div class="dock-section">
-        <div class="dock-head">
-          <span>SITE STAFF // 站点外勤编制（点选人员后点击收容室/走廊派遣）</span>
-          <span id="staffSummaryTag">在线 3 人</span>
+    <!-- Bottom Prison-Architect Floating Toolbar + Emergency Lockdown & Utilities Switches -->
+    <div class="pa-bottom-wrap">
+      <div class="pa-toolbar-stack">
+        <div class="pa-subbar" id="paSubbar"></div>
+        <div class="pa-catbar" id="paCatbar">
+          <button class="pa-cat-btn active" data-cat="select" id="catSelect">选择/指令</button>
+          <button class="pa-cat-btn" data-cat="build" id="catBuild">建造墙门</button>
+          <button class="pa-cat-btn" data-cat="objects" id="catObjects">设施管网</button>
+          <button class="pa-cat-btn" data-cat="staff" id="catStaff">编制征召</button>
+          <button class="pa-cat-btn" data-cat="protocols" id="catProtocols">战术协议</button>
         </div>
-        <div class="dock-strip" id="staffRosterStrip"></div>
       </div>
-      <div class="dock-section">
-        <div class="dock-head">
-          <span>TACTICAL HAND // 战术协议与装备手牌（点击选中后点目标楼层/收容室部署）</span>
-          <span id="handSummaryTag">0 张</span>
-        </div>
-        <div class="dock-strip" id="tacticalHandStrip"></div>
-      </div>
-    </footer>
 
-    <!-- Live Archival Ticker -->
+      <div class="pa-emergency-dock">
+        <button class="pa-switch-btn" id="btnUtilities" title="快捷键 U：切换电力电缆与稳定锚/法拉第力场蓝图视图">管网 [U]</button>
+        <button class="pa-lockdown-btn" id="btnLockdown" title="一键锁死全站防爆门与通电远程隔离闸！">紧急封锁</button>
+      </div>
+    </div>
+
+    <!-- Live Compact Archival Ticker -->
     <div class="desk-ticker" id="deskTicker"></div>
 
     <!-- Right Non-Blocking 1:2 3D Archival Card Inspector Drawer -->
@@ -95,36 +91,46 @@
       <div class="inspect-weather-row" id="inspectExtraControls"></div>
     </aside>
 
-    <!-- Cross-Research (16 Pure-Cultist Hidden Recipes + E.G.O Extraction) & O5 Diplomacy Modal -->
+    <!-- 4-Pack O5 Requisition Modal -->
+    <div class="modal-backdrop" id="reqPackModal">
+      <div class="req-modal-box">
+        <button class="close-x" id="btnCloseReqPack" aria-label="关闭">×</button>
+        <div>
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);font-weight:800;letter-spacing:0.08em;">O5 REQUISITION LIFT // 转运与密件调拨</div>
+          <h3 style="margin:3px 0 0;font-size:18px;">消耗站点预算 ₵ 启封机密收容转运袋</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">每周期自动补货。启封新异常后，直接点击地图上任意空收容室即可安排入驻！</p>
+        </div>
+        <div class="pa-req-grid" id="reqPackGrid"></div>
+      </div>
+    </div>
+
+    <!-- Cross-Research & O5 Diplomacy Modal -->
     <div class="modal-backdrop" id="opsModal">
-      <div class="ops-modal-box">
+      <div class="req-modal-box" style="width: min(740px, 94vw);">
         <button class="close-x" id="btnCloseOps" aria-label="关闭">×</button>
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 COMMAND TERMINAL // 交叉实验与 O5 外联</div>
-          <h3 style="margin:3px 0 0;font-size:18px;">交叉研究台（纯密教零剧透） &amp; O5 / GoI 外交</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">投入满解密（3/3）异常可逆向提取 E.G.O 武装；组合特定异常、协议、线索与人员可触发 16 项未公开秘密配方。</p>
+          <h3 style="margin:3px 0 0;font-size:18px;">交叉研究台（16 项纯密教零剧透配方） &amp; O5 外交</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">投入满解密（3/3）异常可逆向提取 E.G.O 武装；组合特定异常、协议或密文可触发隐藏配方。</p>
         </div>
-        <div class="ops-grid">
-          <div class="ops-card">
-            <h4 id="opsStudyTitle">交叉研究 / 逆向提取</h4>
-            <label style="font-size:11px;color:var(--muted);">样本 A（异常 / 线索 / 协议）</label>
-            <select class="ops-select" id="opsSlotA"></select>
-            <label style="font-size:11px;color:var(--muted);">样本 B / 媒介（可选）</label>
-            <select class="ops-select" id="opsSlotB"></select>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+          <div style="border-radius:12px;border:1.5px solid rgba(34,27,37,0.16);background:rgba(251,249,244,0.94);padding:12px;display:flex;flex-direction:column;gap:8px;">
+            <h4 style="margin:0;font-size:14px;" id="opsStudyTitle">交叉研究 / E.G.O 提取</h4>
+            <select style="padding:7px;border-radius:8px;border:1px solid rgba(34,27,37,0.22);" id="opsSlotA"></select>
+            <select style="padding:7px;border-radius:8px;border:1px solid rgba(34,27,37,0.22);" id="opsSlotB"></select>
             <button class="btn btn-primary" id="btnRunStudy" style="margin-top:auto;justify-content:center;padding:8px;">执行交叉研究</button>
           </div>
-          <div class="ops-card">
-            <h4 id="opsTalkTitle">O5 / GoI 外交调度</h4>
-            <label style="font-size:11px;color:var(--muted);">提交对象（异常转交换巨款 / 线索征召 MTF / 人员公关）</label>
-            <select class="ops-select" id="opsTalkSelect"></select>
-            <div style="font-size:11px;line-height:1.45;color:var(--ink-soft);" id="opsTalkPreview">转交管不住的高危异常可立即清空收容室并获大额预算；或凭机密线索向总部请求 MTF 增援。</div>
+          <div style="border-radius:12px;border:1.5px solid rgba(34,27,37,0.16);background:rgba(251,249,244,0.94);padding:12px;display:flex;flex-direction:column;gap:8px;">
+            <h4 style="margin:0;font-size:14px;" id="opsTalkTitle">O5 / GoI 外交调度</h4>
+            <select style="padding:7px;border-radius:8px;border:1px solid rgba(34,27,37,0.22);" id="opsTalkSelect"></select>
+            <div style="font-size:11px;line-height:1.45;color:var(--ink-soft);">转交管不住的高危异常可立即清空收容室并获巨额预算；或凭机密密文向总部征召 MTF。</div>
             <button class="btn btn-gold" id="btnRunTalk" style="margin-top:auto;justify-content:center;padding:8px;">发起外交联络</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Foil Booster Pack Tearing Modal (Full v0.5.1 Tactile Ceremony Preserved!) -->
+    <!-- Foil Booster Pack Tearing Modal (Full Tactile Ceremony!) -->
     <div class="modal-backdrop" id="packModal">
       <div class="pack-flash-veil" id="packFlashVeil" aria-hidden="true"></div>
       <canvas class="pack-fx-canvas" id="packFxCanvas" aria-hidden="true"></canvas>
@@ -157,54 +163,54 @@
             </div>
           </div>
           <div id="packPostActions" style="display: none; gap: 10px;">
-            <button class="btn btn-primary" id="btnPlaceOnDesk">签收并入站收容</button>
+            <button class="btn btn-primary" id="btnPlaceOnDesk">签收并安排入舱</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Periodic 3-Choose-1 Blind-Quote Ritual Modal -->
+    <!-- Periodic 3-Choose-1 Blind-Quote Directive Modal -->
     <div class="modal-backdrop" id="choiceModal">
       <div class="req-modal-box" style="width: 740px;">
         <button class="close-x" id="btnCloseChoice">×</button>
         <div>
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--stamp-red);font-weight:700;letter-spacing:0.08em;">MANDATORY CONTAINMENT DIRECTIVE · 三选一盲文请神</div>
           <h3 style="margin:3px 0 0;font-size:18px;">总部已空投 3 份匿名机密档案袋 — 请凭引文择一启封</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">袋面已隐去异常名称。阅读档案密文与风险分级，选择 1 袋亲手撕开并安排入驻地下收容层（重复异常将自动升阶 Lv+1）。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">选择 1 袋亲手撕开并指定地图上的空收容室入驻（重复异常将自动升阶 Lv+1）。</p>
         </div>
         <div class="choice-grid" id="choiceGrid"></div>
       </div>
     </div>
 
-    <!-- Archive Codex Modal (Zero Spoilers!) -->
+    <!-- Archive Codex Modal -->
     <div class="modal-backdrop" id="codexModal">
       <div class="codex-modal-box">
         <button class="close-x" id="btnCloseCodex">×</button>
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);font-weight:700;letter-spacing:0.08em;">SITE-09 PERMANENT ARCHIVE</div>
           <h3 style="margin:3px 0 0;font-size:17px;">站点博物档案馆（纯密教无剧透记录）</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">仅登记已收容过的异常档案与已自发试出的隐秘实验数量。所有未知交互请结合卡面密文在研究终端自由尝试。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">仅登记已收容过的异常档案与已试出的隐秘实验数量。</p>
         </div>
         <div class="codex-stats-row" id="codexStatsRow"></div>
         <div class="codex-grid" id="codexGrid"></div>
         <div class="codex-footer" id="codexFooter">
-          <span class="codex-save-status" id="codexSaveStatus">局内进度自动保存至本地</span>
+          <span class="codex-save-status" id="codexSaveStatus">自动存档：实时启用中</span>
           <div class="codex-footer-actions">
-            <button class="btn" id="btnNewRunFromCodex" title="清空当前局内进度并开启新站点（保留档案馆图鉴）">开启新局</button>
-            <button class="btn btn-danger" id="btnResetCodex" title="清空永久档案馆中的已发现异常与配方记录">重置档案馆</button>
+            <button class="btn" id="btnNewRunFromCodex">开启新局</button>
+            <button class="btn btn-danger" id="btnResetCodex">重置档案馆</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 13-Node SCP Containment Tech Tree Modal -->
+    <!-- 13-Node Tech Tree Modal -->
     <div class="modal-backdrop" id="techModal">
       <div class="tech-modal-box">
         <button class="close-x" id="btnCloseTech" aria-label="关闭">×</button>
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 CONTAINMENT R&amp;D // 异常机理逆向科技树</div>
-          <h3 style="margin:3px 0 0;font-size:18px;">基金会收容科技树（预算 ₵ + 对应谱系科研洞察双条件解锁）</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">派特工进入收容室现场巡检揭开黑条即可产出四维科研洞察；研发科技将解锁明码采购权并激活全站强被动。</p>
+          <h3 style="margin:3px 0 0;font-size:18px;">基金会收容科技树（预算 ₵ + 四维科研洞察双条件解锁）</h3>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">派特工进入收容室现场巡检揭开黑条产出洞察，点亮科技解锁高级设备与全站被动。</p>
         </div>
         <div class="tech-resources-bar" id="techResourcesBar"></div>
         <div class="tech-branches-grid" id="techBranchesGrid"></div>
@@ -212,12 +218,12 @@
       </div>
     </div>
 
-    <!-- Archive Zero Capstone Victory Modal -->
+    <!-- Capstone Victory Modal -->
     <div class="modal-backdrop" id="victoryModal">
       <div class="codex-modal-box" style="max-width:490px;text-align:center;border-color:var(--gold);">
         <div style="font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:800;letter-spacing:0.12em;">ARCHIVE ZERO // PROTOCOL ACTIVATED</div>
         <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);">零号归档协议已启动 — SITE-09 主线通关！</h2>
-        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.58;color:var(--ink-soft);">你已将四维异常机理逆向固化为人类收容基石，O5 议会正式授予你 SITE-09 终身主管权限。你可以继续进入无尽模式冲击全图鉴与更高危收容！</p>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.58;color:var(--ink-soft);">O5 议会正式授予你 SITE-09 终身主管权限。你可以继续进入无尽模式扩建更宏大的地下收容设施！</p>
         <div class="codex-stats-row" id="victoryStats"></div>
         <div style="display:flex;gap:10px;margin-top:16px;">
           <button class="btn btn-primary" id="btnContinueEndless" style="flex:1;justify-content:center;padding:10px;">进入无尽扩张模式</button>
@@ -226,17 +232,17 @@
       </div>
     </div>
 
-    <!-- Multi-Ending Site Incident Final Report Modal -->
+    <!-- 3-Ending Game Over Modal -->
     <div class="modal-backdrop" id="gameoverModal">
       <div class="codex-modal-box" style="max-width:470px;text-align:center;">
         <div style="font-family:var(--mono);font-size:11px;color:var(--stamp-red);font-weight:800;letter-spacing:0.12em;" id="gameoverKicker">CK-CLASS REALITY RESTRUCTURING</div>
         <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);" id="gameoverTitle">SITE-09 站点现实失稳结案报告</h2>
-        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.55;color:var(--ink-soft);" id="gameoverDesc">站点休谟指数归零，暖白档案蓝图已折叠入高维裂隙。所有已发现图鉴与隐秘实验次数已永久保留。</p>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.55;color:var(--ink-soft);" id="gameoverDesc"></p>
         <div class="codex-stats-row" id="gameoverStats"></div>
         <button class="btn btn-primary" id="btnRestartRun" style="margin-top:16px;width:100%;justify-content:center;padding:10px;">重启新站点（保留档案馆记录）</button>
       </div>
     </div>
 
-    <script type="module" src="./js/site-app.js"></script>
+    <script type="module" src="./js/pa-app.js"></script>
   </body>
 </html>

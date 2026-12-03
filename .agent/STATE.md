@@ -2,56 +2,55 @@
 
 ## Project
 
-ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09`) — a zero-dependency pure-frontend SCP Foundation Underground Multi-Layer Site Management strategy game styled in Risograph Archival Print (Style A), combining a 4-level architectural cross-section (`G0 / B1 / B2 / B3`) with real-time pixel corridor entities & 3-tier physical lockdowns, 4-domain anomaly research & 13-node Tech Tree, tactile foil requisition pack opening, and `1:2` 3D archival cards.
+ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09 ARCHITECT`) — a zero-dependency pure-frontend **Prison Architect × SCP Foundation** 2D top-down architectural site management game styled in Risograph Archival Print (Style A), combining a full-viewport `42×26` tilemap canvas with wall/door/room building, BFS power grids (`U` Utilities View), A\* pathfinding, physical door-bashing breach riots & generator blackouts, master `LOCKDOWN`, 13-node Tech Tree, tactile foil pack opening, and `1:2` 3D archival cards.
 
 ## Current Phase
 
-v0.8.0 Underground Multi-Layer Architectural Cross-Section (`SITE-09` vertical blueprint facility, physical elevator & corridor walking/combat, 3-tier lockdowns, bottom Tactical Hand + Staff Roster dock, full Pure SCP economy & 13-node Tech Tree).
+v0.9.0 SITE-09 ARCHITECT (Prison-Architect 2D Top-Down Canvas Simulation — full-viewport tilemap, real building & power wiring, A\* pathfinding, 4-domain breach riot AI, master Lockdown, Pure SCP economy & 13-node Tech Tree).
 
 ## Current Task
 
-Completed v0.8.0 architectural cross-section redesign (`index.html`, `css/site.css`, `js/site-sprites.js`, `js/site-app.js`), archived v0.7 tabletop to `legacy-tabletop.html`, verified live on Desktop (`1280×800`) and Mobile (`390×844`) with 0 console errors, polished bottom dock spacing, and synced `PRD.md` + `.agent/*`.
+Completed v0.9.0 full Prison-Architect 2D top-down canvas rebuild (`js/pa-world.js`, `js/pa-renderer.js`, `js/pa-app.js`, `css/pa.css`, `index.html`), archived v0.8 cross-section to `legacy-cross-section.html`, verified live on Desktop (`1280×800`) and Mobile (`390×844`) with 0 console errors, polished floor labels & mobile toolbar/camera fit, and synced docs + GitHub.
 
 ## Completed
 
-- Locked Art Direction to **Style A (Risograph Archival Print)** with 0 external images, 0 emojis (`js/sigils.js`), `96×52` concrete Containment Cell pixel art (`js/pixel-art.js`), and `1:2` 3D linen archival cards (`css/card.css`, `js/card.js`).
-- Implemented **v0.5.1 Tactile Pack-Opening Ceremony** (`js/pack.js`, full-viewport HiDPI `PackRevealFX`, swipe/tap foil tear, embossed 3D card flip, Risograph stamp slam, mobile sticky CTA).
-- Implemented **v0.7.0 / v0.7.1 Pure SCP Frontier Site Management**: single Budget `₵`, 4-domain 13-node Tech Tree (`R1–R3`, `M1–M3`, `C1–C3`, `F1–F3`, Capstone `Z0` → Victory / Endless), 16 Pure-Cultist zero-spoiler recipes, modal auto-pause & directive queueing, and archived the v0.7.1 tabletop at `legacy-tabletop.html`.
-- Implemented **v0.8.0 Underground Multi-Layer Architectural Cross-Section (Option A)**:
-  - **4-Layer Vertical Blueprint (`G0 / B1 / B2 / B3`)**: `G0` Surface Command & Logistics Deck (O5 pack lift, elevator machine room, Rest Bay, Direct Procurement, lobby corridor), `B1` Observation Deck, `B2` Double-Lead Isolation, and expandable `B3` Deep Abyss (`₵180`, `+25%` WAW/ALEPH stipends, heavy doors).
-  - **Live Corridor Pixel Simulation (`js/site-sprites.js`, `js/site-app.js`)**: Real-time walking personnel (`Agent`, `D-Class`, `MTF`), animated vertical elevator cab, 5s chamber fieldwork dispatch, and 4-domain corridor breaches (`Entity` door/neighbor bashing, `Reality` shockwaves knocking equipment offline, `Memetic` corridor glitch & SAN drain, `Antimeme` cloaked prowling needing W-Class Mnestics sonar wave) with suppression beams & realistic casualties.
-  - **3-Tier Physical Lockdowns**: Level 1 Chamber Airlock Seal (`doorHp`), Level 2 Corridor Bulkhead Blast Gates (`left`/`right` steel hazard doors with `hp`), Level 3 Floor Elevator Shaft Lockdown (`₵40`, `20s`, physically blocks cross-floor breaches & elevator transit).
-  - **Bottom Tactical Hand & Staff Dock + Command Terminal (`研究/外交`)**: Clean click-to-dispatch / click-to-deploy hand bar, pack-to-chamber placement flow, `1:2` 3D Card Inspector drawer, and mid-run `localStorage` auto-save/resume (`archive_zero_site_v8`) + Codex 2-click reset.
-  - **Live Verified (`1280×800` & `390×844`)**: 0 console/runtime errors, zero overflow on desktop and mobile, verified elevator fieldwork, all 3 lockdown tiers, foil pack → chamber placement, Research/Ops terminal, and 3D Inspector.
+- Locked Style A mineral-archival palette, 0 external images, 0 emojis (`js/sigils.js`), `96×52` concrete cell dioramas (`js/pixel-art.js`), `1:2` 3D linen archival cards (`css/card.css`, `js/card.js`), and v0.5.1 Tactile Foil Pack Tearing Ceremony (`js/pack.js`).
+- Preserved v0.7.1 freeform tabletop (`legacy-tabletop.html`) and v0.8.1 cross-section (`legacy-cross-section.html`) cleanly as archived prototypes.
+- Implemented **v0.9.0 SITE-09 ARCHITECT (Prison Architect × SCP Foundation)**:
+  - **Full-Viewport 2D Top-Down Tilemap (`js/pa-world.js`, `js/pa-renderer.js`)**: `42×26` tile world with pre-built SITE-09 underground floorplan (Power Station, Security Hub, Psych Ward with 2 beds, West Wing B1 4 cells + powered SRA, East Wing B2 4 Lead-Shielded Isolation cells, Remote Bulkhead chokepoints, Entrance Airlock, and South Expansion Bedrock), 3D-extruded walls with southern drop-shadows, animated sliding doors, and top-down round-headed characters & SCP entities.
+  - **Real Building, Zoning & Utilities View (`U`)**: Paint walls, excavate bedrock, lay Lead-Shielded flooring, install Standard/Blast/Powered Remote doors, flood-fill zone new Containment Cells, wire Power Cables from Generators to Remote Bulkheads/SRA/Faraday, and toggle the indigo blueprint Utilities overlay.
+  - **A\* Pathfinding, 4-Domain Breach Riots & Master `LOCKDOWN` (`js/pa-app.js`)**: Staff navigate via A\* for 5s fieldwork, auto-rest at Medical Beds when low SAN, and intercept breaches with combat beams. Breached anomalies physically bash doors (`hp` + sparks); Reality breaches sabotage Generators causing site-wide blackouts that fail-open Remote Bulkheads; Entity breaches smash neighboring cell doors; Antimeme breaches cloak until W-Class Mnestics sonar pulse reveals them.
+  - **Integrated Progression**: Minimal floating HUD + compact bottom category toolbar (`选择 / 建造墙门 / 设施管网 / 编制征召 / 战术协议`), `调拨包` Foil Pack modal → 2D map cell placement, Right `1:2` 3D Inspector with 1-click fieldwork dispatch, 13-node Tech Tree, 16 Pure-Cultist hidden recipes (`研究/外交`), mid-run auto-save/resume (`archive_zero_pa_v9`), and 3 endings.
+  - **Live Verified (`1280×800` & `390×844`)**: 0 console/runtime errors, 0 horizontal overflow, verified Utilities overlay, A\* fieldwork (`+₵45`, `+1` insight), build flyout, master Lockdown, and Foil Pack → cell placement.
 
 ## Current Problem
 
-- None (all static `node --check`, zero-emoji, desktop `1280×800`, and mobile `390×844` visual/functional checks passed).
+- None (all static `node --check`, 0-emoji, desktop `1280×800`, and mobile `390×844` checks passed).
 
 ## Current Implementation
 
-- **Primary Entry**: `index.html` → ES module `js/site-app.js` + `js/site-sprites.js` + `css/site.css`, served via `node server.mjs` (`http://127.0.0.1:5178/`).
+- **Primary Entry**: `index.html` → ES module `js/pa-app.js` + `js/pa-world.js` + `js/pa-renderer.js` + `css/pa.css`, served via `node server.mjs` (`http://127.0.0.1:5178/`).
 - **Registries (6)**: `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`.
-- **Persistence**: `archive_zero_meta_v3` (permanent Codex/discoveries) and `archive_zero_site_v8` (mid-run facility auto-save/resume).
-- **Archived Prototypes**: `legacy-tabletop.html` (v0.7.1 freeform tabletop), `legacy-layouts.html`, `js/app.js`, `js/diorama.js`.
+- **Persistence**: `archive_zero_meta_v3` (permanent Codex) and `archive_zero_pa_v9` (mid-run Prison-Architect world auto-save/resume).
+- **Archived Prototypes**: `legacy-cross-section.html`, `legacy-tabletop.html`, `legacy-layouts.html`, `js/app.js`, `js/diorama.js`.
 
 ## Current Decision
 
-- Locked **v0.8.0 Underground Multi-Layer Architectural Cross-Section (Option A)** as primary entry (`index.html`), preserving Style A Risograph Print, 0 images, 0 emojis, pure zero-dependency ESM, Pure SCP economy, and 13-node Tech Tree (see `.agent/DECISIONS.md` #8).
+- Locked **v0.9.0 Prison-Architect 2D Top-Down Canvas Architecture** as primary entry (`index.html`), replacing DOM-box panels with a pure 60fps tilemap canvas world (see `.agent/DECISIONS.md` #9).
 
 ## Next Actions
 
-1. Live playtest full multi-cycle breach combat & cross-floor elevator hijack scenarios (Entity door-bash domino cascade, Antimeme cloaked corridor reveal, MTF suppression, B3 Abyss excavation).
-2. Add corridor drag-and-drop support from Tactical Hand cards onto chambers/wings alongside click-to-deploy, plus floating `+₵` / `洞察+1` popups directly over chambers on fieldwork completion.
+1. Live playtest extended breach riots & blackout cascades (Reality anomaly destroying Generator → Remote Bulkheads failing open → Entity chain breakouts → MTF suppression).
+2. Add Patrol Route waypoints (`巡逻路线` tool like Prison Architect), CCTV Cameras + Security Monitor room, and Construction Worker/Engineer visual building animation.
 3. Expand anomaly roster (25+ across 4 domains) & add GoI periodic events via `eventBus`.
 
 ## Important Constraints
 
 - Pure zero-dependency native ES Modules unless user explicitly approves introducing a bundler (`待确认`).
-- Zero emojis and zero external image files; all icons via `js/sigils.js`, all art via `js/pixel-art.js` / `js/site-sprites.js` / `js/pack.js`.
+- Zero emojis and zero external image files; all icons via `js/sigils.js`, all world rendering via `<canvas>` (`js/pa-renderer.js`, `js/pixel-art.js`, `js/pack.js`).
 - Keep `.card-face` as the `inline-size` query container for `1:2` archival cards.
-- Preserve `legacy-tabletop.html`, `legacy-layouts.html`, `js/app.js`, and `js/diorama.js` untouched unless user asks to remove legacy prototypes.
+- Preserve archived legacy prototypes untouched unless user asks to remove them.
 
 ## Last Updated
 
-2026-12-03 11:25
+2026-12-03 16:09
