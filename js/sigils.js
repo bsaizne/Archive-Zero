@@ -48,6 +48,17 @@ export const SIGILS = {
   split: `<svg ${SVG_BASE}><path d="M16 4h4v4M14 10l6-6M8 4H4v4M10 10L4 4M12 20v-7"/></svg>`,
   check: `<svg ${SVG_BASE}><polyline points="5,12.5 10,17.5 19,7"/></svg>`,
   close: `<svg ${SVG_BASE}><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  tidy: `<svg ${SVG_BASE}><rect x="3.5" y="4" width="7" height="7" rx="1"/><rect x="13.5" y="4" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="1"/></svg>`,
+  reset: `<svg ${SVG_BASE}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>`,
+  door: `<svg ${SVG_BASE}><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M12 3v18"/><circle cx="9.5" cy="12" r="0.9" fill="currentColor"/><circle cx="14.5" cy="12" r="0.9" fill="currentColor"/></svg>`,
+  lock: `<svg ${SVG_BASE}><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg>`,
+  unlock: `<svg ${SVG_BASE}><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.6"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg>`,
+  elevator: `<svg ${SVG_BASE}><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9.5 10l2.5-3 2.5 3M9.5 14l2.5 3 2.5-3"/></svg>`,
+  bulkhead: `<svg ${SVG_BASE}><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16M9 3v18M15 3v18" stroke-width="1.2"/></svg>`,
+  wrench: `<svg ${SVG_BASE}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.8-2.8 2.2-2.6z"/></svg>`,
+  upgrade: `<svg ${SVG_BASE}><path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/><path d="M6 20h12"/></svg>`,
+  rest: `<svg ${SVG_BASE}><path d="M4 12h4l2-4 3 8 2-4h5"/></svg>`,
+  dispatch: `<svg ${SVG_BASE}><path d="M5 12h12M13 6l6 6-6 6"/></svg>`,
 };
 
 export function sigil(name, cls = 'sigil-ico') {

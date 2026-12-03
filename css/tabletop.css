@@ -192,18 +192,18 @@ body::before {
 .cycle-progress-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
+  gap: 5px;
+  padding: 2.5px 7px;
   border-radius: 7px;
   background: rgba(34, 27, 37, 0.06);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink);
   white-space: nowrap;
 }
 
 .cycle-bar-track {
-  width: 68px;
+  width: 46px;
   height: 6px;
   border-radius: 99px;
   background: rgba(34, 27, 37, 0.15);
@@ -852,8 +852,34 @@ body::before {
 }
 
 .bp-sector.sector-lockdown {
-  border-color: #1f6d78 !important;
-  box-shadow: inset 0 0 0 2px rgba(31, 109, 120, 0.35), 0 0 18px rgba(31, 109, 120, 0.2);
+  border-color: #1b6d75 !important;
+  border-width: 2.5px;
+  box-shadow: inset 0 0 0 2px rgba(27, 109, 117, 0.32), 0 0 22px rgba(27, 109, 117, 0.24);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(27, 109, 117, 0.07) 0 10px,
+      rgba(251, 249, 244, 0.36) 10px 22px
+    );
+}
+
+.bp-sector.sector-lockdown::after {
+  content: "LOCKDOWN SEALED // 紧急防爆闸已封锁 · 阻断跨翼连锁突破";
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: rgba(24, 96, 104, 0.9);
+  color: #f4fbfb;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(20, 75, 82, 0.28);
 }
 
 .wing-controls {
@@ -918,12 +944,28 @@ body::before {
   color: var(--ink);
   font-size: 9.5px;
   font-weight: 800;
-  padding: 4px 6px;
+  padding: 5px 6px;
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   transition: border-color 0.14s, background 0.14s, transform 0.12s;
+}
+
+.b3-proc-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--mono);
+  font-size: 9px;
+  flex-shrink: 0;
+}
+
+.b3-proc-upkeep {
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--stamp-red);
+  opacity: 0.85;
 }
 
 .b3-proc-btn:hover:not(:disabled) {
@@ -1094,10 +1136,10 @@ body::before {
 .tech-modal-box {
   position: relative;
   width: min(1040px, 95vw);
-  max-height: 90dvh;
+  max-height: 92dvh;
   overflow-y: auto;
   border-radius: 20px;
-  padding: 20px 22px 22px;
+  padding: 18px 22px 24px;
   background: var(--bg);
   background-image:
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
@@ -1107,7 +1149,15 @@ body::before {
   box-shadow: 0 28px 72px rgba(18, 12, 26, 0.5);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
+}
+
+.tech-modal-box .close-x {
+  position: sticky;
+  top: 0;
+  align-self: flex-end;
+  margin-bottom: -36px;
+  z-index: 6;
 }
 
 .tech-resources-bar {
@@ -1179,17 +1229,25 @@ body::before {
 }
 
 .tech-node-card.is-locked {
-  opacity: 0.72;
+  opacity: 0.86;
 }
 
-.tech-node-top {
+.tech-node-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 12px;
+}
+
+.tech-node-code {
+  font-family: var(--mono);
+  font-size: 10px;
   font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(34, 27, 37, 0.08);
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .tech-node-cost {
@@ -1197,18 +1255,27 @@ body::before {
   font-size: 9.5px;
   font-weight: 800;
   color: var(--bronze);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tech-node-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.28;
 }
 
 .tech-node-desc {
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.42;
   color: var(--ink-soft);
 }
 
 .tech-node-btn {
-  margin-top: 2px;
+  margin-top: auto;
   width: 100%;
-  border: 1px solid rgba(34, 27, 37, 0.2);
+  border: 1px solid rgba(34, 27, 37, 0.22);
   background: var(--paper);
   color: var(--ink);
   font-size: 11px;
@@ -1232,8 +1299,15 @@ body::before {
 }
 
 .tech-node-btn:disabled:not(.done) {
-  opacity: 0.55;
+  opacity: 1;
+  background: #ede6d8;
+  color: #5b5246;
+  border-color: rgba(34, 27, 37, 0.22);
   cursor: not-allowed;
+}
+
+.tech-capstone-wrap {
+  padding-bottom: 4px;
 }
 
 .tech-capstone-card {
@@ -1412,6 +1486,60 @@ body::before {
   opacity: 0.68;
 }
 
+/* v0.7.1 Breach Cascade Shock Lines & Wing Lockdown Seal Bar */
+.breach-shock-line {
+  fill: none;
+  stroke: #b52424;
+  stroke-width: 3;
+  stroke-dasharray: 8 4 2 4;
+  stroke-linecap: round;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 3px rgba(181, 36, 36, 0.55));
+  animation: breachShockFlow 0.45s linear infinite;
+}
+
+.breach-shock-line.core-dark {
+  stroke: #22141c;
+  stroke-width: 5.2;
+  stroke-dasharray: 10 6;
+  opacity: 0.55;
+  filter: none;
+}
+
+.breach-threat-line {
+  fill: none;
+  stroke: #a62b2b;
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+  opacity: 0.68;
+  animation: tetherFlow 0.9s linear infinite;
+}
+
+.breach-pulse-ring {
+  fill: rgba(181, 36, 36, 0.08);
+  stroke: rgba(181, 36, 36, 0.72);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+  animation: breachRingPulse 1.3s ease-in-out infinite;
+}
+
+.lockdown-seal-bar {
+  fill: rgba(24, 102, 110, 0.92);
+  stroke: #e4f5f5;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 6px rgba(20, 75, 82, 0.35));
+}
+
+@keyframes breachShockFlow {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes breachRingPulse {
+  0%, 100% { opacity: 0.85; stroke-width: 2; }
+  50% { opacity: 0.38; stroke-width: 3.4; }
+}
+
 @keyframes tetherFlow {
   from { stroke-dashoffset: 22; }
   to { stroke-dashoffset: 0; }
@@ -1422,25 +1550,25 @@ body::before {
    ========================================================= */
 .hud-bar {
   position: fixed;
-  top: 10px;
-  left: 12px;
-  right: 12px;
+  top: 8px;
+  left: 10px;
+  right: 10px;
   z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
   pointer-events: none;
-  gap: 8px;
+  gap: 6px;
 }
 
 .hud-cluster {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border-radius: 12px;
-  background: rgba(246, 241, 230, 0.92);
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 11px;
+  background: rgba(246, 241, 230, 0.93);
   border: 1px solid rgba(34, 27, 37, 0.14);
   box-shadow: 0 6px 20px rgba(34, 27, 37, 0.1);
   backdrop-filter: blur(8px);
@@ -1448,13 +1576,13 @@ body::before {
 }
 
 .hud-brand {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: -0.02em;
   display: flex;
   align-items: baseline;
-  gap: 4px;
-  padding-right: 6px;
+  gap: 3px;
+  padding-right: 5px;
   border-right: 1px solid rgba(34, 27, 37, 0.12);
   white-space: nowrap;
 }
@@ -1482,9 +1610,9 @@ body::before {
   background: transparent;
   color: rgba(245, 238, 225, 0.72);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 3.5px 7px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -1508,12 +1636,12 @@ body::before {
 
 .hud-stat {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink-soft);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
+  gap: 3.5px;
+  padding: 2.5px 5.5px;
   border-radius: 6px;
   background: rgba(34, 27, 37, 0.055);
   white-space: nowrap;
@@ -1524,9 +1652,9 @@ body::before {
 .hud-btn {
   appearance: none;
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 5px 9px;
+  padding: 4.5px 7.5px;
   border-radius: 8px;
   border: 1px solid rgba(34, 27, 37, 0.16);
   background: var(--paper-pure);
@@ -1535,7 +1663,7 @@ body::before {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   transition: transform 0.12s var(--ease), box-shadow 0.15s;
 }
 
@@ -1677,6 +1805,30 @@ body::before {
 .codex-item.locked {
   opacity: 0.56;
   border-style: dashed;
+}
+
+.codex-footer {
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(33, 28, 34, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.codex-save-status {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.codex-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* 4-Pack Tactical Requisition Modal & 3-Choose-1 Blind-Quote Ritual */
@@ -1869,13 +2021,14 @@ body::before {
   }
 }
 
-/* Bottom-Left Compact Site Ticker Log */
+/* Bottom-Right Compact Site Ticker Log on Desktop (never covers B3 Rest/Procurement!) */
 .desk-ticker {
   position: fixed;
-  left: 14px;
+  right: 14px;
+  left: auto;
   bottom: 14px;
   z-index: 22;
-  width: 340px;
+  width: 320px;
   max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
@@ -1885,17 +2038,24 @@ body::before {
 
 .ticker-item {
   pointer-events: auto;
+  cursor: pointer;
   padding: 6px 10px;
   border-radius: 9px;
-  background: rgba(246, 241, 230, 0.92);
+  background: rgba(246, 241, 230, 0.94);
   border: 1px solid rgba(34, 27, 37, 0.14);
   border-left: 3px solid var(--gold);
-  box-shadow: 0 4px 14px rgba(34, 27, 37, 0.1);
-  font-size: 11.5px;
+  box-shadow: 0 4px 14px rgba(34, 27, 37, 0.12);
+  font-size: 11px;
   line-height: 1.38;
   color: var(--ink);
   backdrop-filter: blur(6px);
   animation: tickerIn 0.25s var(--ease);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.ticker-item.is-fading {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .ticker-item.warn {
@@ -2791,6 +2951,7 @@ body::before {
 
   .desk-ticker {
     left: max(8px, env(safe-area-inset-left));
+    right: auto;
     bottom: max(40px, calc(env(safe-area-inset-bottom) + 36px));
     width: auto;
     max-width: calc(100vw - 68px);
@@ -2934,11 +3095,14 @@ body::before {
 
   .hud-cluster {
     padding: 4px 5px;
-    gap: 4px;
+    gap: 3px;
+    overflow-x: visible;
+    flex-wrap: wrap;
   }
 
   .hud-cluster:first-child {
-    gap: 3px;
+    gap: 3px 4px;
+    justify-content: flex-start;
   }
 
   .time-controls {
@@ -2948,13 +3112,13 @@ body::before {
 
   .time-btn {
     padding: 3px 5px;
-    font-size: 10px;
+    font-size: 9.5px;
   }
 
   .cycle-progress-pill {
-    padding: 2px 5px;
-    font-size: 10px;
-    gap: 4px;
+    padding: 2px 4px;
+    font-size: 9.5px;
+    gap: 3px;
   }
 
   .cycle-bar-track {
@@ -2963,13 +3127,13 @@ body::before {
 
   .hud-stat {
     padding: 2px 4px;
-    font-size: 10px;
-    gap: 3px;
+    font-size: 9.5px;
+    gap: 2.5px;
   }
 
   .hud-btn {
     padding: 4px 6px;
-    font-size: 10.5px;
+    font-size: 10px;
     gap: 3px;
   }
 

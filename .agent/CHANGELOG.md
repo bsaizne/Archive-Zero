@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-03
+
+### v0.8.0 Underground Multi-Layer Architectural Cross-Section (Option A)
+- **Primary Stage Redesign**: Upgraded `index.html` from the flat freeform card tabletop to an adaptive full-viewport 4-level Underground Architectural Cross-Section (`G0 / B1 / B2 / B3`) powered by `js/site-app.js`, `js/site-sprites.js`, and `css/site.css`, preserving the v0.7.1 tabletop intact at `legacy-tabletop.html`.
+- **Live Pixel Corridor Simulation & 3-Tier Physical Lockdowns**: Added procedural corridor rendering (`js/site-sprites.js`) with walking personnel (`Agent`, `D-Class`, `MTF`), animated vertical central elevator cab, 5s chamber fieldwork dispatch, and 4-domain corridor breach rampages (`Entity` door/neighbor bashing, `Reality` equipment-shocking waves, `Memetic` corridor glitch & SAN drain, `Antimeme` cloaked prowling needing W-Class Mnestics sonar pulse) with tactical suppression combat beams. Implemented Level 1 Chamber Airlock Seal (`doorHp`), Level 2 Corridor Bulkhead Blast Gates (`left`/`right`), and Level 3 Floor Elevator Shaft Lockdown (`₵40`, `20s`).
+- **Tactical Hand & Command Terminal**: Added bottom `SITE STAFF` + `TACTICAL HAND` dock for zero-friction click-to-dispatch / click-to-deploy gameplay, pack-to-chamber placement banner, `研究/外交` Command Terminal preserving all 16 Pure-Cultist hidden recipes, mid-run auto-save/resume (`archive_zero_site_v8`), and Codex 2-click reset.
+- **v0.7.1 Tabletop Polish (retained in `legacy-tabletop.html`)**: Fixed HUD right-edge clipping on `1280×800` & `390×844`, moved desktop ticker to bottom-right with auto-dismiss, added modal auto-pause & cycle directive queueing, 2-line Tech Tree node headers, SVG breach shock lines + lockdown seal bar, and auto-tidy/save/resume.
+- **Verification**: Passed `node --check` on all JS/MJS files, 0-emoji check, and live browser playtests on Desktop (`1280×800`) and Mobile (`390×844`) with 0 console/runtime errors and 0 horizontal overflow. Synced `PRD.md`, `.agent/DECISIONS.md` (#8), `.agent/STATE.md`, and `.agent/TODO.md`.
+
 ## 2026-12-02
 
 ### v0.5 Core Loop & Scheme A Tabletop Redesign (Dual-Wing Layout + Decoupled Economy + Auto-Breach)

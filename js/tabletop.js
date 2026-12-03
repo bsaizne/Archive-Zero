@@ -42,6 +42,7 @@ const $ = (id) => document.getElementById(id);
 const WEATHER_ORDER = ['clear', 'dusk', 'rain', 'aurora', 'embers'];
 const RING_CIRC = 2 * Math.PI * 56;
 const META_KEY = 'archive_zero_meta_v3';
+const RUN_SAVE_KEY = 'archive_zero_run_v7';
 
 /* Lightweight Extensible Event Bus for Future Mod/GoI/Event Plugins */
 export const eventBus = {
@@ -125,7 +126,12 @@ const state = {
   panning: null,
   // Pack opening session state & per-cycle shelf inventory
   activePackSession: null,
+  pendingMandatoryChoice: false,
   shelfStock: {},
+  breachShocks: [],
+  codexResetArmed: false,
+  newRunArmed: false,
+  lastSavedAt: null,
   tickers: [],
   spatial: {
     links: [],
@@ -259,12 +265,146 @@ function updateArchiveHUD() {
   updateEconomyHUD();
 }
 
-function pushTicker(text, type = 'info') {
-  state.tickers.unshift({ id: uid('tk'), text, type });
-  if (state.tickers.length > 2) state.tickers.pop();
-  $('deskTicker').innerHTML = state.tickers
-    .map((t) => `<div class="ticker-item ${t.type}">${t.text}</div>`)
+function renderTickersDOM() {
+  const container = $('deskTicker');
+  if (!container) return;
+  container.innerHTML = state.tickers
+    .map((t) => `<div class="ticker-item ${t.type}" data-tk-id="${t.id}" title="点击关闭通知">${t.text}</div>`)
     .join('');
+  container.querySelectorAll('.ticker-item').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismissTicker(el.dataset.tkId);
+    });
+  });
+}
+
+function dismissTicker(id) {
+  const idx = state.tickers.findIndex((t) => t.id === id);
+  if (idx === -1) return;
+  const item = state.tickers[idx];
+  if (item._timer) clearTimeout(item._timer);
+  state.tickers.splice(idx, 1);
+  renderTickersDOM();
+}
+
+function pushTicker(text, type = 'info') {
+  const id = uid('tk');
+  const duration = type === 'warn' ? 8200 : 5600;
+  const item = { id, text, type, _timer: null };
+  item._timer = setTimeout(() => {
+    const el = document.querySelector(`.ticker-item[data-tk-id="${id}"]`);
+    if (el) {
+      el.classList.add('is-fading');
+      setTimeout(() => dismissTicker(id), 260);
+    } else {
+      dismissTicker(id);
+    }
+  }, duration);
+  state.tickers.unshift(item);
+  while (state.tickers.length > 2) {
+    const dropped = state.tickers.pop();
+    if (dropped?._timer) clearTimeout(dropped._timer);
+  }
+  renderTickersDOM();
+}
+
+/* =========================================================
+   MID-RUN AUTO-SAVE & RESUME (localStorage)
+   ========================================================= */
+let runSaveTimer = null;
+
+function clearRunState() {
+  if (runSaveTimer) {
+    clearTimeout(runSaveTimer);
+    runSaveTimer = null;
+  }
+  state.lastSavedAt = null;
+  try {
+    localStorage.removeItem(RUN_SAVE_KEY);
+  } catch {}
+}
+
+function saveRunStateNow() {
+  if (state.gameOver) return;
+  try {
+    const snapshot = {
+      version: 7,
+      savedAt: Date.now(),
+      cycle: state.cycle,
+      cycleElapsed: state.cycleElapsed,
+      funds: state.funds,
+      hume: state.hume,
+      kclassLeft: state.kclassLeft,
+      insights: state.insights,
+      unlockedTechs: Array.from(state.unlockedTechs),
+      wings: state.wings,
+      restBay: state.restBay,
+      cards: state.cards,
+      verbs: state.verbs,
+      fieldworks: state.fieldworks,
+      breaches: state.breaches,
+      warningLockedThisCycle: Array.from(state.warningLockedThisCycle),
+      consecutiveDeficits: state.consecutiveDeficits,
+      victoryShown: state.victoryShown,
+      endlessMode: state.endlessMode,
+      recruitCounter: state.recruitCounter,
+      breachesSuppressedThisRun: state.breachesSuppressedThisRun,
+      shelfStock: state.shelfStock,
+    };
+    localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(snapshot));
+    state.lastSavedAt = snapshot.savedAt;
+  } catch {}
+}
+
+function scheduleRunSave() {
+  if (state.gameOver) return;
+  if (runSaveTimer) clearTimeout(runSaveTimer);
+  runSaveTimer = setTimeout(() => {
+    runSaveTimer = null;
+    saveRunStateNow();
+  }, 240);
+}
+
+function tryRestoreRunState() {
+  try {
+    const raw = localStorage.getItem(RUN_SAVE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    if (!saved || saved.version !== 7 || !Array.isArray(saved.cards) || saved.cards.length === 0) return false;
+    state.cycle = Number(saved.cycle || 1);
+    state.cycleElapsed = Number(saved.cycleElapsed || 0);
+    state.funds = Number(saved.funds ?? SCP_ECONOMY.initialFunds);
+    state.hume = Number(saved.hume ?? 0.96);
+    state.kclassLeft = typeof saved.kclassLeft === 'number' ? saved.kclassLeft : null;
+    state.insights = {
+      reality: Number(saved.insights?.reality || 0),
+      memetic: Number(saved.insights?.memetic || 0),
+      antimeme: Number(saved.insights?.antimeme || 0),
+      entity: Number(saved.insights?.entity || 0),
+    };
+    state.unlockedTechs = new Set(Array.isArray(saved.unlockedTechs) ? saved.unlockedTechs : []);
+    state.wings = saved.wings?.B1 && saved.wings?.B2 ? saved.wings : createInitialWings();
+    state.restBay = saved.restBay ? { agentCard: saved.restBay.agentCard || null, damaged: Boolean(saved.restBay.damaged) } : { agentCard: null, damaged: false };
+    state.cards = saved.cards;
+    state.verbs = Array.isArray(saved.verbs) && saved.verbs.length >= 2 ? saved.verbs : createInitialVerbs();
+    state.fieldworks = Array.isArray(saved.fieldworks) ? saved.fieldworks : [];
+    state.breaches = Array.isArray(saved.breaches) ? saved.breaches : [];
+    state.warningLockedThisCycle = new Set(Array.isArray(saved.warningLockedThisCycle) ? saved.warningLockedThisCycle : []);
+    state.consecutiveDeficits = Number(saved.consecutiveDeficits || 0);
+    state.victoryShown = Boolean(saved.victoryShown);
+    state.endlessMode = Boolean(saved.endlessMode);
+    state.recruitCounter = Number(saved.recruitCounter || 0);
+    state.breachesSuppressedThisRun = Number(saved.breachesSuppressedThisRun || 0);
+    state.shelfStock = saved.shelfStock && typeof saved.shelfStock === 'object' ? saved.shelfStock : {};
+    state.lastSavedAt = Number(saved.savedAt || Date.now());
+    state.cards.forEach((c) => {
+      if (c.kind === 'personnel') ensureCardSan(c);
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /* =========================================================
@@ -560,20 +700,89 @@ function verbCanAcceptCard(verb, card) {
   return verb.slots.some((s) => !s.card && cardMatchesSlot(card, s));
 }
 
-function findOpenSpotNear(cx, cy) {
-  for (let ring = 0; ring < 18; ring++) {
-    const angle = ring * 1.15;
-    const dist = 142 + ring * 26;
-    const tx = snapGrid(Math.max(200, Math.min(2600, cx + Math.cos(angle) * dist)));
-    const ty = snapGrid(Math.max(200, Math.min(1700, cy + Math.sin(angle) * dist)));
-    const overlapsCard = state.cards.some((c) => Math.abs(c.x - tx) < 126 && Math.abs(c.y - ty) < 156);
-    const overlapsVerb = state.verbs.some((v) => Math.abs(v.x - tx) < 126 && Math.abs(v.y - ty) < 126);
-    if (!overlapsCard && !overlapsVerb) return { x: tx, y: ty };
-  }
-  return { x: snapGrid(cx + 150), y: snapGrid(cy) };
+const SECTOR_PLACE_BOXES = {
+  B1: { minX: 210, maxX: 590, minY: 212, maxY: 284 },
+  B2: { minX: 782, maxX: 1162, minY: 212, maxY: 284 },
+  B3: { minX: 690, maxX: 1164, minY: 688, maxY: 696 },
+};
+
+function isSpotBlocked(tx, ty) {
+  const overlapsCard = state.cards.some((c) => Math.abs(c.x - tx) < 134 && Math.abs(c.y - ty) < 168);
+  if (overlapsCard) return true;
+  const overlapsVerb = state.verbs.some((v) => Math.abs(v.x - tx) < 134 && Math.abs(v.y - ty) < 138);
+  if (overlapsVerb) return true;
+  // Avoid overlapping B3 Rest Bay + Procurement Panel (x: 192..684, y: 652..874)
+  if (tx < 678 && tx + 136 > 192 && ty < 874 && ty + 178 > 652) return true;
+  // Avoid overlapping Top Pack Shelf (y: 44..160)
+  if (ty < 164 && ty + 178 > 44 && tx < 1316 && tx + 136 > 186) return true;
+  return false;
 }
 
-function spawnOrStackCard(cardSpec, nearX, nearY) {
+function inferPreferredSector(cardSpec) {
+  if (!cardSpec) return null;
+  if (cardSpec.kind === 'anomaly') {
+    const ad = cardSpec.anomalyData;
+    const preferB2 = ad?.metaTrait === 'memetic' || ad?.tier === 'WAW' || ad?.tier === 'ALEPH';
+    return preferB2 ? 'B2' : 'B1';
+  }
+  if (cardSpec.kind === 'protocol' && cardSpec.radius) return 'B1';
+  if (cardSpec.kind === 'personnel' || cardSpec.kind === 'protocol' || cardSpec.kind === 'ego' || cardSpec.kind === 'pouch' || cardSpec.kind === 'clue') {
+    return 'B3';
+  }
+  return null;
+}
+
+function findOpenSpotNear(cx, cy, preferredSector = null) {
+  // 1. Prefer clean slots inside the target home sector first (never straddling borders or Verbs!)
+  const sectorOrder = preferredSector === 'B1'
+    ? ['B1', 'B2']
+    : preferredSector === 'B2'
+      ? ['B2', 'B1']
+      : preferredSector === 'B3'
+        ? ['B3']
+        : [];
+
+  for (const secKey of sectorOrder) {
+    const box = SECTOR_PLACE_BOXES[secKey];
+    if (!box) continue;
+    const candidates = [];
+    for (let y = box.minY; y <= box.maxY; y += 36) {
+      for (let x = box.minX; x <= box.maxX; x += 144) {
+        const sx = snapGrid(x);
+        const sy = snapGrid(y);
+        if (!isSpotBlocked(sx, sy)) {
+          candidates.push({ x: sx, y: sy, d: Math.hypot(sx - cx, sy - cy) });
+        }
+      }
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => a.d - b.d);
+      return { x: candidates[0].x, y: candidates[0].y };
+    }
+  }
+
+  // 2. Fallback: clean staging row just below B3 if B3 is full, or radial search avoiding Verbs/Panels
+  if (preferredSector === 'B3') {
+    for (let x = 690; x <= 1220; x += 144) {
+      const sx = snapGrid(x);
+      const sy = snapGrid(882);
+      if (!isSpotBlocked(sx, sy)) return { x: sx, y: sy };
+    }
+  }
+
+  for (let ring = 0; ring < 20; ring++) {
+    const angle = ring * 1.15;
+    const dist = 144 + ring * 28;
+    const tx = snapGrid(Math.max(200, Math.min(2600, cx + Math.cos(angle) * dist)));
+    const ty = snapGrid(Math.max(204, Math.min(1700, cy + Math.sin(angle) * dist)));
+    // Keep away from Operations Deck verb band unless explicitly targeted
+    if (ty > 436 && ty < 638 && tx > 480 && tx < 1120) continue;
+    if (!isSpotBlocked(tx, ty)) return { x: tx, y: ty };
+  }
+  return { x: snapGrid(cx + 150), y: snapGrid(Math.max(212, cy)) };
+}
+
+function spawnOrStackCard(cardSpec, nearX, nearY, preferredSector = null) {
   if (cardSpec.stackable && cardSpec.stackKey) {
     const existing = state.cards.find((c) => c.stackable && c.stackKey === cardSpec.stackKey);
     if (existing) {
@@ -582,7 +791,8 @@ function spawnOrStackCard(cardSpec, nearX, nearY) {
       return existing;
     }
   }
-  const pos = findOpenSpotNear(nearX, nearY);
+  const sec = preferredSector || inferPreferredSector(cardSpec);
+  const pos = findOpenSpotNear(nearX, nearY, sec);
   const created = {
     id: uid('card'),
     count: 1,
@@ -595,6 +805,76 @@ function spawnOrStackCard(cardSpec, nearX, nearY) {
   state.cards.push(created);
   renderCards();
   return created;
+}
+
+/* One-Click Auto-Tidy: Merge loose stacks & align cards neatly by B1 / B2 / B3 */
+function autoTidyDesk() {
+  // 1. Merge any duplicate stackable cards
+  const merged = [];
+  state.cards.forEach((c) => {
+    if (c.stackable && c.stackKey) {
+      const mate = merged.find((m) => m.stackable && m.stackKey === c.stackKey);
+      if (mate) {
+        mate.count += c.count || 1;
+        return;
+      }
+    }
+    merged.push(c);
+  });
+  state.cards = merged;
+
+  const b1Items = [];
+  const b2Items = [];
+  const b3Items = [];
+  const fearItems = [];
+
+  state.cards.forEach((c) => {
+    if (c.kind === 'anomaly') {
+      const ad = c.anomalyData;
+      const toB2 = ad?.metaTrait === 'memetic' || ad?.tier === 'WAW' || ad?.tier === 'ALEPH';
+      (toB2 ? b2Items : b1Items).push(c);
+    } else if (c.kind === 'protocol' && c.radius) {
+      // Faraday goes to B2 if memetic anomalies exist there, otherwise next to anomalies
+      if (c.protoId === 'faraday' && b2Items.length > 0) b2Items.push(c);
+      else b1Items.push(c);
+    } else if (c.kind === 'fear') {
+      fearItems.push(c);
+    } else {
+      b3Items.push(c);
+    }
+  });
+
+  // Sort B3 nicely: personnel -> consumables -> ego -> pouches -> clues
+  const b3Rank = (c) => (c.kind === 'personnel' ? 1 : c.kind === 'ego' ? 2 : c.kind === 'protocol' ? 3 : c.kind === 'pouch' ? 4 : 5);
+  b3Items.sort((a, b) => b3Rank(a) - b3Rank(b));
+
+  const placeInWing = (list, startX, baseY) => {
+    list.forEach((c, i) => {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      c.x = snapGrid(startX + col * 162);
+      c.y = snapGrid(baseY + (row === 0 ? 0 : 72));
+    });
+  };
+
+  placeInWing(b1Items, 214, 224);
+  placeInWing(b2Items, 786, 224);
+
+  b3Items.forEach((c, i) => {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    c.x = snapGrid(696 + col * 146);
+    c.y = snapGrid(692 + row * 190);
+  });
+
+  fearItems.forEach((c, i) => {
+    c.x = snapGrid(216 + i * 146);
+    c.y = snapGrid(492);
+  });
+
+  sound.playStamp();
+  pushTicker('[桌面整备] 已按 B1 观测翼 / B2 隔离翼 / B3 整备区自动合并堆叠并整齐排布！', 'good');
+  refreshAllManagementUI();
 }
 
 /* Deploy Anomaly or Ascend Existing Duplicate (Lv.2+) onto Open B1/B2 Blueprint Wings! */
@@ -617,8 +897,8 @@ function deployOrAscendAnomaly(anom, nearX = 420, nearY = 236) {
   // Place memetic / WAW / ALEPH toward B2 isolated wing, others in B1 observation wing
   const preferB2 = anom.metaTrait === 'memetic' || anom.tier === 'WAW' || anom.tier === 'ALEPH';
   const tx = preferB2 ? 840 : nearX;
-  const ty = 236;
-  const card = spawnOrStackCard(makeAnomalyCardSpec(anom), tx, ty);
+  const ty = 224;
+  const card = spawnOrStackCard(makeAnomalyCardSpec(anom), tx, ty, preferB2 ? 'B2' : 'B1');
   updateEconomyHUD();
   return { ascended: false, card };
 }
@@ -626,6 +906,15 @@ function deployOrAscendAnomaly(anom, nearX = 420, nearY = 236) {
 /* =========================================================
    SCHEME D SPATIAL RENDERER (Driven by spatial-rules.js + Tech Modifiers)
    ========================================================= */
+function recordBreachShock(fromId, toId, label = '连锁冲击', durationMs = 4800) {
+  state.breachShocks.push({
+    fromId,
+    toId,
+    label,
+    expiresAt: performance.now() + durationMs,
+  });
+}
+
 function renderSpatialLayer() {
   const svg = $('tetherSvg');
   const lblSvg = $('linkLabelsSvg');
@@ -637,6 +926,20 @@ function renderSpatialLayer() {
   CONDUIT_PIPES.forEach((d) => {
     out += `<path class="${pipeCls}" d="${d}" />`;
   });
+
+  // Wing Emergency Lockdown Blast-Gate Seal Bar between B1 and B2 conduits!
+  const b1Locked = (state.wings.B1?.lockdownLeft || 0) > 0;
+  const b2Locked = (state.wings.B2?.lockdownLeft || 0) > 0;
+  if (b1Locked || b2Locked) {
+    out += `<rect class="lockdown-seal-bar" x="744" y="182" width="14" height="276" rx="5" />`;
+    out += `<line x1="751" y1="194" x2="751" y2="446" stroke="rgba(228,245,245,0.75)" stroke-width="2" stroke-dasharray="6 5" />`;
+    const lockTag = b1Locked && b2Locked ? '双翼封锁闸' : b1Locked ? 'B1 封锁闸' : 'B2 封锁闸';
+    const lbw = Math.max(66, lockTag.length * 10 + 14);
+    labelsOut += `
+      <rect class="rel-label-bg" x="${751 - lbw / 2}" y="316" width="${lbw}" height="19" rx="9.5" stroke="#1b6d75" />
+      <text class="rel-label-text" x="751" y="325.5" fill="#1b6d75">${lockTag}</text>
+    `;
+  }
 
   $('sectorB1')?.classList.toggle('sector-alarm', hasBreach);
   $('sectorB2')?.classList.toggle('sector-alarm', hasBreach);
@@ -686,6 +989,75 @@ function renderSpatialLayer() {
     labelsOut += `
       <rect class="rel-label-bg" x="${mx - bw / 2}" y="${my - 9}" width="${bw}" height="18" rx="9" stroke="${strokeCol}" />
       <text class="rel-label-text" x="${mx}" y="${my}" fill="${strokeCol}">${lk.label}</text>
+    `;
+  });
+
+  // Active Breach Cascade Shock Rings, Threat Lines & Recent Shock Impact Arcs
+  const nowTs = performance.now();
+  state.breachShocks = state.breachShocks.filter((s) => s.expiresAt > nowTs);
+
+  state.breaches.forEach((b) => {
+    const anom = state.cards.find((c) => c.id === b.anomalyId);
+    if (!anom) return;
+    const ac = cardCenter(anom);
+    out += `<circle class="breach-pulse-ring" cx="${ac.x}" cy="${ac.y}" r="${96 + b.stage * 14}" />`;
+
+    // Red-black shock tether linking breaching anomaly -> its Breach Verb tile
+    const bVerb = state.verbs.find((v) => v.id === b.verbId);
+    if (bVerb) {
+      const vx = bVerb.x + 59;
+      const vy = bVerb.y + 59;
+      const mx = (ac.x + vx) / 2;
+      const my = Math.min(ac.y, vy) - 34;
+      const pathD = `M ${ac.x} ${ac.y} Q ${mx} ${my} ${vx} ${vy}`;
+      out += `<path class="breach-shock-line core-dark" d="${pathD}" />`;
+      out += `<path class="breach-shock-line" d="${pathD}" />`;
+    }
+
+    // Show active cascade threat arcs toward vulnerable unbreached neighbors (blocked by Lockdown!)
+    const srcSec = getCardSector(anom);
+    const srcLocked = srcSec && (state.wings[srcSec.code]?.lockdownLeft || 0) > 0;
+    const threatened = state.cards
+      .filter((c) => c.kind === 'anomaly' && c.id !== anom.id && !c.anomalyData?.breached)
+      .filter((c) => {
+        const cSec = getCardSector(c);
+        const crossWingBlocked = srcSec && cSec && srcSec.code !== cSec.code &&
+          (srcLocked || (state.wings[cSec.code]?.lockdownLeft || 0) > 0);
+        if (crossWingBlocked) return false;
+        return Math.hypot(cardCenter(c).x - ac.x, cardCenter(c).y - ac.y) <= 360 || (srcSec && cSec && srcSec.code === cSec.code);
+      })
+      .sort((a, x) => Math.hypot(cardCenter(a).x - ac.x, cardCenter(a).y - ac.y) - Math.hypot(cardCenter(x).x - ac.x, cardCenter(x).y - ac.y));
+
+    threatened.slice(0, 2).forEach((nb, idx) => {
+      const nc = cardCenter(nb);
+      const mx = (ac.x + nc.x) / 2;
+      const my = (ac.y + nc.y) / 2 - 22;
+      out += `<path class="breach-threat-line" d="M ${ac.x} ${ac.y} Q ${mx} ${my} ${nc.x} ${nc.y}" />`;
+      if (idx === 0) {
+        const bw = 64;
+        labelsOut += `
+          <rect class="rel-label-bg" x="${mx - bw / 2}" y="${my - 9}" width="${bw}" height="18" rx="9" stroke="#a62b2b" />
+          <text class="rel-label-text" x="${mx}" y="${my}" fill="#a62b2b">连锁威胁</text>
+        `;
+      }
+    });
+  });
+
+  state.breachShocks.forEach((sh) => {
+    const src = state.cards.find((c) => c.id === sh.fromId);
+    const dst = state.cards.find((c) => c.id === sh.toId);
+    if (!src || !dst) return;
+    const sc = cardCenter(src);
+    const dc = cardCenter(dst);
+    const mx = (sc.x + dc.x) / 2;
+    const my = (sc.y + dc.y) / 2 - 28;
+    const dPath = `M ${sc.x} ${sc.y} Q ${mx} ${my} ${dc.x} ${dc.y}`;
+    out += `<path class="breach-shock-line core-dark" d="${dPath}" />`;
+    out += `<path class="breach-shock-line" d="${dPath}" />`;
+    const bw = Math.max(64, sh.label.length * 10 + 14);
+    labelsOut += `
+      <rect class="rel-label-bg" x="${mx - bw / 2}" y="${my - 9}" width="${bw}" height="18" rx="9" stroke="#b52424" />
+      <text class="rel-label-text" x="${mx}" y="${my}" fill="#b52424">${sh.label}</text>
     `;
   });
 
@@ -1177,10 +1549,11 @@ function renderTechModal() {
       const card = document.createElement('div');
       card.className = `tech-node-card ${unlocked ? 'is-unlocked' : chk.ok ? 'is-ready' : 'is-locked'}`;
       card.innerHTML = `
-        <div class="tech-node-top">
-          <span>[${node.id}] ${node.name}</span>
+        <div class="tech-node-meta">
+          <span class="tech-node-code">${node.id}</span>
           <span class="tech-node-cost">₵${node.costFunds} · 洞察${node.insightCost}</span>
         </div>
+        <div class="tech-node-title">${node.name}</div>
         <div class="tech-node-desc">${node.summary}</div>
         <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>
           ${unlocked ? '已研发激活' : chk.ok ? '立即研发' : chk.reason}
@@ -1397,10 +1770,11 @@ function renderB3SupportBay() {
     .map((item) => {
       const unlocked = !item.reqTech || state.unlockedTechs.has(item.reqTech);
       const canBuy = unlocked && state.funds >= item.cost;
+      const upkeepTag = unlocked && item.upkeepDelta ? `<span class="b3-proc-upkeep">+₵${item.upkeepDelta}/期</span>` : '';
       return `
         <button class="b3-proc-btn ${unlocked ? '' : 'is-locked'}" data-buy="${item.id}" ${unlocked && !canBuy ? 'disabled' : ''} title="${item.desc}">
           <span>${item.label}</span>
-          <span>${unlocked ? `₵${item.cost}` : `锁 ${item.reqTech}`}</span>
+          <span class="b3-proc-meta">${upkeepTag}<span>${unlocked ? `₵${item.cost}` : `锁 ${item.reqTech}`}</span></span>
         </button>
       `;
     })
@@ -1536,13 +1910,13 @@ function completeFieldwork(fw) {
   worker.san = Math.max(0, worker.san - finalDrain);
 
   if (worker.san <= 0) {
-    spawnOrStackCard(worker, 696, 692);
+    spawnOrStackCard(worker, 696, 692, 'B3');
     sound.playAlarm();
     spawnCardFloatPop(anomCard.id, `${worker.name} 崩溃! 稳-2`, true);
     pushTicker(`[理智崩溃] ${worker.name} 巡检 ${anomCard.name} 时 SAN 归零逃回 B3！引发剧烈震荡（稳度 -2）！`, 'warn');
     adjustAnomalyStability(anomCard, -2, '特工巡检理智崩溃');
   } else {
-    spawnOrStackCard(worker, anomCard.x + 135, Math.min(692, anomCard.y + 40));
+    spawnOrStackCard(worker, 696, 692, 'B3');
   }
 }
 
@@ -1684,6 +2058,7 @@ function refreshAllManagementUI() {
   renderPackShelf();
   renderVerbs();
   renderCards();
+  scheduleRunSave();
 }
 
 function updateVerbTimersDOM() {
@@ -1807,7 +2182,7 @@ function renderCards() {
       ensureCardSan(card);
       barPct = Math.max(0, Math.min(100, (card.san / card.maxSan) * 100));
       const sCls = sanLevelClass(card);
-      const egoTag = card.equippedEgo ? `<span class="dc-ego-badge">★ ${card.equippedEgo}</span>` : '';
+      const egoTag = card.equippedEgo ? `<span class="dc-ego-badge">${sigil('ego')} ${card.equippedEgo}</span>` : '';
       sanHtml = `<div class="dc-san-strip ${sCls}"><span>SAN ${Math.round(card.san)}/${card.maxSan}</span>${egoTag}</div>`;
     } else if (card.decayMax) {
       barPct = (card.decayLeft / card.decayMax) * 100;
@@ -2038,6 +2413,7 @@ function onCardPointerUp(e) {
   renderWingControls();
   renderB3SupportBay();
   renderCards();
+  scheduleRunSave();
 }
 
 function handleCardClick(card) {
@@ -2479,6 +2855,15 @@ function closePackModal() {
   cleanupPackModalEffects();
   $('packModal').classList.remove('open');
   state.activePackSession = null;
+  if (state.pendingMandatoryChoice && !state.gameOver) {
+    state.pendingMandatoryChoice = false;
+    setTimeout(() => {
+      if (!state.gameOver && !$('packModal')?.classList.contains('open')) {
+        setSpeed(0);
+        openThreeChoiceModal(false);
+      }
+    }, 120);
+  }
 }
 
 function updateTearUi(val) {
@@ -2926,11 +3311,16 @@ function resolveTimeCycle() {
     });
   }
 
-  // 6. Restock Top Requisition Shelf & Even-Cycle Mandatory 3-Choose-1 Directive
+  // 6. Restock Top Requisition Shelf & Even-Cycle Mandatory 3-Choose-1 Directive (never clobber an open paid pack!)
   restockPackShelf();
   if (!state.gameOver && state.cycle % 2 === 0) {
-    setSpeed(0);
-    openThreeChoiceModal(false);
+    if ($('packModal')?.classList.contains('open') || state.activePackSession) {
+      state.pendingMandatoryChoice = true;
+      pushTicker('[总部指派排队] 偶数周期三选一匿名袋已就绪，将在你启封完当前补给袋后弹出。', 'info');
+    } else {
+      setSpeed(0);
+      openThreeChoiceModal(false);
+    }
   }
 
   checkStaffWipeDefeat();
@@ -2979,6 +3369,7 @@ function spawnBreachVerb(targetCard = null, reason = '') {
         if (Math.hypot(cc.x - ac.x, cc.y - ac.y) <= 285) {
           c.damaged = true;
           shockedEq += 1;
+          recordBreachShock(anomCard.id, c.id, '设备瘫痪', 5500);
         }
       }
     });
@@ -3106,6 +3497,7 @@ function stepBreachCascades(simDt) {
           .sort((a, x) => Math.hypot(cardCenter(a).x - ac.x, cardCenter(a).y - ac.y) - Math.hypot(cardCenter(x).x - ac.x, cardCenter(x).y - ac.y))[0];
 
         if (neighbor) {
+          recordBreachShock(anom.id, neighbor.id, '连锁冲击', 5200);
           pushTicker(`[二级连锁警报] ${anom.name} 失控波及邻近的 ${neighbor.name}（稳度 -1）并扣 O5 罚金 -₵35！`, 'warn');
           adjustAnomalyStability(neighbor, -1, `${anom.name} 突破连锁冲击`);
         } else if (srcLocked) {
@@ -3128,6 +3520,7 @@ function stepBreachCascades(simDt) {
         const intactEq = state.cards.find((c) => c.kind === 'protocol' && c.radius && !c.damaged);
         if (intactEq) {
           intactEq.damaged = true;
+          recordBreachShock(anom.id, intactEq.id, '设备摧毁', 5500);
           pushTicker(`[三级失控] ${anom.name} 摧毁了【${intactEq.name}】并重创站点休谟 -0.11！`, 'warn');
         } else {
           pushTicker(`[三级失控] ${anom.name} 正在彻底撕裂 SITE-09 现实护盾（休谟 -0.11）！`, 'warn');
@@ -3268,6 +3661,7 @@ function triggerGameOver(endingType = 'ck') {
   if (state.gameOver) return;
   state.gameOver = true;
   state.speed = 0;
+  clearRunState();
   sound.playAlarm();
   $('kclassBanner').classList.remove('show');
 
@@ -3424,8 +3818,39 @@ function closeInspectorDrawer() {
   renderSpatialLayer();
 }
 
+function updateCodexFooterButtons() {
+  const newBtn = $('btnNewRunFromCodex');
+  const rstBtn = $('btnResetCodex');
+  const statusEl = $('codexSaveStatus');
+  if (newBtn) {
+    newBtn.innerHTML = state.newRunArmed
+      ? `${sigil('reset')} 再次点击确认新局`
+      : `${sigil('reset')} 开启新局`;
+    newBtn.classList.toggle('btn-danger', state.newRunArmed);
+  }
+  if (rstBtn) {
+    rstBtn.innerHTML = state.codexResetArmed
+      ? `${sigil('danger')} 再次点击确认清空`
+      : `${sigil('danger')} 重置档案馆`;
+    rstBtn.classList.toggle('active', state.codexResetArmed);
+  }
+  if (statusEl) {
+    if (state.lastSavedAt) {
+      const t = new Date(state.lastSavedAt);
+      const hh = String(t.getHours()).padStart(2, '0');
+      const mm = String(t.getMinutes()).padStart(2, '0');
+      const ss = String(t.getSeconds()).padStart(2, '0');
+      statusEl.textContent = `自动存档：已保存（${hh}:${mm}:${ss}）`;
+    } else {
+      statusEl.textContent = '自动存档：实时启用中';
+    }
+  }
+}
+
 function openCodexModal() {
   sound.playClick();
+  state.codexResetArmed = false;
+  state.newRunArmed = false;
   $('codexStatsRow').innerHTML = `
     <div class="codex-stat-box"><small>历史最高存活周期</small><strong>DAY ${String(state.meta.bestCycle).padStart(2, '0')}</strong></div>
     <div class="codex-stat-box"><small>已收录异常档案</small><strong>${state.meta.discoveredAnomalies.length} / ${ALL_ANOMALIES.length}</strong></div>
@@ -3443,12 +3868,24 @@ function openCodexModal() {
       </div>
     `;
   }).join('');
+  updateCodexFooterButtons();
   $('codexModal').classList.add('open');
 }
 
 /* =========================================================
    MAIN LOOP & EVENTS
    ========================================================= */
+function isBlockingModalOpen() {
+  return Boolean(
+    $('packModal')?.classList.contains('open') ||
+    $('choiceModal')?.classList.contains('open') ||
+    $('techModal')?.classList.contains('open') ||
+    $('codexModal')?.classList.contains('open') ||
+    $('victoryModal')?.classList.contains('open') ||
+    $('gameoverModal')?.classList.contains('open')
+  );
+}
+
 function setSpeed(spd) {
   if (state.gameOver) return;
   state.speed = spd;
@@ -3494,7 +3931,7 @@ function gameLoop(now) {
     }
   }
 
-  if (state.speed > 0 && !state.gameOver) {
+  if (state.speed > 0 && !state.gameOver && !isBlockingModalOpen()) {
     const simDt = dt * state.speed;
     let needsCardRerender = false;
     let needsMetaSync = false;
@@ -3694,6 +4131,9 @@ function bindEvents() {
   $('btnPause').addEventListener('click', () => setSpeed(state.speed === 0 ? 1 : 0));
   $('btnSpeed1').addEventListener('click', () => setSpeed(1));
   $('btnSpeed2').addEventListener('click', () => setSpeed(2));
+  $('btnAutoTidy')?.addEventListener('click', () => {
+    autoTidyDesk();
+  });
   $('btnResetView').addEventListener('click', () => {
     sound.playClick();
     if (isMobileViewport()) {
@@ -3722,12 +4162,54 @@ function bindEvents() {
     setSpeed(1);
     pushTicker('[无尽模式启动] SITE-09 已进入无尽扩张阶段，继续冲击全图鉴与更高危收容！', 'good');
   });
-  $('btnVictoryRestart')?.addEventListener('click', () => location.reload());
+  $('btnVictoryRestart')?.addEventListener('click', () => {
+    clearRunState();
+    location.reload();
+  });
 
   $('btnOpenCodex').addEventListener('click', openCodexModal);
   $('btnCloseCodex').addEventListener('click', () => $('codexModal').classList.remove('open'));
   $('codexModal').addEventListener('click', (e) => { if (e.target === $('codexModal')) $('codexModal').classList.remove('open'); });
-  $('btnRestartRun').addEventListener('click', () => location.reload());
+  $('btnNewRunFromCodex')?.addEventListener('click', () => {
+    if (!state.newRunArmed) {
+      state.newRunArmed = true;
+      state.codexResetArmed = false;
+      sound.playClick();
+      updateCodexFooterButtons();
+      return;
+    }
+    clearRunState();
+    location.reload();
+  });
+  $('btnResetCodex')?.addEventListener('click', () => {
+    if (!state.codexResetArmed) {
+      state.codexResetArmed = true;
+      state.newRunArmed = false;
+      sound.playMemeticGlitch();
+      updateCodexFooterButtons();
+      return;
+    }
+    state.codexResetArmed = false;
+    state.meta = {
+      discoveredAnomalies: [INITIAL_ANOMALIES[0].code],
+      discoveredRecipes: [],
+      bestCycle: 1,
+      totalBreachesSuppressed: 0,
+    };
+    saveMeta();
+    updateArchiveHUD();
+    openCodexModal();
+    pushTicker('[档案馆已重置] 永久异常图鉴与隐秘配方计数已清空为初始档案状态。', 'info');
+  });
+  $('btnRestartRun').addEventListener('click', () => {
+    clearRunState();
+    location.reload();
+  });
+
+  window.addEventListener('beforeunload', () => saveRunStateNow());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveRunStateNow();
+  });
 
   $('btnCloseVerb').addEventListener('click', closeVerbDrawer);
   $('btnStartVerb').addEventListener('click', startVerbExecution);
@@ -3893,16 +4375,22 @@ function hydrateHudSigils() {
   if ($('btnOpenCodex')) {
     $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆 <strong id="codexCount">${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}</strong>`;
   }
-  $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算周期`;
+  $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算`;
+  if ($('btnAutoTidy')) $('btnAutoTidy').innerHTML = `${sigil('tidy')} 整理`;
   $('btnResetView').innerHTML = `${sigil('center')} 复位`;
 }
 
 function init() {
   document.body.dataset.art = 'styleA';
+  const restored = tryRestoreRunState();
   hydrateHudSigils();
   updateArchiveHUD();
   updateCycleHudBar();
-  restockPackShelf();
+  if (!restored || Object.keys(state.shelfStock || {}).length === 0) {
+    restockPackShelf();
+  } else {
+    renderPackShelf();
+  }
   centerCamera();
   bindEvents();
   updateHumeHUD();
@@ -3910,7 +4398,13 @@ function init() {
   renderB3SupportBay();
   renderVerbs();
   renderCards();
-  pushTicker('SITE-09 上线（纯正 SCP 站点经营）：拖特工到异常卡现场巡检揭黑条赚科研拨款与洞察，点亮科技树解锁明码装备，防范四维收容突破连锁！', 'good');
+  if (restored) {
+    setSpeed(0);
+    pushTicker(`[自动续档] 已恢复第 ${String(state.cycle).padStart(2, '0')} 周期 SITE-09 现场档案（已暂停，点击 1× 或按 Space 继续；档案馆内可开启新局）。`, 'good');
+  } else {
+    pushTicker('SITE-09 上线（纯正 SCP 站点经营）：拖特工到异常卡现场巡检揭黑条赚科研拨款与洞察，点亮科技树解锁明码装备，防范四维收容突破连锁！', 'good');
+    saveRunStateNow();
+  }
   requestAnimationFrame(gameLoop);
 }
 

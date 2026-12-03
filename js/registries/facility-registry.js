@@ -81,13 +81,13 @@ export const SCP_ECONOMY = {
   },
   // Direct Procurement Catalog (gated by Tech Tree!)
   procurementCatalog: [
-    { id: 'dclass', kind: 'personnel', label: 'D 级人员 ×2', cost: 45, reqTech: null, desc: '廉价消耗人员：可巡检低危怪或应急阻挡低危突破（会牺牲）。' },
+    { id: 'dclass', kind: 'personnel', label: 'D 级人员 ×2', cost: 45, upkeepDelta: 12, reqTech: null, desc: '廉价消耗人员：可巡检低危怪或应急阻挡低危突破（会牺牲；每周期维护 +₵12）。' },
     { id: 'sra', kind: 'protocol', protoId: 'sra', label: '斯克兰顿稳定锚', cost: 75, reqTech: 'R1', desc: 'R=260px 蓝色稳态力场，保护多只怪物不掉稳。' },
     { id: 'faraday', kind: 'protocol', protoId: 'faraday', label: '法拉第屏蔽笼', cost: 70, reqTech: 'M1', desc: 'R=240px 净化周围模因乱码与精神污染。' },
-    { id: 'agent', kind: 'personnel', label: '站点特工 ×1', cost: 95, reqTech: 'C1', desc: '专业收容员，可穿戴 E.G.O、巡检解密与镇压突破。' },
+    { id: 'agent', kind: 'personnel', label: '站点特工 ×1', cost: 95, upkeepDelta: 6, reqTech: 'C1', desc: '专业收容员，可穿戴 E.G.O、巡检解密与镇压突破（每周期维护 +₵6）。' },
     { id: 'amnestics', kind: 'protocol', protoId: 'amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', desc: '拖至怪物回稳+1 / 拖至特工满SAN / 应急压制突破。' },
     { id: 'mnestics', kind: 'protocol', protoId: 'mnestics', label: 'W级记忆强化剂', cost: 65, reqTech: 'M2', desc: '显影锁定逆模因，破解逆模因隐身突破的唯一钥匙。' },
-    { id: 'mtf', kind: 'personnel', label: 'MTF 九尾狐联队', cost: 165, reqTech: 'C3', desc: '重装机动特遣队，无惧高危突破的王牌战力。' },
+    { id: 'mtf', kind: 'personnel', label: 'MTF 九尾狐联队', cost: 165, upkeepDelta: 6, reqTech: 'C3', desc: '重装机动特遣队，无惧高危突破的王牌战力（每周期维护 +₵6）。' },
   ],
   wingUpgrades: {
     B1: {
@@ -119,7 +119,7 @@ export function createInitialWings() {
 }
 
 export function computeSiteUpkeep({ cycle = 1, anomalyCount = 1, staffCount = 2, techMods = null }) {
-  const base = 30 + (cycle - 1) * 14 + Math.max(0, anomalyCount - 1) * 12 + Math.max(0, staffCount - 2) * 8;
+  const base = 26 + (cycle - 1) * 10 + Math.max(0, anomalyCount - 1) * 10 + Math.max(0, staffCount - 2) * 6;
   const mult = techMods?.upkeepDiscountMult ?? 1.0;
   return Math.round(base * mult);
 }
