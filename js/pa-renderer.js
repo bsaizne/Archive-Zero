@@ -31,14 +31,16 @@ const TIER_COLORS = {
 
 function drawFloorLabels(ctx) {
   const labels = [
-    { x: 6.5,  y: 3.6,  text: 'POWER STATION // 发电室' },
-    { x: 20.0, y: 3.6,  text: 'SECURITY HUB // 整备大厅' },
-    { x: 34.0, y: 3.6,  text: 'PSYCH WARD // 心理休养室' },
-    { x: 8.5,  y: 9.0,  text: 'B1 · 常规观测翼' },
-    { x: 32.5, y: 9.0,  text: 'B2 · 双层铅壁隔离翼' },
-    { x: 20.5, y: 22.8, text: 'SITE-09 ENTRANCE' },
-    { x: 8.5,  y: 22.2, text: 'EXPANSION BEDROCK // 可扩建基岩区' },
-    { x: 32.5, y: 22.2, text: 'EXPANSION BEDROCK // 可扩建基岩区' },
+    { x: 11.5, y: 3.6,  text: 'POWER STATION // 发电室' },
+    { x: 27.5, y: 3.6,  text: 'SECURITY HUB // 整备大厅' },
+    { x: 43.5, y: 3.6,  text: 'PSYCH WARD // 心理休养室' },
+    { x: 12.5, y: 10.6, text: 'B1 · 常规观测翼' },
+    { x: 42.5, y: 10.6, text: 'B2 · 双层铅壁隔离翼' },
+    { x: 3.5,  y: 8.2,  text: 'WEST AIRLOCK // 西侧突袭气闸' },
+    { x: 52.5, y: 8.2,  text: 'EAST AIRLOCK // 东侧突袭气闸' },
+    { x: 27.5, y: 31.3, text: 'SITE-09 SOUTH AIRLOCK // 南侧主气闸' },
+    { x: 12.5, y: 29.2, text: 'SOUTH EXPANSION BEDROCK // 南部可扩建基岩区' },
+    { x: 42.5, y: 29.2, text: 'SOUTH EXPANSION BEDROCK // 南部可扩建基岩区' },
   ];
   ctx.save();
   ctx.font = 'bold 10px "JetBrains Mono", monospace';

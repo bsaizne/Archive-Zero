@@ -27,6 +27,7 @@ import {
   recordGocInspectionOutcome,
   selectBlackMarketSurrenderAsset,
   getBloodMoonModifiers,
+  pickRaidAirlockId,
   createCiRaidSquad,
 } from './goi-events.js';
 import {
@@ -39,6 +40,8 @@ import {
   TILE_SIZE,
   GRID_W,
   GRID_H,
+  SITE_ANCHORS,
+  getRaidAirlock,
   T_BEDROCK,
   T_FLOOR,
   T_WALL,
@@ -124,28 +127,28 @@ function createInitialStaff() {
     {
       id: 'st-lin', name: '特工 · 林恪', kind: 'agent', tier: 'TETH',
       san: 100, maxSan: 100, equippedEgo: null,
-      x: 18.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      x: 24.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
     {
       id: 'st-eng-1', name: '工程师 · 韩榫', kind: 'engineer', tier: 'TETH',
       san: 100, maxSan: 100, equippedEgo: null,
-      x: 25.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      x: 31.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
     },
     {
       id: 'st-d1', name: 'D 级人员 #1', kind: 'dclass', tier: 'ZAYIN',
       san: 60, maxSan: 60, equippedEgo: null,
-      x: 21.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      x: 26.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
     {
       id: 'st-d2', name: 'D 级人员 #2', kind: 'dclass', tier: 'ZAYIN',
       san: 60, maxSan: 60, equippedEgo: null,
-      x: 23.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      x: 29.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
@@ -355,7 +358,7 @@ function pushFx(fx) {
    CAMERA (AUTO-FIT, PAN & ZOOM)
    ========================================================= */
 function getMinCameraScale() {
-  return window.innerWidth <= 520 ? 0.23 : 0.30;
+  return window.innerWidth <= 520 ? 0.18 : 0.26;
 }
 
 function fitCameraToSite() {
@@ -367,7 +370,7 @@ function fitCameraToSite() {
   const padBot = vw <= 600 ? 112 : 68;
   const availW = Math.max(200, vw - 16);
   const availH = Math.max(200, vh - padTop - padBot);
-  const minS = vw <= 520 ? 0.23 : 0.32;
+  const minS = getMinCameraScale();
   const scale = Math.max(minS, Math.min(1.05, Math.min(availW / worldPxW, availH / worldPxH)));
   state.camera.scale = scale;
   state.camera.x = Math.round((vw - worldPxW * scale) / 2);
@@ -1021,11 +1024,18 @@ function spawnStaffAtEntrance(kind, customName = null) {
   }
   const unit = {
     id: uid('st'), name, kind, tier, san: maxSan, maxSan, equippedEgo: null,
-    x: 20.5 + (Math.random() - 0.5) * 1.4, y: 22.2, angle: -Math.PI / 2,
+    x: SITE_ANCHORS.entranceSpawn.x + (Math.random() - 0.5) * 1.4, y: SITE_ANCHORS.entranceSpawn.y, angle: -Math.PI / 2,
     state: 'moving', path: [], targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
     workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
   };
-  unit.path = findPath(state.world, unit.x, unit.y, 19 + Math.floor(Math.random() * 4), 5, { actorKind: 'staff' }) || [];
+  unit.path = findPath(
+    state.world,
+    unit.x,
+    unit.y,
+    Math.floor(SITE_ANCHORS.commandCenter.x - 2 + Math.random() * 5),
+    Math.floor(SITE_ANCHORS.commandCenter.y),
+    { actorKind: 'staff' },
+  ) || [];
   state.staff.push(unit);
   return unit;
 }
@@ -1652,6 +1662,8 @@ function createEventInstance(def, contextOverride = {}) {
     const occupied = getOccupiedCells();
     const cell = occupied[Math.floor(Math.random() * occupied.length)];
     if (cell) { context.cellId = cell.id; context.anomalyId = cell.anomaly.id; }
+  } else if (def.id === 'ci_entrance_raid') {
+    context.airlockId = context.airlockId || pickRaidAirlockId();
   }
   return { uid: uid('evt'), defId: def.id, cycle: state.cycle, context };
 }
@@ -1760,7 +1772,7 @@ function chooseActiveEvent(choiceId) {
         const data = structuredClone(state.pendingAnomaly);
         state.transfer = {
           id: uid('transfer'), targetCellId: null, path: [],
-          anomaly: { id: uid('anom'), code: data.code, name: data.name, tier: data.tier, level: 1, cellId: null, x: 20.5, y: 22.2, anomalyData: data, antimemeState: null },
+          anomaly: { id: uid('anom'), code: data.code, name: data.name, tier: data.tier, level: 1, cellId: null, x: SITE_ANCHORS.entranceSpawn.x, y: SITE_ANCHORS.entranceSpawn.y, anomalyData: data, antimemeState: null },
         };
         result = `【${data.name}】已抵达南侧入口，请选择收容室安排押运。`;
       } else result = `重复项目【${anom.name}】已完成升阶交接。`;
@@ -1820,22 +1832,24 @@ function chooseActiveEvent(choiceId) {
       result = `机密结论已入库，${DOMAIN_META[domain]?.short || '异常'}洞察 +1。`;
     }
   } else if (def.id === 'ci_entrance_raid') {
+    const airlock = getRaidAirlock(event.context.airlockId || 'south');
     if (choiceId === 'intercept') {
-      const squad = spawnCiRaid({ strength: 'standard', hpRatio: 1, reason: '混沌分裂者入口突袭' });
-      result = `已拉响防卫警报！${squad.length} 名混沌分裂者武装人员正突破南侧气闸！`;
+      const squad = spawnCiRaid({ strength: 'standard', hpRatio: 1, airlockId: airlock.id, reason: `混沌分裂者突袭（${airlock.label}）` });
+      result = `已拉响防卫警报！${squad.length} 名混沌分裂者武装人员正突破【${airlock.label}】！`;
     } else if (choiceId === 'fortify_airlock') {
+      const doorSet = new Set(airlock.doorTiles.map(([tx, ty]) => `${tx},${ty}`));
       state.world.doors.forEach((d) => {
-        if (d.ty >= 18 && !d.broken) {
+        if (doorSet.has(`${d.tx},${d.ty}`) && !d.broken) {
           d.mode = 'locked';
           d.openAmt = 0;
         }
       });
-      pushFx({ type: 'shockwave', x: 20.5, y: 21.8, color: '#d97b2c', maxRadius: 115, duration: 640 });
-      const squad = spawnCiRaid({ strength: 'fortified', hpRatio: 0.65, reason: '气闸阻绝后的残余分裂者' });
-      result = `入口防爆闸已闭锁并重创先头部队，剩余 ${squad.length} 名重伤分裂者正在强拆门禁！`;
+      pushFx({ type: 'shockwave', x: airlock.marker.x, y: airlock.marker.y, color: '#d97b2c', maxRadius: 125, duration: 640 });
+      const squad = spawnCiRaid({ strength: 'fortified', hpRatio: 0.65, airlockId: airlock.id, reason: `${airlock.label}阻绝后的残余分裂者` });
+      result = `【${airlock.label}】已闭锁并重创先头部队，剩余 ${squad.length} 名重伤分裂者正在强拆门禁！`;
     } else {
       state.hume = Math.max(0.05, state.hume - 0.04);
-      result = '伪造货单已投放，分裂者小队撤离南侧外廊（休谟 -0.04）。';
+      result = `伪造货单已投放，分裂者小队从【${airlock.label}】外廊撤离（休谟 -0.04）。`;
     }
   } else if (def.id === 'blood_moon') {
     if (choiceId === 'endure') {
@@ -1843,14 +1857,14 @@ function chooseActiveEvent(choiceId) {
       state.timedEvents.push(bm);
       eventBus.emit('bloodMoonStarted', bm);
       sound.playAlarm();
-      pushFx({ type: 'shockwave', x: 20.5, y: 12.5, color: '#9e2636', maxRadius: 240, duration: 920 });
+      pushFx({ type: 'shockwave', x: SITE_ANCHORS.spineCenter.x, y: SITE_ANCHORS.spineCenter.y, color: '#9e2636', maxRadius: 260, duration: 920 });
       result = '血月共振全面降临（28 秒），收容压迫大幅提升，请严防越狱！';
     } else if (choiceId === 'hume_shield') {
       state.hume = Math.min(1.0, state.hume + 0.06);
       const bm = { id: uid('timed'), type: 'blood_moon', left: 20, mitigated: true, harvested: false };
       state.timedEvents.push(bm);
       eventBus.emit('bloodMoonStarted', bm);
-      pushFx({ type: 'shockwave', x: 20.5, y: 12.5, color: '#5da8ff', maxRadius: 210, duration: 820 });
+      pushFx({ type: 'shockwave', x: SITE_ANCHORS.spineCenter.x, y: SITE_ANCHORS.spineCenter.y, color: '#5da8ff', maxRadius: 230, duration: 820 });
       result = '已启动稳定锚过载屏蔽（休谟 +0.06），血月共振缩短至 20 秒并显著削弱。';
     } else {
       const domains = Object.keys(state.insights);
@@ -1993,15 +2007,18 @@ function getEventMarkers() {
   if (state.activeEvent?.defId === 'anomaly_whisper') {
     const cell = state.world.cells.find((c) => c.id === state.activeEvent.context.cellId);
     if (cell?.anomaly?.id === state.activeEvent.context.anomalyId) markers.push({ id: state.activeEvent.uid, x: cell.doorX + 0.5, y: cell.doorY + 0.5, label: '低语来源', tone: 'amber' });
+  } else if (state.activeEvent?.defId === 'ci_entrance_raid') {
+    const airlock = getRaidAirlock(state.activeEvent.context.airlockId || 'south');
+    markers.push({ id: state.activeEvent.uid, x: airlock.marker.x, y: airlock.marker.y, label: `突袭预警：${airlock.label}`, tone: 'danger' });
   }
   state.timedEvents.forEach((timed) => {
     if (timed.type === 'blackout') {
       const gen = state.world.objects.find((o) => o.id === timed.generatorStates?.[0]?.id);
-      markers.push({ id: timed.id, x: gen ? gen.tx + 0.5 : 20.5, y: gen ? gen.ty + 0.5 : 21.5, label: '供电检修', tone: 'amber' });
+      markers.push({ id: timed.id, x: gen ? gen.tx + 0.5 : SITE_ANCHORS.entranceSpawn.x, y: gen ? gen.ty + 0.5 : SITE_ANCHORS.entranceSpawn.y, label: '供电检修', tone: 'amber' });
     } else if (timed.type === 'inspection' || timed.type === 'goc_strict_inspection') {
-      markers.push({ id: timed.id, x: 20.5, y: 21.5, label: timed.type === 'goc_strict_inspection' ? 'GOC 高压复核' : 'GOC 稽查', tone: 'goc' });
+      markers.push({ id: timed.id, x: SITE_ANCHORS.entranceSpawn.x, y: SITE_ANCHORS.entranceSpawn.y - 1.2, label: timed.type === 'goc_strict_inspection' ? 'GOC 高压复核' : 'GOC 稽查', tone: 'goc' });
     } else if (timed.type === 'blood_moon') {
-      markers.push({ id: timed.id, x: 20.5, y: 9.2, label: timed.mitigated ? '血月(屏蔽中)' : '血月共振', tone: 'crimson' });
+      markers.push({ id: timed.id, x: SITE_ANCHORS.spineCenter.x, y: SITE_ANCHORS.spineCenter.y, label: timed.mitigated ? '血月(屏蔽中)' : '血月共振', tone: 'crimson' });
     }
   });
   if (state.raiders.length > 0) {
@@ -2011,20 +2028,23 @@ function getEventMarkers() {
   return markers;
 }
 
-function spawnCiRaid({ strength = 'standard', hpRatio = 1, reason = '混沌分裂者入口突袭' } = {}) {
+function spawnCiRaid({ strength = 'standard', hpRatio = 1, airlockId = null, reason = '混沌分裂者入口突袭' } = {}) {
+  const resolvedAirlockId = airlockId || pickRaidAirlockId();
+  const airlock = getRaidAirlock(resolvedAirlockId);
   const waveId = uid('raid');
   const squad = createCiRaidSquad({
     cycle: state.cycle,
     strength,
     hpRatio,
+    airlockId: airlock.id,
     waveId,
     idFactory: (index) => `${waveId}-${index + 1}`,
   });
   state.raiders.push(...squad);
   sound.playAlarm();
-  pushFx({ type: 'shockwave', x: 20.5, y: 23.0, color: '#d9483b', maxRadius: 130, duration: 720 });
-  pushTicker(`[入侵警报 · ${reason}] ${squad.length} 名混沌分裂者已抵达南侧气闸！点击敌军或拍下【紧急封锁】拦截！`, 'warn');
-  eventBus.emit('goiRaidStarted', { waveId, count: squad.length, strength, reason });
+  pushFx({ type: 'shockwave', x: airlock.marker.x, y: airlock.marker.y, color: '#d9483b', maxRadius: 135, duration: 720 });
+  pushTicker(`[入侵警报 · ${reason}] ${squad.length} 名混沌分裂者已抵达【${airlock.label}】！点击敌军或拍下【紧急封锁】拦截！`, 'warn');
+  eventBus.emit('goiRaidStarted', { waveId, count: squad.length, strength, airlockId: airlock.id, reason });
   updateHUD();
   scheduleSave();
   return squad;
@@ -2153,7 +2173,7 @@ function stepRaidersAI(simDt) {
 
     if ((!raider.path || raider.path.length === 0) && raider.repathCd <= 0) {
       raider.repathCd = 2.0;
-      let goal = { tx: 20, ty: 9 };
+      let goal = { tx: Math.floor(SITE_ANCHORS.spineCenter.x), ty: Math.floor(SITE_ANCHORS.spineCenter.y) };
       if (raider.role === 'saboteur') {
         const targetObj = world.objects.find((o) => o.type === 'generator' && !o.damaged)
           || world.objects.find((o) => (o.type === 'sra' || o.type === 'faraday') && !o.damaged);
@@ -2872,7 +2892,7 @@ function stepBreachRiotAI(simDt) {
     // Pick strategic Prison-Riot goal by domain!
     if ((!br.path || br.path.length === 0) && br.repathCd <= 0) {
       br.repathCd = 2.4;
-      let goal = { tx: 20, ty: 9 };
+      let goal = { tx: Math.floor(SITE_ANCHORS.spineCenter.x), ty: Math.floor(SITE_ANCHORS.spineCenter.y) };
       if (br.domain === 'reality') {
         const gen = world.objects.find((o) => o.type === 'generator' && !o.damaged) ||
           world.objects.find((o) => o.type === 'sra' && !o.damaged);
@@ -2883,7 +2903,7 @@ function stepBreachRiotAI(simDt) {
         if (otherCell && Math.random() < 0.55) goal = { tx: otherCell.doorX, ty: otherCell.doorY };
         else if (prey) goal = { tx: Math.floor(prey.x), ty: Math.floor(prey.y) };
       } else {
-        goal = { tx: 12 + Math.floor(Math.random() * 18), ty: 8 + Math.floor(Math.random() * 3) };
+        goal = { tx: 14 + Math.floor(Math.random() * 28), ty: 9 + Math.floor(Math.random() * 4) };
       }
       br.path = findPath(world, anom.x, anom.y, goal.tx, goal.ty, { actorKind: 'breach', allowBashDoors: true }) || [];
     }
@@ -3129,7 +3149,10 @@ function renderEventDesk() {
     const def = getEventDef(state.activeEvent.defId);
     if (def) {
       let target = state.activeEvent.context.cellId ? `<p class="event-choice-meta">目标：${state.activeEvent.context.cellId}</p>` : '';
-      if (def.id === 'goc_ultimatum') {
+      if (def.id === 'ci_entrance_raid') {
+        const airlock = getRaidAirlock(state.activeEvent.context.airlockId || 'south');
+        target = `<p class="event-choice-meta">突袭气闸：${airlock.label}</p>`;
+      } else if (def.id === 'goc_ultimatum') {
         const why = state.activeEvent.context.reason === 'bribe' ? '上次稽查中的秘密捐赠流水被 GOC 上层查获' : '上次 GOC 稽查存在未通过记录';
         target = `<p class="event-choice-meta">通牒诱因：${why}</p>`;
       } else if (def.id === 'black_market_fallout') {

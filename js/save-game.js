@@ -21,7 +21,7 @@ function validatePositioned(items, key, width, height) {
   });
 }
 
-export function normalizeRunSnapshot(input, { width = 42, height = 26 } = {}) {
+export function normalizeRunSnapshot(input, { width = 56, height = 36 } = {}) {
   assert(isObject(input), 'Save root must be an object');
   assert(input.version === 9, 'Unsupported save version');
   const snapshot = structuredClone(input);

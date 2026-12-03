@@ -26,8 +26,8 @@ function makeValidRunSnapshot(extra = {}) {
     hume: 0.92,
     staff: [{ id: 'st-1', kind: 'agent', x: 18.5, y: 5.5, san: 100 }],
     world: {
-      tiles: Array.from({ length: 26 }, () => Array.from({ length: 42 }, () => 1)),
-      cables: Array.from({ length: 26 }, () => Array.from({ length: 42 }, () => 0)),
+      tiles: Array.from({ length: 36 }, () => Array.from({ length: 56 }, () => 1)),
+      cables: Array.from({ length: 36 }, () => Array.from({ length: 56 }, () => 0)),
       doors: [],
       cells: [],
       objects: [],
@@ -106,16 +106,22 @@ test('Black Market purchases raise heat, schedule fallout and select determinist
   assert.equal(cleared.blackMarketHeat, 0);
 });
 
-test('Chaos Insurgency squad scales by cycle/strength and spawns at south entrance airlock', () => {
-  const early = createCiRaidSquad({ cycle: 3, strength: 'standard', waveId: 'w1' });
+test('Chaos Insurgency squad scales by cycle/strength and spawns at south, west and east raid airlocks', () => {
+  const early = createCiRaidSquad({ cycle: 3, strength: 'standard', airlockId: 'south', waveId: 'w1' });
   assert.equal(early.length, 2);
   assert.deepEqual(early.map((r) => r.role), ['breacher', 'gunner']);
 
-  const late = createCiRaidSquad({ cycle: 6, strength: 'standard', waveId: 'w2' });
+  const late = createCiRaidSquad({ cycle: 6, strength: 'standard', airlockId: 'south', waveId: 'w2' });
   assert.equal(late.length, 3);
-  assert.ok(late.every((r) => r.x >= 19 && r.x <= 22 && r.y >= 22.5 && r.y <= 24.5));
+  assert.ok(late.every((r) => r.x >= 26 && r.x <= 29 && r.y >= 28.5 && r.y <= 30.5));
 
-  const fortified = createCiRaidSquad({ cycle: 7, strength: 'fortified', hpRatio: 0.65, waveId: 'w3' });
+  const west = createCiRaidSquad({ cycle: 4, strength: 'standard', airlockId: 'west', waveId: 'w-west' });
+  assert.ok(west.every((r) => r.airlockId === 'west' && r.x < 3 && r.y >= 10 && r.y <= 13));
+
+  const east = createCiRaidSquad({ cycle: 4, strength: 'standard', airlockId: 'east', waveId: 'w-east' });
+  assert.ok(east.every((r) => r.airlockId === 'east' && r.x > 53 && r.y >= 10 && r.y <= 13));
+
+  const fortified = createCiRaidSquad({ cycle: 7, strength: 'fortified', hpRatio: 0.65, airlockId: 'west', waveId: 'w3' });
   assert.equal(fortified.length, 2);
   assert.ok(fortified.every((r) => r.hp < r.maxHp && r.hp >= 25));
 });

@@ -1,6 +1,8 @@
 /* SITE-09 GoI Periodic Events, Consequence State Machine, Blood Moon & Chaos Insurgency Raids.
    Pure DOM-free simulation helpers for runtime orchestration and permanent node:test verification. */
 
+import { SITE_ANCHORS, getRaidAirlock } from './pa-world.js';
+
 export function createInitialGoiState() {
   return {
     gocStanding: 0,
@@ -193,16 +195,17 @@ const RAIDER_ARCHETYPES = {
   saboteur: { role: 'saboteur', name: '分裂者 · 电网破坏员', maxHp: 100, speed: 2.6,  doorDps: 30, sanDps: 11 },
 };
 
-const ENTRANCE_SPAWNS = [
-  { x: 20.1, y: 23.2 },
-  { x: 21.1, y: 23.3 },
-  { x: 20.6, y: 23.7 },
-];
+export function pickRaidAirlockId(rng = Math.random) {
+  const airlocks = SITE_ANCHORS.raidAirlocks;
+  const pick = airlocks[Math.floor(rng() * airlocks.length)];
+  return pick?.id || 'south';
+}
 
 export function createCiRaidSquad({
   cycle = 3,
   strength = 'standard',
   hpRatio = 1,
+  airlockId = 'south',
   waveId = 'raid',
   idFactory = (i) => `${waveId}-${i + 1}`,
 } = {}) {
@@ -214,14 +217,17 @@ export function createCiRaidSquad({
   } else {
     roles = cycle >= 6 ? ['breacher', 'gunner', 'saboteur'] : ['breacher', 'gunner'];
   }
+  const airlock = getRaidAirlock(airlockId);
   const clampedRatio = Math.max(0.35, Math.min(1, Number(hpRatio || 1)));
   return roles.map((roleKey, index) => {
     const spec = RAIDER_ARCHETYPES[roleKey] || RAIDER_ARCHETYPES.gunner;
-    const spawn = ENTRANCE_SPAWNS[index % ENTRANCE_SPAWNS.length];
+    const spawn = airlock.spawns[index % airlock.spawns.length];
     const hp = Math.max(25, Math.round(spec.maxHp * clampedRatio));
     return {
       id: idFactory(index),
       waveId,
+      airlockId: airlock.id,
+      airlockLabel: airlock.label,
       faction: 'ci',
       role: spec.role,
       name: spec.name,
@@ -232,7 +238,7 @@ export function createCiRaidSquad({
       sanDps: spec.sanDps,
       x: spawn.x,
       y: spawn.y,
-      angle: -Math.PI / 2,
+      angle: airlock.angle,
       path: [],
       repathCd: 0,
       abilityCd: 3.0 + index * 0.8,

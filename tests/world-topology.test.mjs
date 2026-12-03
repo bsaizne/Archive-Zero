@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GRID_W, GRID_H, T_WALL, T_FLOOR,
+  GRID_W, GRID_H, SITE_ANCHORS, T_WALL, T_FLOOR,
   createInitialSiteWorld, findPath, tryZoneContainmentCell, getCellAt, getCellDoors,
   getDoorVisualState,
 } from '../js/pa-world.js';
@@ -52,18 +52,21 @@ test('broken doors cannot form a containment boundary', () => {
 test('isolation derives from actual room tile majority rather than one placement', () => {
   const world = createInitialSiteWorld(null);
   const cell = world.cells[0];
-  const placements = [[3,11],[4,11],[5,11],[6,11],[3,12],[4,12]];
+  const placements = [
+    [6,14],[7,14],[8,14],[9,14],[10,14],
+    [6,15],[7,15],[8,15],[9,15],[10,15],
+  ];
   placements.forEach(([tx, ty], index) => {
     const result = applyConstructionJob(world, { tool:'isolation',tx,ty,label:'铅壁' });
     assert.equal(result.ok, true);
-    if (index < 5) assert.equal(cell.isolated, false);
+    if (index < 9) assert.equal(cell.isolated, false);
   });
   assert.equal(cell.isolated, true);
 });
 
 test('doors cannot overlap equipment and lock visuals follow actual blocking', () => {
   const world = createInitialSiteWorld(null);
-  assert.equal(validateConstructionJob(world, { tool:'door_std',tx:5,ty:4 }).ok, false);
+  assert.equal(validateConstructionJob(world, { tool:'door_std',tx:9,ty:5 }).ok, false);
   const remote = { type:'remote',mode:'locked',powered:false,broken:false };
   assert.equal(getDoorVisualState(world, remote).locked, false);
   const blast = { type:'blast',mode:'open',powered:true,broken:false };
@@ -71,6 +74,26 @@ test('doors cannot overlap equipment and lock visuals follow actual blocking', (
   assert.equal(getDoorVisualState(world, blast).locked, false);
   blast.mode = 'auto';
   assert.equal(getDoorVisualState(world, blast).locked, true);
+});
+
+test('56x36 map pre-places south, west and east GoI raid airlocks with powered gates and valid A* routes', () => {
+  const world = createInitialSiteWorld(null);
+  assert.equal(world.width, 56);
+  assert.equal(world.height, 36);
+  assert.equal(SITE_ANCHORS.raidAirlocks.length, 3);
+  for (const airlock of SITE_ANCHORS.raidAirlocks) {
+    for (const [tx, ty] of airlock.doorTiles) {
+      const door = world.doors.find((d) => d.tx === tx && d.ty === ty);
+      assert.ok(door, `Missing airlock door at ${tx},${ty}`);
+      if (door.type === 'remote') assert.equal(door.powered, true, `Airlock remote door at ${tx},${ty} should be powered`);
+    }
+    const spawn = airlock.spawns[0];
+    const path = findPath(world, spawn.x, spawn.y, Math.floor(SITE_ANCHORS.spineCenter.x), Math.floor(SITE_ANCHORS.spineCenter.y), {
+      actorKind: 'breach',
+      allowBashDoors: true,
+    });
+    assert.ok(path && path.length > 0, `Raid airlock ${airlock.id} must have a valid A* route to central spine`);
+  }
 });
 
 test('broken multi-door groups lose sealed containment effects', () => {

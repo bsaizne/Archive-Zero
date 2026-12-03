@@ -13,11 +13,15 @@ test.before(async () => {
 });
 test.after(async () => { if (server) server.close(); });
 
-test('active and legacy public entries remain available', async () => {
-  for (const path of ['/', '/index.html', '/js/pa-app.js', '/css/pa.css', '/legacy-tabletop.html']) {
+test('active public entries remain available and removed legacy routes return 404', async () => {
+  for (const path of ['/', '/index.html', '/js/pa-app.js', '/css/pa.css']) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  }
+  for (const removed of ['/legacy-tabletop.html', '/legacy-cross-section.html', '/legacy-layouts.html']) {
+    const response = await fetch(origin + removed);
+    assert.equal(response.status, 404, removed);
   }
 });
 

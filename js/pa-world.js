@@ -1,8 +1,45 @@
-/* ARCHIVE ZERO v0.11.0 — Prison-Architect Style 2D Top-Down Tilemap, Power Grid, Room Enclosure & A* Pathfinder */
+/* ARCHIVE ZERO v0.17.0 — Prison-Architect Style 2D Top-Down Tilemap (56×36), GoI Raid Airlocks, Power Grid, Room Enclosure & A* Pathfinder */
 
 export const TILE_SIZE = 36;
-export const GRID_W = 42;
-export const GRID_H = 26;
+export const GRID_W = 56;
+export const GRID_H = 36;
+
+export const SITE_ANCHORS = {
+  entranceTiles: [[27, 29], [28, 29]],
+  entranceSpawn: { x: 27.5, y: 28.2 },
+  commandCenter: { x: 27.5, y: 5.5 },
+  spineCenter:   { x: 27.5, y: 11.5 },
+  raidAirlocks: [
+    {
+      id: 'south',
+      label: '南侧主气闸',
+      angle: -Math.PI / 2,
+      doorTiles: [[27, 23], [28, 23], [27, 26], [28, 26]],
+      spawns: [{ x: 27.1, y: 29.2 }, { x: 28.1, y: 29.3 }, { x: 27.6, y: 29.7 }],
+      marker: { x: 27.5, y: 26.5 },
+    },
+    {
+      id: 'west',
+      label: '西侧货运突袭气闸',
+      angle: 0,
+      doorTiles: [[2, 11], [5, 11]],
+      spawns: [{ x: 1.5, y: 10.6 }, { x: 1.5, y: 11.6 }, { x: 1.5, y: 12.2 }],
+      marker: { x: 3.5, y: 11.5 },
+    },
+    {
+      id: 'east',
+      label: '东侧通风突袭气闸',
+      angle: Math.PI,
+      doorTiles: [[53, 11], [50, 11]],
+      spawns: [{ x: 54.5, y: 10.6 }, { x: 54.5, y: 11.6 }, { x: 54.5, y: 12.2 }],
+      marker: { x: 52.5, y: 11.5 },
+    },
+  ],
+};
+
+export function getRaidAirlock(id = 'south') {
+  return SITE_ANCHORS.raidAirlocks.find((airlock) => airlock.id === id) || SITE_ANCHORS.raidAirlocks[0];
+}
 
 // Floor / Wall Tile Types
 export const T_BEDROCK = 0;   // Unexcavated underground rock
@@ -54,58 +91,54 @@ export function createInitialSiteWorld(firstAnomaly) {
     fillRect(x1 + 1, y1 + 1, x2 - 1, y2 - 1, floorType);
   };
 
-  // 1. Main Underground Facility Shell (x: 2..39, y: 2..20 — leaving y:21..24 as expansion bedrock!)
-  hollowBox(2, 2, 39, 19, T_FLOOR, T_WALL);
+  // 1. Main Underground Facility Shell (x: 5..50, y: 2..23 — leaving huge South expansion bedrock y:24..34 + West/East airlock flanks!)
+  hollowBox(5, 2, 50, 23, T_FLOOR, T_WALL);
 
-  // 2. North Core Rooms (y: 2..7)
-  // Power Station (x: 2..11, y: 2..7)
-  hollowBox(2, 2, 11, 7, T_UTILITY);
-  // Central Command & Guard Ready Hall (x: 11..29, y: 2..7)
-  hollowBox(11, 2, 29, 7, T_FLOOR);
-  // Medical & Psych Rest Ward (x: 29..39, y: 2..7)
-  hollowBox(29, 2, 39, 7, T_MEDICAL);
+  // 2. North Core Rooms (y: 2..8)
+  // Power Station (x: 5..18, y: 2..8)
+  hollowBox(5, 2, 18, 8, T_UTILITY);
+  // Central Command & Guard Ready Hall (x: 18..37, y: 2..8)
+  hollowBox(18, 2, 37, 8, T_FLOOR);
+  // Medical & Psych Rest Ward (x: 37..50, y: 2..8)
+  hollowBox(37, 2, 50, 8, T_MEDICAL);
 
-  // 3. Main Horizontal Spine Corridor runs at y = 8..10 across the whole facility!
-  fillRect(3, 8, 38, 10, T_FLOOR);
+  // 3. Main Horizontal Spine Corridor runs at y = 9..12 across the whole facility!
+  fillRect(6, 9, 49, 12, T_FLOOR);
 
   // 4. Bulkhead Choke Walls separating West Wing (B1), Central Hub, and East Wing (B2)!
-  // Left Bulkhead Wall at x = 15 (y: 8..19)
-  fillRect(15, 8, 15, 19, T_WALL);
-  // Right Bulkhead Wall at x = 26 (y: 8..19)
-  fillRect(26, 8, 26, 19, T_WALL);
+  fillRect(20, 9, 20, 23, T_WALL);
+  fillRect(35, 9, 35, 23, T_WALL);
 
-  // Central Security Lobby & Entrance Airlock (x: 16..25, y: 8..19)
-  fillRect(16, 8, 25, 18, T_FLOOR);
-  // Entrance Airlock hallway at bottom center (x: 19..22, y: 19..23)
-  hollowBox(18, 19, 23, 24, T_FLOOR);
-  tiles[19][20] = T_FLOOR;
-  tiles[19][21] = T_FLOOR;
-  tiles[24][20] = T_FLOOR;
-  tiles[24][21] = T_FLOOR;
+  // Central Security Lobby (x: 21..34, y: 9..22)
+  fillRect(21, 9, 34, 22, T_FLOOR);
 
-  // 5. West Wing — B1 Observation Containment Cells (4 cells: 2x2 grid in x:2..15, y:11..19)
-  // Upper row: y:11..15 -> Cell 1 (x:2..8), Cell 2 (x:8..15)
-  // Corridor: y:15 is wall, wait -> let's put 4 cells cleanly opening onto the y=8..10 corridor & y=14..15 lower corridor!
-  // Actually: 2 cells opening UP onto y=8..10 corridor (y:11..14) + 2 cells below (y:15..19) with a clean vertical corridor at x=8..9!
-  // Let's make West Wing super crisp & spacious:
-  // Vertical wing corridor at x: 8..9 (y: 8..18)
-  // Left column of 2 cells: x: 2..7 (CELL-01 y:11..14, CELL-02 y:15..19)
-  // Right column of 2 cells: x: 10..15 (CELL-03 y:11..14, CELL-04 y:15..19)
-  fillRect(3, 8, 14, 18, T_FLOOR);
-  hollowBox(2, 10, 7, 14, T_CELL_FLOOR);  // CELL-01
-  hollowBox(2, 14, 7, 19, T_CELL_FLOOR);  // CELL-02
-  hollowBox(10, 10, 15, 14, T_CELL_FLOOR);// CELL-03
-  hollowBox(10, 14, 15, 19, T_CELL_FLOOR);// CELL-04
+  // Pre-placed South Main Entrance Double-Gated Airlock (x: 25..30, y: 23..30)
+  hollowBox(25, 23, 30, 30, T_FLOOR);
+  fillRect(26, 26, 29, 26, T_WALL); // Intermediate airlock gate wall at y=26
+  tiles[30][27] = T_FLOOR;          // Outer south approach threshold
+  tiles[30][28] = T_FLOOR;
 
-  // 6. East Wing — B2 Double-Lead Shielded Isolation Cells (mirror of West Wing!)
-  // Vertical wing corridor at x: 32..33 (y: 8..18)
-  // Left column of 2 cells: x: 26..31 (CELL-05 y:10..14, CELL-06 y:14..19)
-  // Right column of 2 cells: x: 34..39 (CELL-07 y:10..14, CELL-08 y:14..19)
-  fillRect(27, 8, 38, 18, T_ISOLATION);
-  hollowBox(26, 10, 31, 14, T_ISOLATION); // CELL-05
-  hollowBox(26, 14, 31, 19, T_ISOLATION); // CELL-06
-  hollowBox(34, 10, 39, 14, T_ISOLATION); // CELL-07
-  hollowBox(34, 14, 39, 19, T_ISOLATION); // CELL-08
+  // Pre-placed West Service GoI Raid Airlock (x: 1..5, y: 9..13)
+  hollowBox(2, 9, 5, 13, T_UTILITY);
+  fillRect(1, 10, 1, 12, T_FLOOR);  // Outer breach staging pocket west of (2,11)
+
+  // Pre-placed East Cargo GoI Raid Airlock (x: 50..54, y: 9..13)
+  hollowBox(50, 9, 53, 13, T_UTILITY);
+  fillRect(54, 10, 54, 12, T_FLOOR); // Outer breach staging pocket east of (53,11)
+
+  // 5. West Wing — B1 Observation Containment Cells (x: 5..20, y: 13..23, vertical spine x: 12..13)
+  fillRect(6, 9, 19, 22, T_FLOOR);
+  hollowBox(5, 13, 11, 18, T_CELL_FLOOR);  // B1-01
+  hollowBox(5, 18, 11, 23, T_CELL_FLOOR);  // B1-02
+  hollowBox(14, 13, 20, 18, T_CELL_FLOOR); // B1-03
+  hollowBox(14, 18, 20, 23, T_CELL_FLOOR); // B1-04
+
+  // 6. East Wing — B2 Double-Lead Shielded Isolation Cells (x: 35..50, y: 13..23, vertical spine x: 42..43)
+  fillRect(36, 9, 49, 22, T_ISOLATION);
+  hollowBox(35, 13, 41, 18, T_ISOLATION);  // B2-01
+  hollowBox(35, 18, 41, 23, T_ISOLATION);  // B2-02
+  hollowBox(44, 13, 50, 18, T_ISOLATION);  // B2-03
+  hollowBox(44, 18, 50, 23, T_ISOLATION);  // B2-04
 
   // 7. Physical Doors embedded in walls
   const doors = [];
@@ -129,40 +162,47 @@ export function createInitialSiteWorld(firstAnomaly) {
   };
 
   // North utility room doors
-  addDoor(8, 7, 'blast', 'h', '发电室门');
-  addDoor(20, 7, 'std', 'h', '大厅门');
-  addDoor(33, 7, 'std', 'h', '休养室门');
+  addDoor(11, 8, 'blast', 'h', '发电室门');
+  addDoor(27, 8, 'std',   'h', '整备大厅门');
+  addDoor(28, 8, 'std',   'h', '整备大厅门');
+  addDoor(43, 8, 'std',   'h', '休养室门');
 
-  // Wing Chokepoint Remote Powered Bulkhead Gates! (Key tactical lockdown points!)
-  addDoor(15, 9, 'remote', 'v', 'B1 远程防爆闸');
-  addDoor(26, 9, 'remote', 'v', 'B2 远程防爆闸');
+  // Wing Chokepoint Remote Powered Bulkhead Gates!
+  addDoor(20, 11, 'remote', 'v', 'B1 远程防爆闸');
+  addDoor(35, 11, 'remote', 'v', 'B2 远程防爆闸');
 
-  // Entrance Security Gate
-  addDoor(20, 19, 'blast', 'h', '站点入口闸');
-  addDoor(21, 19, 'blast', 'h', '站点入口闸');
+  // Pre-placed GoI Raid Airlock Doors (South double-gated + West + East!)
+  addDoor(27, 23, 'blast',  'h', '南侧内气闸');
+  addDoor(28, 23, 'blast',  'h', '南侧内气闸');
+  addDoor(27, 26, 'blast',  'h', '南侧外气闸');
+  addDoor(28, 26, 'blast',  'h', '南侧外气闸');
+  addDoor(2,  11, 'blast',  'v', '西侧外气闸');
+  addDoor(5,  11, 'remote', 'v', '西侧内气闸');
+  addDoor(53, 11, 'blast',  'v', '东侧外气闸');
+  addDoor(50, 11, 'remote', 'v', '东侧内气闸');
 
-  // B1 Cell Doors (opening into x=8..9 vertical corridor!)
-  addDoor(7, 12, 'blast', 'v', 'B1-01 舱门');
-  addDoor(7, 16, 'std',   'v', 'B1-02 舱门');
-  addDoor(10, 12, 'std',  'v', 'B1-03 舱门');
-  addDoor(10, 16, 'std',  'v', 'B1-04 舱门');
+  // B1 Cell Doors (opening into x=12..13 vertical corridor!)
+  addDoor(11, 15, 'blast', 'v', 'B1-01 舱门');
+  addDoor(11, 20, 'std',   'v', 'B1-02 舱门');
+  addDoor(14, 15, 'std',   'v', 'B1-03 舱门');
+  addDoor(14, 20, 'std',   'v', 'B1-04 舱门');
 
-  // B2 Isolation Cell Doors (opening into x=32..33 vertical corridor!)
-  addDoor(31, 12, 'blast', 'v', 'B2-01 舱门');
-  addDoor(31, 16, 'blast', 'v', 'B2-02 舱门');
-  addDoor(34, 12, 'blast', 'v', 'B2-03 舱门');
-  addDoor(34, 16, 'blast', 'v', 'B2-04 舱门');
+  // B2 Isolation Cell Doors (opening into x=42..43 vertical corridor!)
+  addDoor(41, 15, 'blast', 'v', 'B2-01 舱门');
+  addDoor(41, 20, 'blast', 'v', 'B2-02 舱门');
+  addDoor(44, 15, 'blast', 'v', 'B2-03 舱门');
+  addDoor(44, 20, 'blast', 'v', 'B2-04 舱门');
 
-  // 8. Designated Containment Cells (8 initial cells — players can build & zone MORE!)
+  // 8. Designated Containment Cells (8 initial spacious 5×4 cells — huge South bedrock ready to excavate!)
   const cells = [
-    { id: 'B1-01', wing: 'B1', isolated: false, x1: 3, y1: 11, x2: 6, y2: 13, doorX: 7,  doorY: 12, anomaly: null },
-    { id: 'B1-02', wing: 'B1', isolated: false, x1: 3, y1: 15, x2: 6, y2: 18, doorX: 7,  doorY: 16, anomaly: null },
-    { id: 'B1-03', wing: 'B1', isolated: false, x1: 11, y1: 11, x2: 14, y2: 13, doorX: 10, doorY: 12, anomaly: null },
-    { id: 'B1-04', wing: 'B1', isolated: false, x1: 11, y1: 15, x2: 14, y2: 18, doorX: 10, doorY: 16, anomaly: null },
-    { id: 'B2-01', wing: 'B2', isolated: true,  x1: 27, y1: 11, x2: 30, y2: 13, doorX: 31, doorY: 12, anomaly: null },
-    { id: 'B2-02', wing: 'B2', isolated: true,  x1: 27, y1: 15, x2: 30, y2: 18, doorX: 31, doorY: 16, anomaly: null },
-    { id: 'B2-03', wing: 'B2', isolated: true,  x1: 35, y1: 11, x2: 38, y2: 13, doorX: 34, doorY: 12, anomaly: null },
-    { id: 'B2-04', wing: 'B2', isolated: true,  x1: 35, y1: 15, x2: 38, y2: 18, doorX: 34, doorY: 16, anomaly: null },
+    { id: 'B1-01', wing: 'B1', isolated: false, x1: 6,  y1: 14, x2: 10, y2: 17, doorX: 11, doorY: 15, anomaly: null },
+    { id: 'B1-02', wing: 'B1', isolated: false, x1: 6,  y1: 19, x2: 10, y2: 22, doorX: 11, doorY: 20, anomaly: null },
+    { id: 'B1-03', wing: 'B1', isolated: false, x1: 15, y1: 14, x2: 19, y2: 17, doorX: 14, doorY: 15, anomaly: null },
+    { id: 'B1-04', wing: 'B1', isolated: false, x1: 15, y1: 19, x2: 19, y2: 22, doorX: 14, doorY: 20, anomaly: null },
+    { id: 'B2-01', wing: 'B2', isolated: true,  x1: 36, y1: 14, x2: 40, y2: 17, doorX: 41, doorY: 15, anomaly: null },
+    { id: 'B2-02', wing: 'B2', isolated: true,  x1: 36, y1: 19, x2: 40, y2: 22, doorX: 41, doorY: 20, anomaly: null },
+    { id: 'B2-03', wing: 'B2', isolated: true,  x1: 45, y1: 14, x2: 49, y2: 17, doorX: 44, doorY: 15, anomaly: null },
+    { id: 'B2-04', wing: 'B2', isolated: true,  x1: 45, y1: 19, x2: 49, y2: 22, doorX: 44, doorY: 20, anomaly: null },
   ];
 
   // Place Day 1 starting anomaly into B1-01!
@@ -175,8 +215,8 @@ export function createInitialSiteWorld(firstAnomaly) {
       tier: a.tier,
       level: 1,
       cellId: 'B1-01',
-      x: 4.5,
-      y: 12.2,
+      x: 8.5,
+      y: 15.8,
       vx: 0,
       vy: 0,
       anomalyData: a,
@@ -184,17 +224,18 @@ export function createInitialSiteWorld(firstAnomaly) {
     };
   }
 
-  // 9. Placed Functional Objects (Generator, Starting SRA Anchor, 2 Medical Rest Beds, Security Console & CCTV)
+  // 9. Placed Functional Objects (Generator, Starting SRA Anchor, 2 Medical Rest Beds, Security Console & 2 CCTV Cameras)
   const objects = [
-    { id: 'obj-gen-1', type: 'generator', tx: 5, ty: 4, hp: 180, maxHp: 180, damaged: false, powered: true },
-    { id: 'obj-sra-1', type: 'sra',       tx: 8, ty: 12, hp: 120, maxHp: 120, damaged: false, powered: true },
-    { id: 'obj-bed-1', type: 'bed',       tx: 32, ty: 4, hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
-    { id: 'obj-bed-2', type: 'bed',       tx: 36, ty: 4, hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
-    { id: 'obj-security-1', type: 'security', tx: 20, ty: 6, hp: 110, maxHp: 110, damaged: false, powered: false },
-    { id: 'obj-camera-1', type: 'camera', tx: 20, ty: 9, hp: 80, maxHp: 80, damaged: false, powered: false },
+    { id: 'obj-gen-1', type: 'generator', tx: 9,  ty: 5,  hp: 180, maxHp: 180, damaged: false, powered: true },
+    { id: 'obj-sra-1', type: 'sra',       tx: 12, ty: 15, hp: 120, maxHp: 120, damaged: false, powered: true },
+    { id: 'obj-bed-1', type: 'bed',       tx: 41, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
+    { id: 'obj-bed-2', type: 'bed',       tx: 46, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
+    { id: 'obj-security-1', type: 'security', tx: 27, ty: 6,  hp: 110, maxHp: 110, damaged: false, powered: false },
+    { id: 'obj-camera-1',   type: 'camera',   tx: 27, ty: 11, hp: 80,  maxHp: 80,  damaged: false, powered: false },
+    { id: 'obj-camera-2',   type: 'camera',   tx: 27, ty: 21, hp: 80,  maxHp: 80,  damaged: false, powered: false },
   ];
 
-  // 10. Pre-wired Power Cables connecting Generator (5,4) -> Corridor Spine -> B1 SRA & Both Remote Bulkhead Gates!
+  // 10. Pre-wired Power Cables connecting Generator -> Full Spine -> Both Raid Airlock Remote Gates, B1/B2 Bulkheads & CCTV!
   const layCable = (x1, y1, x2, y2) => {
     let cx = x1;
     let cy = y1;
@@ -208,11 +249,11 @@ export function createInitialSiteWorld(firstAnomaly) {
       cables[cy][cx] = 1;
     }
   };
-  layCable(5, 4, 8, 9);
-  layCable(8, 9, 8, 12);   // Powers starting SRA in B1!
-  layCable(8, 9, 26, 9);   // Runs across central spine, powering BOTH B1 (15,9) and B2 (26,9) Remote Bulkhead Gates!
-  layCable(26, 9, 32, 9);  // Ready power stub into East Wing (B2)!
-  layCable(20, 9, 20, 7);  // Security Hub spur: powers the console at (20,6) through the hall door!
+  layCable(9, 5, 11, 11);
+  layCable(5, 11, 50, 11);  // Full power backbone: West Airlock (5,11) -> B1 Gate (20,11) -> Hub -> B2 Gate (35,11) -> East Airlock (50,11)!
+  layCable(12, 11, 12, 15); // Powers starting SRA in B1!
+  layCable(27, 11, 27, 6);  // Powers Security Console & Central Camera!
+  layCable(27, 11, 27, 21); // Powers South Entrance approach Camera!
 
   const world = {
     width: GRID_W,

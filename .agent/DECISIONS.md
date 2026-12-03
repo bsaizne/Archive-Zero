@@ -163,3 +163,9 @@
 - **Reason**: GoI events feel meaningful only when prior bribes, failed inspections, and black-market deals produce traceable delayed consequences and real spatial threats on the 2D floorplan rather than isolated text popups. Keeping the rule engine DOM-free preserves permanent `node:test` verification without breaking legacy v9 saves or dormant original anomalies.
 - **Alternatives**: Pure text-only GoI popups without map raiders; immediate random ultimatums unrelated to prior choices; separate save schema version invalidating v9 runs.
 - **Rejected**: Text-only raids lacked spatial synergy with Lockdown and corridors; unprovoked ultimatums undermined agency; breaking v9 save compatibility was unnecessary for additive validated fields.
+
+## 26. v0.17.0 Expanded 56×36 Single-Floor Map with Pre-Placed Raid Airlocks & Legacy Cleanup
+- **Decision**: Choose the expanded `56×36` single-floor Prison-Architect map over a B1/B2 multi-floor switcher, centralizing all site/airlock coordinates in `SITE_ANCHORS` (`js/pa-world.js`), pre-placing South/West/East GoI raid airlocks with powered inner remote gates, and removing all 13 archived early prototype files (`legacy-*.html`, dedicated legacy JS/CSS) while tightening `server.mjs` to active assets only.
+- **Reason**: A larger single-floor map preserves uninterrupted spatial situational awareness, gives generous southern expansion bedrock for future content, and turns Chaos Insurgency raids into multi-vector airlock defense puzzles without the UI/pathfinding overhead of multi-floor switching. Removing unused legacy prototypes eliminates maintenance drag and confusion once explicitly approved by the user.
+- **Alternatives**: B1/B2 multi-floor elevator switcher; keeping the `42×26` grid; preserving legacy prototype HTML/JS/CSS indefinitely.
+- **Rejected**: Multi-floor switching fragments single-screen monitoring; `42×26` cramped expansion; user explicitly approved removing the archived legacy prototypes.

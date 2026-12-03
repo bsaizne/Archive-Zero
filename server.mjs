@@ -33,7 +33,7 @@ function isInside(root, candidate) {
 
 function isPublicPath(relative) {
   const normalized = relative.split(path.sep).join('/');
-  return normalized === 'index.html' || /^legacy-[a-z-]+\.html$/.test(normalized) ||
+  return normalized === 'index.html' ||
     normalized.startsWith('css/') || normalized.startsWith('js/');
 }
 

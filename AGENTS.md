@@ -65,11 +65,10 @@ Only load the minimum information required to continue the project.
 
 ## Key Directories & Boundaries
 
-- `index.html`: Primary entry point (Cultist-style freeform tabletop + Scheme D blueprint sectors + Stacklands physical Pack Shelf).
-- `js/registries/`: Declarative data-driven registries (`packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`). Extend packs, recipes, and spatial rules here before modifying `js/tabletop.js`.
-- `js/data.js` & `js/pixel-art.js`: Anomaly/protocol catalog and procedural `96×52` concrete Containment Cell pixel renderer.
-- `css/`: Layered stylesheets (`tokens.css` → `card.css` → `layout.css` → `tabletop.css` → `themes.css`).
-- **Legacy archive files (do not break or confuse with main entry)**: `legacy-layouts.html`, `js/app.js`, `js/diorama.js` are early Scheme 1/3 layout comparison prototypes retained for reference.
+- `index.html`: Primary entry point (`SITE-09 ARCHITECT` 56×36 Prison-Architect top-down canvas with 3 GoI raid airlocks, Dispatch Desk, Tech Tree, and 1:2 archival cards).
+- `js/registries/`: Declarative data-driven registries (`events-registry.js`, `packs-registry.js`, `recipes-registry.js`, `tech-tree-registry.js`, `facility-registry.js`, `containment-registry.js`, `anomaly-art-registry.js`, `meta-ui-registry.js`, dormant `original-anomalies-registry.js`).
+- `js/data.js` & `js/pixel-art.js`: Active 10-anomaly catalog and procedural `96×52` concrete Containment Cell pixel renderer.
+- `css/`: Layered active stylesheets (`tokens.css` → `card.css` → `pa-shared.css` → `pa.css` → `themes.css`).
 - **Do not hand-edit**: `.agent/archive/` and `.agent/versions/` (managed by `agent-context`).
 
 ## Project Design & Code Invariants

@@ -1,4 +1,4 @@
-import { findPath, getCellDoors } from './pa-world.js';
+import { findPath, getCellDoors, SITE_ANCHORS } from './pa-world.js';
 
 const worldCache = new WeakMap();
 let totalHits = 0;
@@ -50,7 +50,7 @@ function getWorldCache(world) {
 
 export function isContainmentOperationalCached(world, cell, options) {
   if (!cell) return false;
-  const entranceTiles = options?.entranceTiles || [[20, 23], [21, 23]];
+  const entranceTiles = options?.entranceTiles || SITE_ANCHORS.entranceTiles;
   const doors = getCellDoors(world, cell);
   if (doors.length === 0 || !doors.every(function (door) {
     return !door.broken && door.hp > 0 && (door.type !== 'remote' || door.powered);

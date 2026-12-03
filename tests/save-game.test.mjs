@@ -7,8 +7,8 @@ function snapshot() {
     version: 9,
     cycle: 2,
     world: {
-      tiles: Array.from({ length: 26 }, () => Array(42).fill(1)),
-      cables: Array.from({ length: 26 }, () => Array(42).fill(0)),
+      tiles: Array.from({ length: 36 }, () => Array(56).fill(1)),
+      cables: Array.from({ length: 36 }, () => Array(56).fill(0)),
       doors: [], cells: [], objects: [],
     },
     staff: [{ id: 'st-a', kind: 'agent', x: 2.5, y: 3.5, san: 100 }],
