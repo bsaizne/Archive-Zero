@@ -1,4 +1,4 @@
-/* ARCHIVE ZERO v0.9.0 — 60fps Prison-Architect Top-Down 2D Canvas Renderer
+/* ARCHIVE ZERO v0.12.0 — 60fps Prison-Architect Top-Down 2D Canvas Renderer
    Style A Architectural Concrete × Blueprint Palette | ZERO external images, ZERO emojis */
 
 import {
@@ -15,7 +15,10 @@ import {
   DOOR_SPECS,
   OBJECT_SPECS,
   inBounds,
+  getDoorVisualState,
+  getCellTiles,
 } from './pa-world.js';
+import { getAnomalyPalette } from './registries/anomaly-art-registry.js';
 
 const TIER_COLORS = {
   ZAYIN: '#3d8c6e',
@@ -23,19 +26,7 @@ const TIER_COLORS = {
   HE:    '#7d4cc9',
   WAW:   '#cf8a1d',
   ALEPH: '#b52b2b',
-};
 
-const ANOMALY_COLORS = {
-  gramophone: { body: '#c9973b', accent: '#6298e8' },
-  clockwork:  { body: '#b5842e', accent: '#f2e0a2' },
-  waxseraph:  { body: '#f5ebd6', accent: '#eb6938' },
-  mimic:      { body: '#b5322e', accent: '#f09494' },
-  redshoes:   { body: '#cf2a37', accent: '#f7b9c4' },
-  stairwell:  { body: '#231d2d', accent: '#e5e0f5' },
-  phonebooth: { body: '#247872', accent: '#80eee4' },
-  cabinet:    { body: '#52687a', accent: '#8adbd4' },
-  ragdoll:    { body: '#c8724e', accent: '#f5d2a8' },
-  statue:     { body: '#b6ac99', accent: '#b5322e' },
 };
 
 function drawFloorLabels(ctx) {
@@ -60,12 +51,12 @@ function drawFloorLabels(ctx) {
   ctx.restore();
 }
 
-function drawTilesAndWalls(ctx, world, tick) {
+function drawTilesAndWalls(ctx, world, tick, { staticOnly = false, dynamicOnly = false } = {}) {
   const S = TILE_SIZE;
   const { tiles } = world;
 
   // 1. Floor Tiles Pass
-  for (let y = 0; y < GRID_H; y++) {
+  if (!dynamicOnly) for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       const t = tiles[y][x];
       const px = x * S;
@@ -111,35 +102,45 @@ function drawTilesAndWalls(ctx, world, tick) {
   }
 
   // 2. Containment Cell Stencil Framing & Hazard Corner Brackets
-  world.cells.forEach((cell) => {
-    const x = cell.x1 * S;
-    const y = cell.y1 * S;
-    const w = (cell.x2 - cell.x1 + 1) * S;
-    const h = (cell.y2 - cell.y1 + 1) * S;
+  if (!staticOnly) world.cells.forEach((cell) => {
+    const roomTiles = getCellTiles(cell);
+    const roomKeys = new Set(roomTiles.map(([x, y]) => x + ',' + y));
+    const anchor = [...roomTiles].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0] || [cell.x1, cell.y1];
+    const x = anchor[0] * S;
+    const y = anchor[1] * S;
     const breached = Boolean(cell.anomaly?.anomalyData?.breached);
     const lowStab = Boolean(cell.anomaly && !breached && cell.anomaly.anomalyData.stability <= 1);
+    const fillRoom = () => roomTiles.forEach(([tx, ty]) => ctx.fillRect(tx * S, ty * S, S, S));
 
-    // Subtle interior zone tint
     if (breached) {
       ctx.fillStyle = tick % 8 < 4 ? 'rgba(181, 45, 42, 0.22)' : 'rgba(181, 45, 42, 0.08)';
-      ctx.fillRect(x, y, w, h);
+      fillRoom();
     } else if (lowStab) {
       ctx.fillStyle = 'rgba(207, 138, 29, 0.12)';
-      ctx.fillRect(x, y, w, h);
+      fillRoom();
+    }
+    if (cell.lightOn === false) {
+      ctx.fillStyle = 'rgba(15, 20, 31, 0.58)';
+      fillRoom();
+      ctx.fillStyle = 'rgba(231, 201, 139, 0.62)';
+      ctx.font = 'bold 8px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('LIGHTS OFF', x + S / 2, y + S - 5);
     }
 
-    // Crisp dashed cell containment perimeter
-    ctx.strokeStyle = breached
-      ? '#c92e2e'
-      : cell.isolated
-        ? 'rgba(47, 90, 140, 0.45)'
-        : 'rgba(167, 119, 47, 0.45)';
+    ctx.strokeStyle = breached ? '#c92e2e' : cell.isolated ? 'rgba(47, 90, 140, 0.45)' : 'rgba(167, 119, 47, 0.45)';
     ctx.lineWidth = breached ? 2 : 1.25;
     ctx.setLineDash([5, 4]);
-    ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.beginPath();
+    roomTiles.forEach(([tx, ty]) => {
+      const px = tx * S, py = ty * S;
+      if (!roomKeys.has(tx + ',' + (ty - 1))) { ctx.moveTo(px + 3, py + 3); ctx.lineTo(px + S - 3, py + 3); }
+      if (!roomKeys.has(tx + ',' + (ty + 1))) { ctx.moveTo(px + 3, py + S - 3); ctx.lineTo(px + S - 3, py + S - 3); }
+      if (!roomKeys.has((tx - 1) + ',' + ty)) { ctx.moveTo(px + 3, py + 3); ctx.lineTo(px + 3, py + S - 3); }
+      if (!roomKeys.has((tx + 1) + ',' + ty)) { ctx.moveTo(px + S - 3, py + 3); ctx.lineTo(px + S - 3, py + S - 3); }
+    });
+    ctx.stroke();
     ctx.setLineDash([]);
-
-    // Floor-stenciled cell ID
     ctx.fillStyle = breached ? '#a82222' : 'rgba(34, 42, 56, 0.45)';
     ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
@@ -147,10 +148,10 @@ function drawTilesAndWalls(ctx, world, tick) {
     ctx.fillText(cell.id, x + 7, y + 6);
   });
 
-  drawFloorLabels(ctx);
+  if (!staticOnly) drawFloorLabels(ctx);
 
   // 3. Prison Architect Signature Southern Wall Drop-Shadows onto Floor!
-  for (let y = 0; y < GRID_H - 1; y++) {
+  if (!dynamicOnly) for (let y = 0; y < GRID_H - 1; y++) {
     for (let x = 0; x < GRID_W; x++) {
       if (tiles[y][x] === T_WALL && tiles[y + 1][x] !== T_WALL) {
         const px = x * S;
@@ -165,7 +166,7 @@ function drawTilesAndWalls(ctx, world, tick) {
   }
 
   // 4. Thick 3D-Extruded Concrete Structural Walls
-  for (let y = 0; y < GRID_H; y++) {
+  if (!dynamicOnly) for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       if (tiles[y][x] !== T_WALL) continue;
       const px = x * S;
@@ -191,13 +192,31 @@ function drawTilesAndWalls(ctx, world, tick) {
   }
 }
 
+
+const terrainCache = new WeakMap();
+function drawCachedTerrain(ctx, world, tick) {
+  const signature = world.tiles.map((row) => row.join('')).join('|');
+  let cached = terrainCache.get(world);
+  if (!cached || cached.signature !== signature) {
+    const layer = document.createElement('canvas');
+    layer.width = GRID_W * TILE_SIZE;
+    layer.height = GRID_H * TILE_SIZE;
+    const layerCtx = layer.getContext('2d');
+    if (layerCtx) drawTilesAndWalls(layerCtx, world, 0, { staticOnly: true });
+    cached = { signature, layer };
+    terrainCache.set(world, cached);
+  }
+  if (cached.layer) ctx.drawImage(cached.layer, 0, 0);
+  drawTilesAndWalls(ctx, world, tick, { dynamicOnly: true });
+}
+
 function drawDoors(ctx, world, tick) {
   const S = TILE_SIZE;
   world.doors.forEach((door) => {
     const px = door.tx * S;
     const py = door.ty * S;
     const spec = DOOR_SPECS[door.type] || DOOR_SPECS.std;
-    const isLocked = door.mode === 'locked' || (world.lockdown && (door.type === 'blast' || door.type === 'remote') && (door.type !== 'remote' || door.powered));
+    const isLocked = getDoorVisualState(world, door).locked;
 
     // Door floor threshold plate
     ctx.fillStyle = '#9aa0a8';
@@ -372,6 +391,77 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
       ctx.strokeStyle = '#315447';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(cx - 14, cy - 10, 28, 20);
+    } else if (obj.type === 'camera') {
+      // Ceiling CCTV: wall mount, articulated arm, housing and top-down lens.
+      const online = obj.powered && !obj.damaged;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Number.isFinite(obj.angle) ? obj.angle : 0);
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.24)';
+      ctx.fillRect(-12, -5, 26, 12);
+      ctx.fillStyle = '#596372';
+      ctx.fillRect(-14, -7, 6, 14);
+      ctx.strokeStyle = '#252c36';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-14, -7, 6, 14);
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(-3, 0);
+      ctx.stroke();
+      ctx.fillStyle = obj.damaged ? '#673638' : '#d2d5d2';
+      ctx.beginPath();
+      ctx.moveTo(-4, -7);
+      ctx.lineTo(10, -6);
+      ctx.lineTo(14, -3);
+      ctx.lineTo(14, 4);
+      ctx.lineTo(9, 7);
+      ctx.lineTo(-4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = obj.damaged ? '#ff524d' : '#283340';
+      ctx.stroke();
+      ctx.fillStyle = '#26313e';
+      ctx.beginPath();
+      ctx.arc(10, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = online ? '#68e8f5' : obj.damaged ? '#ff524d' : '#77818c';
+      ctx.beginPath();
+      ctx.arc(10.5, -0.5, online ? 2.2 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = online ? '#4ce0a0' : '#6d737b';
+      ctx.fillRect(-2, -4, 2.5, 2.5);
+      ctx.restore();
+    } else if (obj.type === 'security') {
+      // Security monitoring console with three top-down screen panels.
+      const online = obj.powered && !obj.damaged;
+      const screenCol = obj.damaged ? '#9b3738' : online ? '#65d8dc' : '#505b67';
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.24)';
+      ctx.fillRect(cx - 14, cy - 11, 30, 25);
+      ctx.fillStyle = obj.damaged ? '#593438' : '#344353';
+      ctx.fillRect(cx - 15, cy - 13, 30, 24);
+      ctx.strokeStyle = obj.damaged ? '#ff524d' : '#1f2a36';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 15, cy - 13, 30, 24);
+      for (let i = 0; i < 3; i++) {
+        const sx = cx - 12 + i * 8.5;
+        ctx.fillStyle = '#18232e';
+        ctx.fillRect(sx, cy - 10, 7, 8);
+        ctx.fillStyle = screenCol;
+        ctx.fillRect(sx + 1, cy - 9, 5, 5.5);
+        if (online && !obj.damaged) {
+          ctx.fillStyle = 'rgba(238, 255, 244, 0.72)';
+          ctx.fillRect(sx + 1.5, cy - 8 + ((tick + i) % 3), 4, 0.8);
+        }
+      }
+      ctx.fillStyle = '#9da8aa';
+      ctx.fillRect(cx - 10, cy + 1, 20, 6);
+      ctx.fillStyle = '#48545e';
+      for (let x = -8; x <= 6; x += 3.5) {
+        ctx.fillRect(cx + x, cy + 2.5, 2, 1.5);
+        ctx.fillRect(cx + x, cy + 5, 2, 1.5);
+      }
+      ctx.fillStyle = online ? '#4ce0a0' : obj.damaged ? '#ff524d' : '#7b8288';
+      ctx.fillRect(cx + 11, cy + 3, 2, 2);
     }
 
     if (obj.damaged) {
@@ -387,6 +477,137 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
     }
     ctx.restore();
   });
+}
+
+function drawSurveillanceOverlay(ctx, world, staff) {
+  const S = TILE_SIZE;
+  const baseCameraRadius = OBJECT_SPECS.camera?.radius;
+  if (!Number.isFinite(baseCameraRadius)) return;
+
+  const hasSecurity = world.objects.some((obj) =>
+    obj.type === 'security' && obj.powered && !obj.damaged);
+  const cameraRadius = baseCameraRadius + (hasSecurity ? 1.5 : 0);
+  const sources = world.objects
+    .filter((obj) => obj.type === 'camera' && obj.powered && !obj.damaged)
+    .map((obj) => ({
+      x: obj.tx + 0.5,
+      y: obj.ty + 0.5,
+      radius: cameraRadius,
+      camera: true,
+    }));
+  staff.forEach((st) => {
+    if (st.state === 'dead') return;
+    sources.push({ x: st.x, y: st.y, radius: 3.8, camera: false });
+  });
+
+  ctx.save();
+  // Tile-based comparison wash: unseen space remains readable, never fully hidden.
+  ctx.fillStyle = 'rgba(18, 28, 43, 0.46)';
+  for (let ty = 0; ty < GRID_H; ty++) {
+    for (let tx = 0; tx < GRID_W; tx++) {
+      const x = tx + 0.5;
+      const y = ty + 0.5;
+      const covered = sources.some((source) => {
+        const dx = x - source.x;
+        const dy = y - source.y;
+        return dx * dx + dy * dy <= source.radius * source.radius;
+      });
+      if (!covered) ctx.fillRect(tx * S, ty * S, S, S);
+    }
+  }
+
+  // Active camera footprints and the shorter, mobile staff field of view.
+  sources.forEach((source) => {
+    ctx.beginPath();
+    ctx.arc(source.x * S, source.y * S, source.radius * S, 0, Math.PI * 2);
+    ctx.fillStyle = source.camera
+      ? 'rgba(70, 190, 205, 0.075)'
+      : 'rgba(241, 194, 83, 0.035)';
+    ctx.fill();
+    ctx.strokeStyle = source.camera
+      ? 'rgba(71, 181, 198, 0.72)'
+      : 'rgba(214, 177, 91, 0.26)';
+    ctx.lineWidth = source.camera ? 1.5 : 1;
+    ctx.setLineDash(source.camera ? [7, 5] : [2, 6]);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawPatrolRoute(ctx, route, draft = false) {
+  const rawWaypoints = Array.isArray(route) ? route : route?.waypoints;
+  if (!Array.isArray(rawWaypoints)) return;
+  const waypoints = rawWaypoints.filter((wp) =>
+    Number.isFinite(wp?.tx) && Number.isFinite(wp?.ty) && inBounds(wp.tx, wp.ty));
+  if (waypoints.length === 0) return;
+
+  const S = TILE_SIZE;
+  const rawIndex = Number.isFinite(route?.index) ? Math.trunc(route.index) : 0;
+  const currentIndex = !draft && waypoints.length > 0
+    ? ((rawIndex % waypoints.length) + waypoints.length) % waypoints.length
+    : -1;
+  const color = draft ? '#e4ad37' : '#398da2';
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo((waypoints[0].tx + 0.5) * S, (waypoints[0].ty + 0.5) * S);
+  for (let i = 1; i < waypoints.length; i++) {
+    ctx.lineTo((waypoints[i].tx + 0.5) * S, (waypoints[i].ty + 0.5) * S);
+  }
+  if (!draft && waypoints.length > 1) ctx.closePath();
+  ctx.strokeStyle = 'rgba(25, 31, 39, 0.34)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = draft ? 2.2 : 1.9;
+  ctx.setLineDash(draft ? [7, 5] : [5, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  waypoints.forEach((wp, index) => {
+    const px = (wp.tx + 0.5) * S;
+    const py = (wp.ty + 0.5) * S;
+    const current = index === currentIndex;
+    if (current) {
+      ctx.fillStyle = 'rgba(241, 194, 83, 0.2)';
+      ctx.beginPath();
+      ctx.arc(px, py, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f1c253';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 10.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = draft || current ? '#f1c253' : '#28596b';
+    ctx.strokeStyle = draft || current ? '#6f4a12' : '#d2f0ed';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = draft || current ? '#2a241c' : '#f4f0df';
+    ctx.font = 'bold 8px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(index + 1), px, py + 0.5);
+  });
+  ctx.restore();
+}
+
+function drawPatrolRoutes(ctx, staff, patrolDraft) {
+  staff.forEach((st) => {
+    if (st.state !== 'dead' && st.patrol) drawPatrolRoute(ctx, st.patrol);
+  });
+  if (!Array.isArray(patrolDraft) || patrolDraft.length === 0) return;
+  if (patrolDraft.some((entry) => Array.isArray(entry?.waypoints))) {
+    patrolDraft.forEach((route) => drawPatrolRoute(ctx, route, true));
+  } else {
+    drawPatrolRoute(ctx, patrolDraft, true);
+  }
 }
 
 function drawUtilitiesOverlay(ctx, world, tick) {
@@ -429,13 +650,69 @@ function drawUtilitiesOverlay(ctx, world, tick) {
   ctx.restore();
 }
 
+
+function drawConstructionJobs(ctx, jobs, tick) {
+  const S = TILE_SIZE;
+  jobs.forEach((job) => {
+    const px = job.tx * S;
+    const py = job.ty * S;
+    const progress = Math.max(0, Math.min(1, (job.elapsed || 0) / (job.duration || 1)));
+    const active = job.status === 'building';
+    const color = job.tool === 'demolish' ? '#b84d45' : '#c28b2c';
+
+    ctx.save();
+    ctx.fillStyle = active ? 'rgba(241, 194, 83, 0.24)' : 'rgba(203, 156, 58, 0.13)';
+    ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = active ? 2.4 : 1.7;
+    ctx.setLineDash(active ? [] : [4, 3]);
+    ctx.strokeRect(px + 3, py + 3, S - 6, S - 6);
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = active ? 0.55 : 0.28;
+    ctx.beginPath();
+    ctx.rect(px + 4, py + 4, S - 8, S - 8);
+    ctx.clip();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    for (let offset = -S; offset < S * 2; offset += 8) {
+      ctx.beginPath();
+      ctx.moveTo(px + offset, py + S);
+      ctx.lineTo(px + offset + S, py);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 25, 31, 0.88)';
+    ctx.fillRect(px + 3, py + 3, 17, 11);
+    ctx.fillStyle = '#f5eedc';
+    ctx.font = 'bold 7px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(job.seq).padStart(2, '0'), px + 11.5, py + 8.5);
+
+    ctx.fillStyle = 'rgba(28, 25, 31, 0.85)';
+    ctx.fillRect(px + 4, py + S - 8, S - 8, 4);
+    ctx.fillStyle = active ? '#f1c253' : '#8e7950';
+    ctx.fillRect(px + 5, py + S - 7, (S - 10) * (active ? progress : 0), 2);
+    if (active || tick % 12 < 6) {
+      ctx.fillStyle = active ? '#f5eedc' : color;
+      ctx.font = 'bold 7px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(active ? `${Math.floor(progress * 100)}%` : '待工', px + S - 4, py + 9);
+    }
+    ctx.restore();
+  });
+}
+
 function drawTopDownStaff(ctx, st, selectedId, tick) {
   if (st.state === 'dead') return;
   const S = TILE_SIZE;
   const px = st.x * S;
   const py = st.y * S;
   const isSel = st.id === selectedId;
-  const sway = st.state === 'moving' ? Math.sin(tick * 0.7) * 1.8 : 0;
+  const sway = st.state === 'moving' || st.state === 'building' ? Math.sin(tick * 0.7) * 1.8 : 0;
 
   ctx.save();
 
@@ -489,7 +766,7 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   ctx.fill();
 
   // Iconic Prison-Architect Top-Down Body + Round Head!
-  const bodyCol = st.kind === 'mtf' ? '#203047' : st.kind === 'dclass' ? '#e06c28' : '#315785';
+  const bodyCol = st.kind === 'mtf' ? '#203047' : st.kind === 'engineer' ? '#bd8a2f' : st.kind === 'dclass' ? '#e06c28' : '#315785';
   ctx.translate(px, py);
   ctx.rotate((st.angle || 0) * 0.15);
 
@@ -509,6 +786,20 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   } else if (st.state === 'fieldwork') {
     ctx.fillStyle = '#f5eedc';
     ctx.fillRect(6, -2, 6, 7);
+  } else if (st.kind === 'engineer') {
+    ctx.save();
+    ctx.translate(7, 0);
+    ctx.rotate(st.state === 'building' ? Math.sin(tick * 0.9) * 0.75 : 0.2);
+    ctx.strokeStyle = '#d7dde0';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(9, 5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-1, -1, 3, 0.3, Math.PI * 1.55);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Round Head
@@ -522,6 +813,12 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   if (st.kind === 'mtf') {
     ctx.fillStyle = '#68e8f5';
     ctx.fillRect(-3.5, -5.5, 7, 2.8);
+  } else if (st.kind === 'engineer') {
+    ctx.fillStyle = '#f1c253';
+    ctx.beginPath();
+    ctx.arc(0, -4.5 + sway * 0.3, 6.4, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-7, -4.8 + sway * 0.3, 14, 2);
   } else {
     ctx.fillStyle = st.kind === 'dclass' ? '#4a382c' : '#262130';
     ctx.beginPath();
@@ -538,7 +835,7 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   ctx.fillStyle = sanPct < 0.35 ? '#ff4a4a' : sanPct < 0.65 ? '#e7b54a' : '#4cc793';
   ctx.fillRect(px - 10, py - 17, 20 * sanPct, 1.8);
 
-  if (st.state === 'fieldwork') {
+  if (st.state === 'fieldwork' || st.state === 'building') {
     const fwPct = Math.min(1, (st.workElapsed || 0) / (st.workDuration || 5));
     ctx.fillStyle = 'rgba(24, 20, 34, 0.85)';
     ctx.fillRect(px - 15, py - 24, 30, 4.5);
@@ -552,7 +849,7 @@ function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
   const px = anom.x * S;
   const py = anom.y * S;
   const ad = anom.anomalyData;
-  const pal = ANOMALY_COLORS[ad.sprite] || ANOMALY_COLORS.statue;
+  const pal = getAnomalyPalette(ad.sprite);
   const tierCol = TIER_COLORS[ad.tier] || '#3d8c6e';
   const breached = Boolean(ad.breached);
   const cloaked = (breachState && breachState.domain === 'antimeme' && !breachState.revealed) ||
@@ -625,6 +922,69 @@ function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
     ctx.beginPath();
     ctx.arc(px, py - 2, 4.5, 0, Math.PI * 2);
     ctx.fill();
+  } else if (ad.sprite === 'wirewight') {
+    for (let i = 0; i < 5; i += 1) {
+      ctx.beginPath();
+      ctx.arc(px - 10 + i * 5, py + Math.sin(tick * 0.35 + i) * 3, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(px + 7, py - 2, 3, 3);
+  } else if (ad.sprite === 'inkmoth') {
+    const wing = 9 + Math.abs(pulse) * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - wing, py - 11);
+    ctx.lineTo(px - wing, py + 10);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + wing, py - 11);
+    ctx.lineTo(px + wing, py + 10);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(px - 1.5, py - 7, 3, 14);
+  } else if (ad.sprite === 'saintbell') {
+    ctx.beginPath();
+    ctx.moveTo(px - 7, py - 11);
+    ctx.lineTo(px + 7, py - 11);
+    ctx.lineTo(px + 11, py + 9);
+    ctx.lineTo(px - 11, py + 9);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(px, py, 14 + (tick % 5), -0.7, 0.7);
+    ctx.stroke();
+  } else if (ad.sprite === 'nullorchard') {
+    ctx.fillRect(px - 9, py + 3, 18, 8);
+    for (let i = -1; i <= 1; i += 1) {
+      ctx.strokeStyle = pal.body;
+      ctx.beginPath(); ctx.moveTo(px + i * 6, py + 4); ctx.lineTo(px + i * 6 + pulse * 0.4, py - 9); ctx.stroke();
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath(); ctx.arc(px + i * 6 + pulse * 0.4, py - 10, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1b1721';
+      ctx.beginPath(); ctx.arc(px + i * 6 + pulse * 0.4, py - 10, 2, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (ad.sprite === 'reddocket') {
+    ctx.fillRect(px - 8, py - 12, 16, 22);
+    ctx.strokeRect(px - 8, py - 12, 16, 22);
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(px, py + 2, 7, 6);
+    ctx.fillStyle = '#1b1721';
+    ctx.fillRect(px - 5, py - 8, 9, 1.5);
+    ctx.fillRect(px - 5, py - 4, 7, 1.5);
+  } else if (ad.sprite === 'cindersaint') {
+    ctx.beginPath();
+    ctx.moveTo(px, py - 12); ctx.lineTo(px + 10, py + 9); ctx.lineTo(px - 10, py + 9); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = pal.accent;
+    ctx.beginPath(); ctx.arc(px, py - 2, 13 + pulse * 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = pal.accent;
+    ctx.fillRect(px - 3, py - 4, 6, 6);
   } else {
     ctx.beginPath();
     ctx.arc(px, py, 11 + pulse * 0.3, 0, Math.PI * 2);
@@ -734,7 +1094,125 @@ function drawWorldFx(ctx, fxList, now) {
   });
 }
 
-function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly) {
+function drawTopDownRaider(ctx, raider, tick) {
+  const S = TILE_SIZE;
+  const px = raider.x * S;
+  const py = raider.y * S;
+  const pulse = 0.55 + Math.abs(Math.sin(tick * 0.28)) * 0.45;
+  const accent = raider.role === 'saboteur' ? '#c96b2b' : raider.role === 'breacher' ? '#b8322c' : '#8f2424';
+
+  ctx.save();
+  // Hostile tactical ring
+  ctx.strokeStyle = `rgba(184, 50, 44, ${pulse.toFixed(2)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(px, py, 14 + (tick % 4), 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Drop shadow
+  ctx.fillStyle = 'rgba(20, 14, 12, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(px + 2, py + 4, 10, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(px, py);
+  ctx.rotate(raider.angle || 0);
+
+  // Armored tactical shoulders (Chaos Insurgency olive-slate)
+  ctx.fillStyle = '#333d32';
+  ctx.strokeStyle = '#1b1d18';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(-9, -10, 15, 20, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crimson-ochre chevron badge on shoulder pack
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-6, -4);
+  ctx.lineTo(-2, 0);
+  ctx.lineTo(-6, 4);
+  ctx.stroke();
+
+  // Carbine / breaching tool barrel pointing forward
+  ctx.fillStyle = '#1e2124';
+  ctx.fillRect(3, 2, 13, 3.2);
+  ctx.fillStyle = accent;
+  ctx.fillRect(12, 2.4, 3, 2.4);
+
+  // Gas-mask helmet
+  ctx.fillStyle = '#252925';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#121412';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // Dual crimson visor lenses
+  ctx.fillStyle = '#e5534b';
+  ctx.fillRect(2.5, -3.2, 2.4, 2.1);
+  ctx.fillRect(2.5, 1.1, 2.4, 2.1);
+
+  ctx.restore();
+
+  // Overhead HP bar & compact CI callsign tag
+  const hpRatio = Math.max(0, Math.min(1, (raider.hp || 0) / Math.max(1, raider.maxHp || 100)));
+  const bw = 28;
+  ctx.save();
+  ctx.fillStyle = 'rgba(26, 18, 18, 0.88)';
+  ctx.fillRect(px - bw / 2 - 1, py - 21, bw + 2, 5);
+  ctx.fillStyle = '#d9483b';
+  ctx.fillRect(px - bw / 2, py - 20, bw * hpRatio, 3);
+  ctx.font = 'bold 8.5px "JetBrains Mono", sans-serif';
+  ctx.textAlign = 'center';
+  const tag = raider.role === 'breacher' ? 'CI 破门' : raider.role === 'saboteur' ? 'CI 破坏' : 'CI 突袭';
+  const tw = ctx.measureText(tag).width + 8;
+  ctx.fillStyle = 'rgba(34, 18, 18, 0.9)';
+  ctx.fillRect(px - tw / 2, py - 34, tw, 12);
+  ctx.fillStyle = '#f8d8ce';
+  ctx.fillText(tag, px, py - 25);
+  ctx.restore();
+}
+
+function drawEventMarkers(ctx, markers, tick) {
+  markers.forEach((marker) => {
+    const S = TILE_SIZE;
+    const px = marker.x * S;
+    const py = marker.y * S;
+    const pulse = 14 + (tick % 8);
+    const toneColor = marker.tone === 'danger'
+      ? '#e5484d'
+      : marker.tone === 'crimson'
+        ? '#c73a4a'
+        : marker.tone === 'goc'
+          ? '#6fb0d6'
+          : '#f1c253';
+    ctx.save();
+    ctx.strokeStyle = toneColor;
+    ctx.fillStyle = 'rgba(38, 31, 45, 0.88)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py - pulse);
+    ctx.lineTo(px + pulse, py);
+    ctx.lineTo(px, py + pulse);
+    ctx.lineTo(px - pulse, py);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = 'bold 9px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'center';
+    const width = ctx.measureText(marker.label).width + 10;
+    ctx.fillStyle = 'rgba(38, 31, 45, 0.9)';
+    ctx.fillRect(px - width / 2, py - 34, width, 14);
+    ctx.fillStyle = toneColor;
+    ctx.fillText(marker.label, px, py - 24);
+    ctx.restore();
+  });
+}
+
+function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult = 1) {
   if (!hoverTile || !inBounds(hoverTile.tx, hoverTile.ty)) return;
   const S = TILE_SIZE;
   const px = hoverTile.tx * S;
@@ -766,7 +1244,7 @@ function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly) {
     ctx.strokeStyle = activeTool === 'obj_sra' ? 'rgba(66, 148, 240, 0.85)' : 'rgba(154, 96, 240, 0.85)';
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.arc(px + S / 2, py + S / 2, spec.radius * S, 0, Math.PI * 2);
+    ctx.arc(px + S / 2, py + S / 2, spec.radius * (activeTool === 'obj_sra' ? sraRadiusMult : 1) * S, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -778,13 +1256,20 @@ export function renderSiteCanvas(canvas, {
   camera,
   staff,
   breaches,
+  raiders = [],
+  bloodMoon = null,
   fxList,
   utilitiesView,
+  surveillanceView = false,
+  patrolDraft = [],
+  constructionJobs = [],
   activeTool,
   hoverTile,
   selectedStaffId,
   selectedCellId,
   pendingAnomaly,
+  transfers = [],
+  eventMarkers = [],
   sraRadiusMult = 1,
   tick = 0,
   now = performance.now(),
@@ -813,57 +1298,79 @@ export function renderSiteCanvas(canvas, {
   ctx.scale(camera.scale, camera.scale);
 
   // 1. Tiles, Containment Cell Stencils & 3D Extruded Concrete Walls
-  drawTilesAndWalls(ctx, world, tick);
+  drawCachedTerrain(ctx, world, tick);
 
   // 2. Highlight empty containment cells when placing a newly unpacked anomaly!
   if (pendingAnomaly) {
     const S = TILE_SIZE;
     world.cells.forEach((cell) => {
       if (cell.anomaly) return;
-      const x = cell.x1 * S;
-      const y = cell.y1 * S;
-      const w = (cell.x2 - cell.x1 + 1) * S;
-      const h = (cell.y2 - cell.y1 + 1) * S;
       ctx.fillStyle = tick % 10 < 5 ? 'rgba(241, 194, 83, 0.34)' : 'rgba(241, 194, 83, 0.16)';
-      ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = '#c98816';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      getCellTiles(cell).forEach(([tx, ty]) => {
+        ctx.fillRect(tx * S, ty * S, S, S);
+        ctx.strokeRect(tx * S + 2, ty * S + 2, S - 4, S - 4);
+      });
     });
   }
 
   // 3. Doors & Functional Objects
   drawDoors(ctx, world, tick);
   drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult);
+  drawConstructionJobs(ctx, constructionJobs, tick);
 
   // 4. Utilities Power Grid Overlay (if toggled via U or button!)
   if (utilitiesView) {
     drawUtilitiesOverlay(ctx, world, tick);
   }
 
-  // 5. Living Top-Down Staff Characters
+  // 5. Optional surveillance comparison and patrol planning underlay.
+  if (surveillanceView) {
+    drawSurveillanceOverlay(ctx, world, staff);
+  }
+  drawPatrolRoutes(ctx, staff, patrolDraft);
+
+  // 6. Living Top-Down Staff Characters
   staff.forEach((st) => drawTopDownStaff(ctx, st, selectedStaffId, tick));
 
-  // 6. Contained & Breached Top-Down Anomalies
+  // 7. Contained & Breached Top-Down Anomalies + Chaos Insurgency Raiders
   world.cells.forEach((cell) => {
     if (!cell.anomaly) return;
     const br = breaches.find((b) => b.anomalyId === cell.anomaly.id) || null;
     drawTopDownAnomaly(ctx, cell.anomaly, br, tick, cell.id === selectedCellId);
   });
+  transfers.forEach((transfer) => drawTopDownAnomaly(ctx, transfer.anomaly, null, tick, false));
+  raiders.forEach((raider) => drawTopDownRaider(ctx, raider, tick));
+  drawEventMarkers(ctx, eventMarkers, tick);
 
   // 7. Live World Combat Beams, Door Sparks, Shockwaves & Sonar Pulses
   drawWorldFx(ctx, fxList, now);
 
   // 8. Build / Tool Hover Ghost Cursor
-  drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly);
+  drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult);
 
   ctx.restore();
 
-  // 9. Screen-edge Subtle Crimson Lockdown / Breach Strobe Vignette
-  if (world.lockdown || breaches.length > 0) {
+  // 9. Blood Moon Risograph Crimson-Sepia Atmospheric Wash
+  if (bloodMoon?.active) {
     ctx.save();
     ctx.scale(dpr, dpr);
-    const pulseA = 0.08 + Math.abs(Math.sin(now * 0.004)) * 0.1;
+    const wave = tick === 0 ? 0.5 : (0.5 + 0.5 * Math.sin(now * 0.0022));
+    const edgeA = (bloodMoon.mitigated ? 0.1 : 0.16) + wave * (bloodMoon.mitigated ? 0.04 : 0.08);
+    const bvg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.22, cw / 2, ch / 2, Math.max(cw, ch) * 0.68);
+    bvg.addColorStop(0, `rgba(130, 26, 36, ${(bloodMoon.mitigated ? 0.03 : 0.06).toFixed(3)})`);
+    bvg.addColorStop(1, `rgba(128, 22, 34, ${edgeA.toFixed(3)})`);
+    ctx.fillStyle = bvg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.restore();
+  }
+
+  // 10. Screen-edge Subtle Crimson Lockdown / Breach / Raid Strobe Vignette
+  if (world.lockdown || breaches.length > 0 || raiders.length > 0) {
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const pulseA = tick === 0 ? 0.12 : (0.08 + Math.abs(Math.sin(now * 0.004)) * 0.1);
     const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.65);
     vg.addColorStop(0, 'rgba(181, 32, 32, 0)');
     vg.addColorStop(1, `rgba(181, 32, 32, ${pulseA.toFixed(3)})`);

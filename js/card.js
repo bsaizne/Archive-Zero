@@ -3,6 +3,7 @@
 import { WEATHERS, REALMS, PROTOCOLS } from './data.js';
 import { renderStyledDiorama } from './pixel-art.js';
 import { sigil } from './sigils.js';
+import { getAnomalyCardView } from './anomaly-research.js';
 
 const AXES = ['本能', '洞察', '沟通', '压迫', '灵视', '异变'];
 
@@ -32,8 +33,9 @@ function buildRadarSVG(anomaly) {
     const [ex, ey] = pointAt(i, maxR);
     spokes += `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="rgba(34,27,37,0.13)" stroke-width="0.9" />`;
 
-    const rawVal = anomaly.stats[axis] || 50;
-    const isUnknown = anomaly.observation === 0 && i % 2 === 1;
+    const storedVal = anomaly.stats[axis];
+    const rawVal = storedVal ?? 50;
+    const isUnknown = storedVal === null || (anomaly.observation === 0 && i % 2 === 1);
     const norm = isUnknown ? 0.32 : Math.min(1, rawVal / 150) * revealedRatio + 0.12;
     const [dx, dy] = pointAt(i, maxR * Math.min(1, norm));
     dataPts.push(`${dx.toFixed(1)},${dy.toFixed(1)}`);
@@ -51,7 +53,7 @@ function buildRadarSVG(anomaly) {
 
   const dashed = anomaly.observation === 0 ? 'stroke-dasharray="4 3"' : '';
   return `
-    <svg class="card-radar-svg" viewBox="0 0 240 152" aria-label="六维特性雷达图">
+    <svg class="card-radar-svg" viewBox="0 0 240 152" role="img" aria-label="六维特性雷达图；未研究轴显示为未知">
       ${grids}
       ${spokes}
       <polygon points="${dataPts.join(' ')}" fill="rgba(150, 103, 44, 0.20)" stroke="#7d5220" stroke-width="1.5" ${dashed} />
@@ -62,6 +64,7 @@ function buildRadarSVG(anomaly) {
 }
 
 export function createFullCardElement(anomaly, tick = 0, workingAgent = null, artStyle = 'styleA') {
+  anomaly = getAnomalyCardView(anomaly);
   const stage = document.createElement('div');
   stage.className = 'archival-card-stage';
   stage.dataset.tier = anomaly.tier;
@@ -69,7 +72,8 @@ export function createFullCardElement(anomaly, tick = 0, workingAgent = null, ar
   const weatherObj = WEATHERS[anomaly.breached ? 'embers' : anomaly.weather] || WEATHERS.clear;
   const realmObj = REALMS[anomaly.realm] || REALMS.object;
   const isLenticular = anomaly.tier !== 'ZAYIN';
-  const stabPct = Math.max(0, Math.min(100, (anomaly.stability / anomaly.maxStability) * 100));
+  const maxStability = Math.max(1, Number(anomaly.maxStability) || 1);
+  const stabPct = Math.max(0, Math.min(100, (Number(anomaly.stability) || 0) / maxStability * 100));
 
   const rulesHtml = anomaly.rules
     .map((r) =>
@@ -155,7 +159,7 @@ export function createFullCardElement(anomaly, tick = 0, workingAgent = null, ar
           <div class="card-footer-pills">
             ${protocolHtml}
             ${talentHtml}
-            ${egoReady ? `<span class="gloss-pill ego-tag">★ E.G.O: ${anomaly.ego}</span>` : ''}
+            ${egoReady ? `<span class="gloss-pill ego-tag">${sigil('ego')} E.G.O: ${anomaly.ego}</span>` : ''}
           </div>
         </div>
       </div>
@@ -181,7 +185,7 @@ export function createFullCardElement(anomaly, tick = 0, workingAgent = null, ar
   // Interactive 3D tilt, glare, and lenticular strip tracking
   const cardEl = stage.querySelector('.archival-card');
   stage.addEventListener('pointermove', (e) => {
-    if (cardEl.classList.contains('is-revealing')) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || cardEl.classList.contains('is-revealing')) return;
     const rect = stage.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width; // 0..1
     const ny = (e.clientY - rect.top) / rect.height; // 0..1

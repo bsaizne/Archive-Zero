@@ -67,3 +67,99 @@
 - **Reason**: Even after compacting v0.8, the DOM-box cross-section still looked like a cramped web admin dashboard rather than a living 2D game world. User explicitly chose the Prison Architect top-down tilemap paradigm inside this zero-dependency web project.
 - **Alternatives**: Further CSS tweaking of v0.8 DOM boxes; building an external Steam Lua Mod for Prison Architect.
 - **Rejected**: DOM boxes could not achieve genuine spatial game feel; user chose keeping the playable pure-frontend web version.
+
+## 10. v0.9.1 P0 Physical Containment & Riot Balance Hardening
+- **Decision**: Treat containment as a physical qualification: an occupied cell needs an intact door (powered for Remote) plus a structural route to the Entrance Airlock before it can receive anomalies, pay stipends, or count as secure. Reality sabotage uses LOS and equipment HP; repairs are prohibited near active breaches and cost less than replacement by door type. Entity chain immunity belongs to the target cell for `18s` across all attackers. Suppression DPS scales by tier (`WAW 0.85`, `ALEPH 0.55`), ALEPH Entity door DPS uses `1.25`, and suppression rewards use `60%` of the tier fine with `+0.08` Hume.
+- **Reason**: Live multi-cycle CDP tests exposed permanent wall imprisonment with continued stipends, instant through-wall Generator destruction, unlimited combat repairs, stalled moving-target pursuit, simultaneous multi-attacker chain hits, and profitable low-risk breach farming. The WAW `0.85` tier preserves a narrow zero-tech Agent + D-Class victory (D-Class sacrifice, Agent about `12 SAN`), while ALEPH still requires specialized reinforcement.
+- **Alternatives**: Raise basic wall/cable prices, globally nerf MTF, keep per-attacker chain cooldowns, or add a permanent test framework.
+- **Rejected**: Price increases would not close the physical/economic exploits; global MTF nerfs would flatten low-risk play; per-attacker cooldowns allow synchronized chain breaches; the test harness remains `待确认`, so verification used a temporary zero-dependency CDP script instead of adding project dependencies.
+
+## 11. v0.10.0 Non-Modal Event Dispatch Supersedes Main-Loop Card-Pack Acquisition
+- **Decision**: Replace main-loop pack purchasing and mandatory even-cycle 3-Choose-1 with weighted random dispatch events in a non-modal desk. Events use declarative registry data and real world effects rather than foil-pack rewards. New anomalies physically travel from the Entrance Airlock to a valid cell through A\* pathfinding. Keep `1:2` archival cards in the Inspector/Codex and retain the foil-pack implementation dormant for reference; do not delete legacy prototypes.
+- **Reason**: Full-screen pack tearing interrupted architecture, building, and riot management with a separate modal game. Random events provide the same personnel, budget, equipment, research, and anomaly progression through map-integrated decisions without forcing a pause. Physical transfers preserve spatial continuity and make anomaly acquisition part of the site simulation.
+- **Alternatives**: Keep packs but add transitions; replace packs with fullscreen text-event modals; delete all pack/card code.
+- **Rejected**: Transition polish would not remove repeated interruption; fullscreen event modals would preserve the same problem; deleting dormant assets is unnecessary and violates the archive-preservation constraint.
+
+## 12. v0.11.0 Persistent Patrols & Powered CCTV Surveillance
+- **Decision**: Implement Prison-Architect-style routes as persistent per-staff waypoint loops with closing-path validation and explicit-order cancellation. CCTV uses real powered objects rather than a decorative overlay: an online Security console expands coverage and covered combat receives +20% suppression DPS. Surveillance contrast is opt-in through `V` so the default architectural view remains readable.
+- **Reason**: Patrols and security coverage are core Prison-Architect routines and make staff positioning, power failures, and CCTV construction tactically meaningful without adding another modal system.
+- **Alternatives**: Random idle walking only; always-on fog-of-war; camera coverage with no power or combat requirements.
+- **Rejected**: Random walking cannot express player intent; always-on darkness harms the building UI; decorative cameras would not create meaningful infrastructure tradeoffs.
+
+## 13. v0.12.0 Non-Modal Room Actions & Mobile Zoom
+- **Decision**: Put room quick actions inside the existing Inspector for both occupied and empty cells rather than adding a modal. Relocations reuse physical A\* transfers with source exclusion and defer/resume. Door upgrades and sealing affect actual door state. Lighting is visual-only until individual anomaly rules are explicitly designed. Mobile zoom uses a small one-handed pill that yields to overlays.
+- **Reason**: Frequent room operations should preserve map context and reuse proven physical simulation instead of introducing teleportation or another dialog. Mobile controls must remain reachable without conflicting with the Inspector, Dispatch Desk, or bottom toolbar.
+- **Alternatives**: Separate room modal; instant anomaly teleport; lighting-driven anomaly behavior; desktop zoom buttons on all viewports.
+- **Rejected**: Another modal would recreate interruption; teleport would break spatial continuity; lighting effects belong to the deferred individual-anomaly design; desktop already has wheel and keyboard navigation.
+
+## 14. v0.13.0 Physical Engineer Construction Queue
+- **Decision**: Physical build tools create paid persistent jobs rather than changing tiles, doors, cables, or objects immediately. Autonomous Engineers claim one job each, path to a safe work tile, spend a tool-specific construction duration, then apply completion atomically. Sites support full-refund cancellation; jobs and elapsed progress survive save/reload. Engineers do not perform anomaly fieldwork or combat.
+- **Reason**: Instant map mutation made construction weightless and allowed remote building through the site. A visible worker queue adds Prison-Architect logistics while reusing existing A\*, doors, power, rendering, and persistence without dependencies.
+- **Alternatives**: Keep instant construction; instant build with cosmetic worker animation; construction timers without physical access; introduce a job-system dependency or permanent test harness.
+- **Rejected**: Cosmetic-only workers would preserve remote instant building; timers without access would not create spatial logistics; new dependencies remain unauthorized and temporary zero-dependency domain/CDP checks covered this milestone.
+
+## 15. v0.14.0 Data-Driven Containment Rules Before Original Roster Expansion
+- **Decision**: Build original-monster content on composable trait, facility/environment, directional interaction and persistent mutation registries rather than per-monster controller branches. A pure resolver feeds every live modifier and the Inspector. Lighting remains visual-only by default, but may affect an anomaly only when an explicit individual rule such as Statue gaze defines it.
+- **Reason**: The game's distinguishing loop is containment-build puzzle solving through interacting original anomalies and roguelite run variation. A shared rule engine keeps combinations consistent, testable and understandable before content volume grows.
+- **Alternatives**: Add 25+ monsters immediately with bespoke conditionals; keep interactions as archive text; use a global rules table with no source/direction; reroll mutations after reload.
+- **Rejected**: Immediate content volume would entrench contradictory mechanics; text-only interactions do not create strategy; undirected global effects obscure causality; rerolling would enable save exploitation and destroy run identity.
+
+## 16. v0.15.0 Original-First Combo Roster & Procedural Identity
+- **Decision**: Keep original anomalies in a dedicated registry that joins the shared acquisition pools. Each original must combine recognizable traits with an actual containment tradeoff and at least one facility or neighbor interaction; visual identity uses new procedural dioramas and top-down silhouettes rather than recolored generic sprites. Future roster growth remains original-first.
+- **Reason**: The roster is the game's primary content and must create different architectural decisions, not merely different names, cards or tier numbers. Dedicated registries preserve the existing ten archive entries while making original authorship and combination design explicit.
+- **Alternatives**: Append generic stat variants to data.js; create six isolated bespoke mechanics; use one recolored sprite for all originals; delay visuals until the roster reaches 25+.
+- **Rejected**: Stat variants would not satisfy the containment-puzzle pillar; isolated mechanics would prevent emergent combinations; recolors would weaken readability; delaying visual identity would make live combo evaluation harder.
+
+## 17. v0.15.1 Unknown-First Research and Foundation Before Roster Growth
+- **Decision**: Supersede active roster expansion from #16 for now. Keep the six originals dormant and the active pool at ten until research and site foundations are mature. All anomaly mechanics begin unknown: fieldwork exposes archive rules and traits, while actual facility/neighbor configurations expose environmental evidence. Exact pressure, mutation identity and interaction sources remain gated by research.
+- **Reason**: User explicitly identified premature content growth and the loss of discovery as direction errors. Containment puzzles must be learned through experiments, not read from a complete rule sheet on intake.
+- **Alternatives**: Keep originals active but hide their summaries; reveal all traits after the first inspection; delete the original prototype; continue with map interaction overlays before research gating.
+- **Rejected**: Hiding only new content would leave the base game inconsistent; one-inspection full reveals would collapse the research loop; deleting prototypes is unnecessary; overlays without evidence gates would leak undiscovered interactions.
+
+## 18. v0.15.2 Atomic Economy and Idempotent Cycle Transactions
+- **Decision**: Use mode-aware recipe execution for the active PA game, exact-target consumption/breach, one-shot EGO extraction, no-resource unmatched outcomes, deterministic insight payments and persisted per-cycle settlement guards. Establish permanent zero-dependency node:test regression before further topology work.
+- **Reason**: The full-project review showed that repeated sales, free fallbacks, unsupported outputs, unpaid tech and manual settlement could invalidate the entire economy. These correctness defects take priority over caching or new content.
+- **Alternatives**: Patch only individual button handlers; rewrite every recipe into a new engine and break legacy; leave settlement as an unlimited debug shortcut; continue using only temporary CDP scripts.
+- **Rejected**: Local patches would preserve inconsistent transaction semantics; legacy prototypes must remain untouched; unlimited settlement is not safe in the active game; permanent pure-module tests are required to prevent recurrence.
+
+## 19. v0.15.3 Atomic Persistence, Fixed Simulation Clock and Meta Namespaces
+- **Decision**: Validate and hydrate complete candidate saves before one commit, retain corrupt backups, and never alter live state on rejected restore. Run rules on fixed 60Hz simulation steps with explicit backlog caps and separate visual ticks. Migrate active meta to archive_zero_pa_meta_v1 while leaving legacy meta readable but isolated.
+- **Reason**: Partial restore could create mixed states, frame-dependent probabilities changed gameplay across devices, and legacy pages could corrupt current Unknown-First research and discovery boundaries. Deterministic time and namespace ownership are prerequisites for topology caching and future multi-floor saves.
+- **Alternatives**: Keep best-effort restore; use variable-dt everywhere; let old prototypes share the same meta key; grant missing staff for compatibility; suppress corrupt backups.
+- **Rejected**: Best-effort mutation is not transactional; variable-dt keeps device-dependent rules; shared meta violates active/dormant ownership; free staff undermines personnel economy; retaining corrupt evidence is necessary for support and migration.
+
+## 20. v0.15.4 Exact World Topology Before Query Caching
+- **Decision**: A* uses a real binary heap, map-wide safe expansion budget and per-search door index. New rooms preserve exact tile sets and every intact door; queries, centers, qualification and sealing consume those relations. Isolation is derived from actual tile majority, and door visuals share blocking semantics. Add caches only after these invariants are covered.
+- **Reason**: Caching bounding-box rooms, primary-door assumptions and truncated search results would accelerate incorrect rules. Exact topology is the prerequisite for larger maps and multi-floor expansion.
+- **Alternatives**: Raise maxSteps alone; keep bounding boxes for performance; treat one intact door as sufficient; preserve one-tile whole-room isolation; cache immediately.
+- **Rejected**: A budget increase without a heap leaves avoidable cost; bounding boxes misrepresent concave rooms; one-door rules mis-handle breaches and sealing; one-tile isolation bypasses construction investment; premature caching hides correctness defects.
+
+## 21. v0.15.5 Derived Topology Cache, Shared Staff Outcomes and Public Server Boundary
+- **Decision**: Cache containment access behind structural signatures after invariant tests, use weak spatial indexes, centralize SAN-zero outcomes, and expose only explicit frontend public paths through a hardened testable static server with conditional caching.
+- **Reason**: Repeated containment A* was a clear scaling cost, SAN lifecycle had contradictory consumers, and serving the whole project root created avoidable disclosure and path risks. These are foundation fixes rather than new gameplay.
+- **Alternatives**: Manual invalidation at every mutation; separate SAN rules per source; keep readFile-only server with prefix checks; add LAN/PWA first.
+- **Rejected**: Manual invalidation is easy to miss while direct mutations remain; per-source SAN logic caused zero-SAN active staff; prefix checks and whole-root serving are insufficient; LAN/PWA remain later work.
+
+## 22. v0.15.6 Disclosure DTOs and Static Terrain Cache
+- **Decision**: Research initialization/migration, evidence advancement and pure view selection are separate operations. All card displays consume a disclosure DTO; experiment logs contain only confirmed evidence. Cache only static floors/walls, while exact room state and lighting remain dynamic.
+- **Reason**: Partial saves and secondary card fields leaked information or risked runtime failures. Static map redraw was expensive, but caching the entire room layer would freeze breach and lighting feedback.
+- **Alternatives**: Hide only the Inspector summary; reset all old saves; cache the entire tilemap including lights; leave art colors duplicated.
+- **Rejected**: Partial hiding violates unknown-first research; destructive resets lose valid progress; full-layer caching breaks dynamic feedback; centralized palettes reduce content synchronization errors.
+
+## 23. v0.15.7 Active Shared UI and Accessible Input Boundaries
+- **Decision**: Extract the active shared stylesheet without moving or rewriting historical styles, synchronize PRD/INDEX, and provide reduced motion, modal focus semantics, browser zoom and gesture-safe construction as foundation behavior.
+- **Reason**: The PA game still depended on large historical CSS bundles, while motion, modal focus and touch gestures could undermine usability or accidentally spend funds. Shared-layer ownership must be explicit before feature work resumes.
+- **Alternatives**: Keep loading all historical CSS; delete legacy styles; add ARIA without focus behavior; leave first-touch construction active during pinch.
+- **Rejected**: Keeping bundles preserves hidden coupling; deletion violates prototype preservation; ARIA alone is insufficient; accidental paid jobs are a correctness issue.
+
+## 24. v0.15.8 Foundation Scope Closure and Maintenance Reward Cadence
+- **Decision**: Limit maintenance grants and insight eligibility to once per anomaly per cycle, preserve first-time decryption rewards, and close the foundation-hardening scope only after permanent and comprehensive browser regression. Content, floors and GoI expansion remain outside this objective.
+- **Reason**: Five-second repeat inspections otherwise produced unbounded income and undermined the atomic economy work. A clear scope boundary prevents foundation work from turning back into premature feature growth.
+- **Alternatives**: Global inspection cooldown; remove all maintenance grants; continue tuning content under the foundation goal.
+- **Rejected**: A global cooldown would unnecessarily block research across rooms; removing maintenance rewards would flatten repeat inspection; content work belongs to a separate explicit objective.
+
+## 25. v0.16.0 EventBus-Driven GoI Consequence Machine & Physical Entrance Raids
+- **Decision**: Isolate GoI standing, heat, follow-up scheduling, Blood Moon modifiers, and Chaos Insurgency squad specs in a DOM-free module (`js/goi-events.js`) and drive cycle follow-ups via `eventBus` (`cycleSettled`) rather than ad-hoc random rolls. Gate `goc_ultimatum` and `black_market_fallout` behind prior player decisions/outcomes, render CI raiders as physical A* entities entering the south airlock that interact with doors/Lockdown/CCTV/SAN rules, and persist `raiders` + `goiState` as backward-compatible v9 save fields.
+- **Reason**: GoI events feel meaningful only when prior bribes, failed inspections, and black-market deals produce traceable delayed consequences and real spatial threats on the 2D floorplan rather than isolated text popups. Keeping the rule engine DOM-free preserves permanent `node:test` verification without breaking legacy v9 saves or dormant original anomalies.
+- **Alternatives**: Pure text-only GoI popups without map raiders; immediate random ultimatums unrelated to prior choices; separate save schema version invalidating v9 runs.
+- **Rejected**: Text-only raids lacked spatial synergy with Lockdown and corridors; unprovoked ultimatums undermined agency; breaking v9 save compatibility was unnecessary for additive validated fields.

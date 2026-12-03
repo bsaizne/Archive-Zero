@@ -1,5 +1,7 @@
 /* Authentic SCP x Lobotomy Concrete Containment Cell & Hand-Crafted Abnormality Pixel Engine (96x52) */
 
+import { drawOriginalAnomalySprite } from './original-pixel-art.js';
+
 const W = 96;
 const H = 52;
 
@@ -646,7 +648,9 @@ export function renderStyledDiorama(canvas, anomaly, tick = 0) {
     pal.W = '#141117';
   }
 
-  drawSpriteGrid(ctx, ox, oy, grid, pal);
+  if (!drawOriginalAnomalySprite(ctx, anomaly.sprite, 38, 19, tick)) {
+    drawSpriteGrid(ctx, ox, oy, grid, pal);
+  }
 
   // Subtle floating musical notes for Gramophone
   if (anomaly.sprite === 'gramophone') {

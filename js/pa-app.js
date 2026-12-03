@@ -1,9 +1,9 @@
-/* ARCHIVE ZERO v0.9.0 — SITE-09 ARCHITECT (Prison Architect × SCP Foundation)
+/* ARCHIVE ZERO v0.15.1 — SITE-09 ARCHITECT (Prison Architect × SCP Foundation)
    Full-Viewport 2D Top-Down Canvas Simulation | A* Pathfinding | Power Grid | Lockdown | Foil Packs | 13-Node Tech Tree */
 
 import { INITIAL_ANOMALIES, WEATHERS, PROTOCOLS } from './data.js';
 import { PACK_DEFS, ALL_ANOMALIES, getPackDef, generateThreeChoiceOffers } from './registries/packs-registry.js';
-import { matchAndExecuteRecipe, getTotalRecipeCount, getRandomProtocol } from './registries/recipes-registry.js';
+import { matchAndExecuteRecipe, getTotalRecipeCount, getRecipeDiscoveryIds, getRandomProtocol } from './registries/recipes-registry.js';
 import {
   DOMAIN_META,
   TECH_BRANCHES,
@@ -18,6 +18,17 @@ import {
   getAnomalyDomain,
   computeSiteUpkeep,
 } from './registries/facility-registry.js';
+import { getEventDef, rollEventDef } from './registries/events-registry.js';
+import {
+  createInitialGoiState,
+  normalizeGoiState,
+  popDueGoiFollowup,
+  recordGoiDecision,
+  recordGocInspectionOutcome,
+  selectBlackMarketSurrenderAsset,
+  getBloodMoonModifiers,
+  createCiRaidSquad,
+} from './goi-events.js';
 import {
   ANTIMEME_CONFIG,
   ensureAntimemeState,
@@ -40,20 +51,45 @@ import {
   getDoorAt,
   getObjectAt,
   getCellAt,
+  getCellTiles,
+  getCellDoors,
   isDoorBlocking,
   findPath,
   tryZoneContainmentCell,
 } from './pa-world.js';
 import { renderSiteCanvas } from './pa-renderer.js';
+import {
+  getConstructionSpec,
+  isConstructionTool,
+  validateConstructionJob,
+  createConstructionJob,
+  findConstructionPath,
+  applyConstructionJob,
+} from './construction.js';
+import {
+  prepareAnomalyContainment,
+  evaluateContainment,
+} from './containment-rules.js';
+import {
+  ensureAnomalyResearch,
+  advanceAnomalyResearch,
+  getAnomalyResearchView,
+} from './anomaly-research.js';
 import { renderStyledDiorama } from './pixel-art.js';
 import { sigil } from './sigils.js';
 import { renderFoilPack, PackRevealFX, TIER_FX_PALETTES } from './pack.js';
 import { createFullCardElement } from './card.js';
 import { sound } from './audio.js';
+import { spendInsights, getCycleSettlementGuard, claimMaintenanceReward } from './economy-transactions.js';
+import { normalizeRunSnapshot, normalizeMetaSnapshot } from './save-game.js';
+import { advanceFixedSteps, probabilityForRate } from './simulation-clock.js';
+import { isContainmentOperationalCached } from './topology-cache.js';
+import { applyStaffSanDamage } from './staff-rules.js';
 
 const $ = (id) => document.getElementById(id);
 const WEATHER_ORDER = ['clear', 'dusk', 'rain', 'aurora', 'embers'];
-const META_KEY = 'archive_zero_meta_v3';
+const META_KEY = 'archive_zero_pa_meta_v1';
+const LEGACY_META_KEY = 'archive_zero_meta_v3';
 const PA_SAVE_KEY = 'archive_zero_pa_v9';
 
 export const eventBus = {
@@ -67,19 +103,16 @@ function uid(prefix = 'id') {
 }
 
 function loadMeta() {
+  const options = {
+    allowedAnomalies: ALL_ANOMALIES.map((anomaly) => anomaly.code),
+    allowedRecipes: getRecipeDiscoveryIds('pa'),
+    defaultAnomaly: INITIAL_ANOMALIES[0].code,
+  };
   try {
-    const raw = localStorage.getItem(META_KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      return {
-        discoveredAnomalies: Array.isArray(p.discoveredAnomalies) ? p.discoveredAnomalies : [INITIAL_ANOMALIES[0].code],
-        discoveredRecipes: Array.isArray(p.discoveredRecipes) ? p.discoveredRecipes : [],
-        bestCycle: Number(p.bestCycle || 1),
-        totalBreachesSuppressed: Number(p.totalBreachesSuppressed || 0),
-      };
-    }
+    const raw = localStorage.getItem(META_KEY) || localStorage.getItem(LEGACY_META_KEY);
+    if (raw) return normalizeMetaSnapshot(JSON.parse(raw), options);
   } catch {}
-  return { discoveredAnomalies: [INITIAL_ANOMALIES[0].code], discoveredRecipes: [], bestCycle: 1, totalBreachesSuppressed: 0 };
+  return normalizeMetaSnapshot(null, options);
 }
 
 function saveMeta() {
@@ -92,21 +125,28 @@ function createInitialStaff() {
       id: 'st-lin', name: '特工 · 林恪', kind: 'agent', tier: 'TETH',
       san: 100, maxSan: 100, equippedEgo: null,
       x: 18.5, y: 5.5, angle: 0, state: 'idle', path: [],
-      targetCellId: null, targetBreachId: null, targetBedId: null,
+      targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
+    },
+    {
+      id: 'st-eng-1', name: '工程师 · 韩榫', kind: 'engineer', tier: 'TETH',
+      san: 100, maxSan: 100, equippedEgo: null,
+      x: 25.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
+      workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
     },
     {
       id: 'st-d1', name: 'D 级人员 #1', kind: 'dclass', tier: 'ZAYIN',
       san: 60, maxSan: 60, equippedEgo: null,
       x: 21.5, y: 5.5, angle: 0, state: 'idle', path: [],
-      targetCellId: null, targetBreachId: null, targetBedId: null,
+      targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
     {
       id: 'st-d2', name: 'D 级人员 #2', kind: 'dclass', tier: 'ZAYIN',
       san: 60, maxSan: 60, equippedEgo: null,
       x: 23.5, y: 5.5, angle: 0, state: 'idle', path: [],
-      targetCellId: null, targetBreachId: null, targetBedId: null,
+      targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
   ];
@@ -117,6 +157,8 @@ const state = {
   meta: loadMeta(),
   world: createInitialSiteWorld(INITIAL_ANOMALIES[0]),
   staff: createInitialStaff(),
+  constructionJobs: [],
+  constructionSeq: 0,
   inventory: {
     amnestics: 1,
     mnestics: 0,
@@ -124,15 +166,28 @@ const state = {
     clues: [], // [{ id, name, tier }]
   },
   breaches: [],
+  raiders: [],
   fxList: [],
   camera: { x: 0, y: 0, scale: 0.85 },
   utilitiesView: false,
+  surveillanceView: false,
+  patrolDraft: [],
   activeCategory: 'select',
   activeTool: 'select',
   hoverTile: null,
   selectedStaffId: null,
   selectedCellId: null,
   pendingAnomaly: null,
+  transfer: null,
+  deferredAnomaly: null,
+  activeEvent: null,
+  eventQueue: [],
+  eventLog: [],
+  recentEventIds: [],
+  timedEvents: [],
+  goiState: createInitialGoiState(),
+  requestEventCycle: 0,
+  eventDeskOpen: false,
   funds: SCP_ECONOMY.initialFunds,
   insights: { reality: 0, memetic: 0, antimeme: 0, entity: 0 },
   unlockedTechs: new Set(),
@@ -146,6 +201,9 @@ const state = {
   cycle: 1,
   cycleDuration: SCP_ECONOMY.cycleDurationSec,
   cycleElapsed: 4,
+  lastSettledCycle: 0,
+  simulationTime: 0,
+  saveAccum: 0,
   hume: 0.96,
   kclassLeft: null,
   gameOver: false,
@@ -175,8 +233,67 @@ function getOccupiedCells() {
   return state.world.cells.filter((c) => Boolean(c.anomaly));
 }
 
+function initializeAnomalyResearchStates() {
+  const anomalyData = state.world.cells.map((cell) => cell.anomaly?.anomalyData);
+  anomalyData.push(state.pendingAnomaly);
+  anomalyData.push(state.transfer?.anomaly?.anomalyData);
+  anomalyData.push(state.deferredAnomaly?.anomaly);
+  anomalyData.push(state.deferredAnomaly?.transfer?.anomaly?.anomalyData);
+  anomalyData.filter(Boolean).forEach((data) => ensureAnomalyResearch(data));
+}
+
 function cellCenter(cell) {
+  if (Array.isArray(cell.tiles) && cell.tiles.length > 0) {
+    const sum = cell.tiles.reduce((acc, [x, y]) => ({ x: acc.x + x + 0.5, y: acc.y + y + 0.5 }), { x: 0, y: 0 });
+    return { x: sum.x / cell.tiles.length, y: sum.y / cell.tiles.length };
+  }
   return { x: (cell.x1 + cell.x2 + 1) / 2, y: (cell.y1 + cell.y2 + 1) / 2 };
+}
+
+/* A registered room only earns containment status while a door and a structural route exist. */
+function isContainmentCellOperational(world, cell) {
+  return isContainmentOperationalCached(world, cell);
+}
+
+function hasBreachLineOfSight(world, sx, sy, tx, ty) {
+  const dist = Math.hypot(tx - sx, ty - sy);
+  const steps = Math.max(1, Math.ceil(dist * 6));
+  for (let i = 1; i < steps; i += 1) {
+    const x = sx + ((tx - sx) * i) / steps;
+    const y = sy + ((ty - sy) * i) / steps;
+    const txTile = Math.floor(x);
+    const tyTile = Math.floor(y);
+    if (!inBounds(txTile, tyTile)) return false;
+    const tile = world.tiles[tyTile][txTile];
+    if (tile === T_WALL || tile === T_BEDROCK) return false;
+    const door = getDoorAt(world, txTile, tyTile);
+    if (door && isDoorBlocking(world, door, 'breach')) return false;
+  }
+  return true;
+}
+
+function isRepairContested(tx, ty) {
+  const breachNear = state.breaches.some((br) => {
+    const anom = findAnomalyById(br.anomalyId);
+    return anom && Math.hypot(anom.x - (tx + 0.5), anom.y - (ty + 0.5)) <= 4.5;
+  });
+  if (breachNear) return true;
+  return state.raiders.some((raider) => Math.hypot(raider.x - (tx + 0.5), raider.y - (ty + 0.5)) <= 4.5);
+}
+
+function warnContainmentAccessLostAt(tx, ty) {
+  state.world.cells.forEach((cell) => {
+    const affected = tx >= cell.x1 - 1 && tx <= cell.x2 + 1 && ty >= cell.y1 - 1 && ty <= cell.y2 + 1;
+    if (affected && cell.anomaly && !isContainmentCellOperational(state.world, cell)) {
+      pushTicker(`[收容资格失效] ${cell.id} 已失去有效门或对外通道，津贴与安保计数暂停。`, 'warn');
+    }
+  });
+}
+
+function isTileUnderCCTV(x, y) {
+  const securityOnline = state.world.objects.some((o) => o.type === 'security' && o.powered && !o.damaged);
+  const radius = (OBJECT_SPECS.camera?.radius || 6) + (securityOnline ? 1.5 : 0);
+  return state.world.objects.some((o) => o.type === 'camera' && o.powered && !o.damaged && Math.hypot(o.tx + 0.5 - x, o.ty + 0.5 - y) <= radius);
 }
 
 function isCellCoveredBy(cell, objType) {
@@ -200,7 +317,7 @@ function isCellCloakedAntimeme(cell) {
 function computeCellStipend(cell) {
   if (!cell?.anomaly) return 0;
   const ad = cell.anomaly.anomalyData;
-  if (ad.breached || isCellCloakedAntimeme(cell)) return 0;
+  if (ad.breached || isCellCloakedAntimeme(cell) || !isContainmentCellOperational(state.world, cell)) return 0;
   const base = SCP_ECONOMY.tierCycleStipend[ad.tier] || 40;
   const lvMult = 1 + ((cell.anomaly.level || 1) - 1) * 0.3;
   return Math.round(base * lvMult);
@@ -220,7 +337,7 @@ function computeExpectedNet() {
 
 function getCurrentClearance() {
   const occ = getOccupiedCells();
-  const safe = occ.filter((c) => !c.anomaly.anomalyData.breached && !isCellCloakedAntimeme(c)).length;
+  const safe = occ.filter((c) => !c.anomaly.anomalyData.breached && !isCellCloakedAntimeme(c) && isContainmentCellOperational(state.world, c)).length;
   const dec = occ.reduce((sum, c) => sum + (c.anomaly.anomalyData.rules?.filter((r) => r.revealed).length || 0), 0);
   return computeO5Clearance({ safeAnomalyCount: safe, decryptedRulesCount: dec, unlockedTechCount: state.unlockedTechs.size });
 }
@@ -237,6 +354,10 @@ function pushFx(fx) {
 /* =========================================================
    CAMERA (AUTO-FIT, PAN & ZOOM)
    ========================================================= */
+function getMinCameraScale() {
+  return window.innerWidth <= 520 ? 0.23 : 0.30;
+}
+
 function fitCameraToSite() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -259,9 +380,14 @@ function screenToWorldTile(clientX, clientY) {
   return { tx: Math.floor(wx / TILE_SIZE), ty: Math.floor(wy / TILE_SIZE), fx: wx / TILE_SIZE, fy: wy / TILE_SIZE };
 }
 
+function updateZoomPillVisibility() {
+  const covered = state.eventDeskOpen || $('inspectDrawer')?.classList.contains('open');
+  $('mobileZoomPill')?.classList.toggle('is-covered', Boolean(covered));
+}
+
 function zoomCamera(factor, cx = window.innerWidth / 2, cy = window.innerHeight / 2) {
   const old = state.camera.scale;
-  const next = Math.max(0.30, Math.min(1.85, old * factor));
+  const next = Math.max(getMinCameraScale(), Math.min(1.85, old * factor));
   const wx = (cx - state.camera.x) / old;
   const wy = (cy - state.camera.y) / old;
   state.camera.scale = next;
@@ -329,6 +455,8 @@ function saveRunNow() {
       savedAt: Date.now(),
       cycle: state.cycle,
       cycleElapsed: state.cycleElapsed,
+      lastSettledCycle: state.lastSettledCycle,
+      simulationTime: state.simulationTime,
       funds: state.funds,
       hume: state.hume,
       kclassLeft: state.kclassLeft,
@@ -344,8 +472,21 @@ function saveRunNow() {
       shelfStock: state.shelfStock,
       inventory: state.inventory,
       staff: state.staff.map((s) => ({ ...s, path: [] })),
+      constructionJobs: state.constructionJobs,
+      constructionSeq: state.constructionSeq,
       breaches: state.breaches.map((b) => ({ ...b, path: [] })),
+      raiders: state.raiders.map((r) => ({ ...r, path: [] })),
       pendingAnomaly: state.pendingAnomaly,
+      transfer: state.transfer ? { ...state.transfer, path: [] } : null,
+      deferredAnomaly: state.deferredAnomaly,
+      activeEvent: state.activeEvent,
+      eventQueue: state.eventQueue,
+      eventLog: state.eventLog,
+      recentEventIds: state.recentEventIds,
+      timedEvents: state.timedEvents,
+      goiState: state.goiState,
+      requestEventCycle: state.requestEventCycle,
+      patrolDraft: state.patrolDraft,
       world: {
         width: state.world.width,
         height: state.world.height,
@@ -369,50 +510,134 @@ function scheduleSave() {
 }
 
 function tryRestoreSave() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(PA_SAVE_KEY);
+    raw = localStorage.getItem(PA_SAVE_KEY);
     if (!raw) return false;
-    const s = JSON.parse(raw);
-    if (!s || s.version !== 9 || !s.world?.tiles) return false;
-    state.cycle = Number(s.cycle || 1);
-    state.cycleElapsed = Number(s.cycleElapsed || 0);
-    state.funds = Number(s.funds ?? SCP_ECONOMY.initialFunds);
-    state.hume = Number(s.hume ?? 0.96);
-    state.kclassLeft = typeof s.kclassLeft === 'number' ? s.kclassLeft : null;
-    state.insights = {
-      reality: Number(s.insights?.reality || 0),
-      memetic: Number(s.insights?.memetic || 0),
-      antimeme: Number(s.insights?.antimeme || 0),
-      entity: Number(s.insights?.entity || 0),
+    const s = normalizeRunSnapshot(JSON.parse(raw), { width: GRID_W, height: GRID_H });
+    const restored = {
+      cycle: Number(s.cycle || 1),
+      cycleElapsed: Number(s.cycleElapsed || 0),
+      lastSettledCycle: Number(s.lastSettledCycle ?? Math.max(0, Number(s.cycle || 1) - 1)),
+      simulationTime: Math.max(0, Number(s.simulationTime || 0)),
+      saveAccum: 0,
+      funds: Number(s.funds ?? SCP_ECONOMY.initialFunds),
+      hume: Number(s.hume ?? 0.96),
+      kclassLeft: typeof s.kclassLeft === 'number' ? s.kclassLeft : null,
+      insights: {
+        reality: Number(s.insights?.reality || 0),
+        memetic: Number(s.insights?.memetic || 0),
+        antimeme: Number(s.insights?.antimeme || 0),
+        entity: Number(s.insights?.entity || 0),
+      },
+      unlockedTechs: new Set(Array.isArray(s.unlockedTechs) ? s.unlockedTechs : []),
+      warningLockedThisCycle: new Set(Array.isArray(s.warningLockedThisCycle) ? s.warningLockedThisCycle : []),
+      consecutiveDeficits: Number(s.consecutiveDeficits || 0),
+      victoryShown: Boolean(s.victoryShown),
+      endlessMode: Boolean(s.endlessMode),
+      recruitCounter: Number(s.recruitCounter || 0),
+      dclassCounter: Number(s.dclassCounter || 2),
+      breachesSuppressedThisRun: Number(s.breachesSuppressedThisRun || 0),
+      shelfStock: s.shelfStock || {},
+      inventory: s.inventory || { amnestics: 1, mnestics: 0, egos: [], clues: [] },
+      breaches: Array.isArray(s.breaches) ? s.breaches : [],
+      raiders: Array.isArray(s.raiders)
+        ? s.raiders.map((raider) => ({
+          ...raider,
+          path: [],
+          repathCd: 0,
+          attackCd: Math.max(0, Number(raider.attackCd || 0)),
+          abilityCd: Math.max(0, Number(raider.abilityCd || 2)),
+          sparkCd: 0,
+          pinned: false,
+        }))
+        : [],
+      pendingAnomaly: s.pendingAnomaly || null,
+      transfer: s.transfer || null,
+      deferredAnomaly: s.deferredAnomaly || null,
+      activeEvent: s.activeEvent || null,
+      eventQueue: Array.isArray(s.eventQueue) ? s.eventQueue : [],
+      eventLog: Array.isArray(s.eventLog) ? s.eventLog : [],
+      recentEventIds: Array.isArray(s.recentEventIds) ? s.recentEventIds : [],
+      timedEvents: Array.isArray(s.timedEvents) ? s.timedEvents : [],
+      goiState: normalizeGoiState(s.goiState),
+      requestEventCycle: Number(s.requestEventCycle || 0),
+      patrolDraft: Array.isArray(s.patrolDraft) ? s.patrolDraft : [],
     };
-    state.unlockedTechs = new Set(Array.isArray(s.unlockedTechs) ? s.unlockedTechs : []);
-    state.warningLockedThisCycle = new Set(Array.isArray(s.warningLockedThisCycle) ? s.warningLockedThisCycle : []);
-    state.consecutiveDeficits = Number(s.consecutiveDeficits || 0);
-    state.victoryShown = Boolean(s.victoryShown);
-    state.endlessMode = Boolean(s.endlessMode);
-    state.recruitCounter = Number(s.recruitCounter || 0);
-    state.dclassCounter = Number(s.dclassCounter || 2);
-    state.breachesSuppressedThisRun = Number(s.breachesSuppressedThisRun || 0);
-    state.shelfStock = s.shelfStock || {};
-    state.inventory = s.inventory || { amnestics: 1, mnestics: 0, egos: [], clues: [] };
-    state.staff = Array.isArray(s.staff) ? s.staff : createInitialStaff();
-    state.breaches = Array.isArray(s.breaches) ? s.breaches : [];
-    state.pendingAnomaly = s.pendingAnomaly || null;
-    state.world = {
+    const world = {
       width: GRID_W,
       height: GRID_H,
       tiles: s.world.tiles.map((row) => Uint8Array.from(row)),
       cables: s.world.cables.map((row) => Uint8Array.from(row)),
       powered: Array.from({ length: GRID_H }, () => new Uint8Array(GRID_W)),
-      doors: s.world.doors || [],
-      cells: s.world.cells || [],
-      objects: s.world.objects || [],
+      doors: s.world.doors,
+      cells: s.world.cells,
+      objects: s.world.objects,
       lockdown: Boolean(s.world.lockdown),
     };
-    recomputePowerGrid(state.world);
-    state.lastSavedAt = Number(s.savedAt || Date.now());
+    recomputePowerGrid(world);
+    const staff = s.staff;
+    const constructionJobs = (Array.isArray(s.constructionJobs) ? s.constructionJobs : [])
+      .filter((job) => job && getConstructionSpec(job.tool) && inBounds(Number(job.tx), Number(job.ty)))
+      .map((job, index) => ({
+        ...job,
+        seq: Number(job.seq || index + 1),
+        tx: Number(job.tx),
+        ty: Number(job.ty),
+        label: getConstructionSpec(job.tool).label,
+        cost: Number(job.cost || 0),
+        duration: Number(job.duration || getConstructionSpec(job.tool).duration),
+        elapsed: Math.max(0, Number(job.elapsed || 0)),
+        status: 'queued',
+        assignedStaffId: null,
+        retryAt: 0,
+      }));
+    const constructionSeq = Math.max(0, Number(s.constructionSeq || 0), ...constructionJobs.map((job) => job.seq));
+    staff.forEach((st) => {
+      st.path = [];
+      if (!('targetRaiderId' in st)) st.targetRaiderId = null;
+      if (st.targetJobId) {
+        st.targetJobId = null;
+        if (st.state === 'moving' || st.state === 'building') st.state = 'idle';
+      }
+      if (st.state !== 'moving' || st.targetBreachId || st.targetRaiderId) return;
+      let path = null;
+      if (st.targetBedId) {
+        const bed = world.objects.find((object) => object.id === st.targetBedId && object.type === 'bed' && !object.damaged);
+        if (bed) path = findPath(world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
+      } else if (st.targetCellId) {
+        const cell = world.cells.find((candidate) => candidate.id === st.targetCellId && candidate.anomaly);
+        if (cell) {
+          const center = cellCenter(cell);
+          path = findPath(world, st.x, st.y, Math.floor(center.x), Math.floor(center.y), { actorKind: 'staff' });
+        }
+      }
+      if (path) st.path = path;
+      else {
+        st.state = 'idle';
+        st.patrolMoving = false;
+        if (st.targetBedId || st.targetCellId) {
+          st.targetBedId = null;
+          st.targetCellId = null;
+        }
+      }
+    });
+    Object.assign(state, restored, {
+      world,
+      staff,
+      constructionJobs,
+      constructionSeq,
+      lastSavedAt: Number(s.savedAt || Date.now()),
+    });
     return true;
-  } catch {
+  } catch (error) {
+    try {
+      if (raw) {
+        const backupKey = PA_SAVE_KEY + '_corrupt_backup';
+        if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, raw);
+      }
+    } catch {}
+    console.warn('[存档恢复] 已拒绝损坏或不兼容快照：', error.message);
     return false;
   }
 }
@@ -431,7 +656,7 @@ function recordDiscovery(recipeKey, label) {
   if (!state.meta.discoveredRecipes.includes(recipeKey)) {
     state.meta.discoveredRecipes.push(recipeKey);
     saveMeta();
-    pushTicker(`[隐秘发现 ${state.meta.discoveredRecipes.length}/${getTotalRecipeCount()}] 触发未记载实验：${label}`, 'good');
+    pushTicker(`[隐秘发现 ${state.meta.discoveredRecipes.length}/${getTotalRecipeCount('pa')}] 触发未记载实验：${label}`, 'good');
   }
 }
 
@@ -456,6 +681,7 @@ function updateHUD() {
   $('btnOpenTech')?.classList.toggle('gold', anyReady);
 
   $('btnUtilities')?.classList.toggle('is-on', state.utilitiesView);
+  $('btnSurveillance')?.classList.toggle('is-on', state.surveillanceView);
   const ldBtn = $('btnLockdown');
   if (ldBtn) {
     ldBtn.classList.toggle('is-active', state.world.lockdown);
@@ -466,6 +692,7 @@ function updateHUD() {
   updateHumeHUD();
   renderContextPill();
   renderSubbar();
+  renderEventDesk();
 }
 
 function updateCycleBarDOM() {
@@ -490,6 +717,61 @@ function updateHumeHUD() {
   }
 }
 
+function addPatrolWaypoint(tx, ty) {
+  if (!inBounds(tx, ty)) return;
+  const tile = state.world.tiles[ty][tx];
+  if (tile === T_WALL || tile === T_BEDROCK) { pushTicker('巡逻路径点必须位于可通行地板。', 'warn'); return; }
+  if (state.patrolDraft.length >= 8) { pushTicker('每条巡逻路线最多 8 个路径点。', 'warn'); return; }
+  const previous = state.patrolDraft[state.patrolDraft.length - 1];
+  if (previous?.tx === tx && previous?.ty === ty) return;
+  if (previous && !findPath(state.world, previous.tx, previous.ty, tx, ty, { actorKind: 'staff' })) {
+    pushTicker('该路径点与上一点之间无法通行。', 'warn');
+    return;
+  }
+  state.patrolDraft.push({ tx, ty });
+  sound.playClick();
+  updateHUD();
+  scheduleSave();
+}
+
+function issueNextPatrolWaypoint(st) {
+  if (!st.patrol?.waypoints?.length || st.state === 'dead') return false;
+  const wp = st.patrol.waypoints[st.patrol.index % st.patrol.waypoints.length];
+  const path = findPath(state.world, st.x, st.y, wp.tx, wp.ty, { actorKind: 'staff' });
+  if (!path) { st.patrolMoving = false; return false; }
+  st.path = path;
+  st.state = 'moving';
+  st.patrolMoving = true;
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetBedId = null;
+  return true;
+}
+
+function finishPatrolRoute() {
+  if (state.patrolDraft.length < 2) { pushTicker('巡逻路线至少需要 2 个路径点。', 'warn'); return; }
+  const first = state.patrolDraft[0];
+  const last = state.patrolDraft[state.patrolDraft.length - 1];
+  if (!findPath(state.world, last.tx, last.ty, first.tx, first.ty, { actorKind: 'staff' })) {
+    pushTicker('路线终点无法返回起点，请调整路径点以形成可达闭环。', 'warn');
+    return;
+  }
+  const selected = state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf'));
+  const unit = selected || state.staff.find((s) => s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf') && s.state === 'idle') ||
+    state.staff.find((s) => s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf'));
+  if (!unit) { pushTicker('巡逻需要至少一名存活特工或 MTF。', 'warn'); return; }
+  unit.patrol = { waypoints: structuredClone(state.patrolDraft), index: 0 };
+  unit.patrolMoving = false;
+  if (!issueNextPatrolWaypoint(unit)) { unit.patrol = null; pushTicker('当前无法从该员工位置进入这条路线，请检查门禁。', 'warn'); return; }
+  state.patrolDraft = [];
+  state.selectedStaffId = null;
+  setCategory('select');
+  pushTicker(`[巡逻路线启用] ${unit.name} 开始循环巡逻 ${unit.patrol.waypoints.length} 个路径点。`, 'good');
+  updateHUD();
+  scheduleSave();
+}
+
 function renderContextPill() {
   const pill = $('paContextPill');
   const txt = $('paContextText');
@@ -499,6 +781,23 @@ function renderContextPill() {
   pill.classList.remove('show', 'is-alert');
   acts.innerHTML = '';
 
+  if (state.activeTool === 'patrol') {
+    pill.classList.add('show');
+    txt.textContent = `巡逻路径点 ${state.patrolDraft.length}/8 — 点击地图添加，完成后自动选择特工或 MTF。`;
+    const finish = document.createElement('button');
+    finish.className = 'btn btn-gold';
+    finish.textContent = '完成路线';
+    finish.disabled = state.patrolDraft.length < 2;
+    finish.addEventListener('click', finishPatrolRoute);
+    acts.appendChild(finish);
+    const clear = document.createElement('button');
+    clear.className = 'btn';
+    clear.textContent = '清空重绘';
+    clear.addEventListener('click', () => { state.patrolDraft = []; updateHUD(); });
+    acts.appendChild(clear);
+    return;
+  }
+
   if (state.pendingAnomaly) {
     pill.classList.add('show');
     txt.textContent = `待入舱收容：【${state.pendingAnomaly.name}】(${state.pendingAnomaly.tier}) — 请点击地图上高亮的空收容室入驻！`;
@@ -507,6 +806,11 @@ function renderContextPill() {
     btn.textContent = '自动入驻空舱';
     btn.addEventListener('click', autoAssignPendingAnomaly);
     acts.appendChild(btn);
+    const defer = document.createElement('button');
+    defer.className = 'btn';
+    defer.textContent = '暂存入口';
+    defer.addEventListener('click', deferPendingAnomaly);
+    acts.appendChild(defer);
     return;
   }
 
@@ -522,10 +826,44 @@ function renderContextPill() {
     return;
   }
 
+  if (state.raiders.length > 0) {
+    pill.classList.add('show', 'is-alert');
+    const names = state.raiders.map((r) => r.name.replace('分裂者 · ', '')).join(' / ');
+    txt.textContent = `混沌分裂者入侵（${state.raiders.length} 名武装人员）：${names} — 正从入口向站内推进！`;
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-gold';
+    btn.textContent = '全员迎击突袭';
+    btn.addEventListener('click', () => dispatchCombatToRaider(state.raiders[0].id));
+    acts.appendChild(btn);
+    return;
+  }
+
+  const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+  if (bloodMoon.active) {
+    pill.classList.add('show', 'is-alert');
+    txt.textContent = `血月异常共振（剩余 ${Math.max(1, Math.ceil(bloodMoon.left))}s）：${bloodMoon.mitigated ? '已启用稳定锚屏蔽，收容压迫轻度上升' : '收容压迫 ×1.85、休谟持续侵蚀，渡过后获危境津贴'}！`;
+    return;
+  }
+
   const genDown = state.world.objects.some((o) => o.type === 'generator' && o.damaged);
   if (genDown) {
     pill.classList.add('show', 'is-alert');
-    txt.textContent = '全站断电警报：主发电机已损毁！远程电控闸已失锁，请点击发电机抢修（₵45）！';
+    txt.textContent = '全站断电警报：主发电机已损毁！远程电控闸已失锁，请点击发电机抢修（₵65）！';
+    return;
+  }
+
+  if (state.constructionJobs.length > 0) {
+    const engineers = getLivingStaff().filter((s) => s.kind === 'engineer');
+    pill.classList.add('show');
+    txt.textContent = `施工队列 ${state.constructionJobs.length} 项 · 在岗工程师 ${engineers.length} 人。工程师自动寻路施工，右键工地可取消并全额退款。`;
+    if (engineers.length === 0) {
+      const hire = document.createElement('button');
+      hire.className = 'btn btn-gold';
+      hire.textContent = '征召工程师 ₵70';
+      hire.disabled = state.funds < 70;
+      hire.addEventListener('click', () => hirePersonnelFromEntrance('hire_engineer'));
+      acts.appendChild(hire);
+    }
   }
 }
 
@@ -546,11 +884,15 @@ const SUBTOOLS_BY_CAT = {
     { id: 'obj_sra',       label: '斯克兰顿锚',   cost: 75,  reqTech: 'R1', desc: 'R=5.8格休谟稳态力场（需供电）' },
     { id: 'obj_faraday',   label: '法拉第屏蔽笼', cost: 70,  reqTech: 'M1', desc: 'R=5.2格模因屏蔽场（需供电）' },
     { id: 'obj_bed',       label: '心理休养床',   cost: 80,  desc: '供低 SAN 特工自动躺下快速回理智' },
+    { id: 'obj_camera',    label: 'CCTV 摄像头',  cost: 45,  desc: '通电监控覆盖区，监控室在线时扩大范围并增强镇压' },
+    { id: 'obj_security',  label: '监控室终端',   cost: 90,  reqTech: 'C1', desc: '通电后全部摄像头范围 +1.5 格，覆盖区镇压 +20%' },
   ],
   staff: [
+    { id: 'hire_engineer', label: '站点工程师 ×1', cost: 70, desc: '自动领取施工队列，寻路到场并完成墙门、管网与设施施工' },
     { id: 'hire_dclass', label: 'D 级人员 ×1', cost: 25, desc: '廉价外勤，从入口大厅步入站点' },
     { id: 'hire_agent',  label: '站点特工 ×1', cost: 95, reqTech: 'C1', desc: '专业收容员，可巡检、穿戴 E.G.O 与镇压' },
     { id: 'hire_mtf',    label: 'MTF 九尾狐',  cost: 165, reqTech: 'C3', desc: '重装机动特遣队，无惧高危镇压' },
+    { id: 'patrol',      label: '巡逻路线',    cost: 0,   desc: '点击 2–8 个可达路径点，完成后指派特工或 MTF 循环巡逻' },
   ],
   protocols: [
     { id: 'use_amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', isInv: 'amnestics', desc: '点异常回稳+1 / 点特工满SAN / 点突破压制+55%' },
@@ -565,6 +907,7 @@ function setCategory(cat) {
   const tools = SUBTOOLS_BY_CAT[cat] || [];
   if (cat === 'select' || tools.length === 0) {
     state.activeTool = 'select';
+    state.patrolDraft = [];
   } else {
     state.activeTool = tools[0].id;
     // Auto-enable Utilities view when selecting cable or generator for effortless Prison-Architect wiring!
@@ -620,15 +963,17 @@ function renderSubbar() {
         return;
       }
       state.activeTool = tid;
+      if (tid === 'obj_camera' || tid === 'obj_security') state.surveillanceView = true;
       $('siteCanvas')?.classList.toggle('is-tool', state.activeTool !== 'select');
       sound.playClick();
-      renderSubbar();
+      updateHUD();
     });
   });
 }
 
 function hirePersonnelFromEntrance(toolId) {
   const map = {
+    hire_engineer: { kind: 'engineer', cost: 70, reqTech: null },
     hire_dclass: { kind: 'dclass', cost: 25, reqTech: null },
     hire_agent:  { kind: 'agent',  cost: 95, reqTech: 'C1' },
     hire_mtf:    { kind: 'mtf',    cost: 165, reqTech: 'C3' },
@@ -661,6 +1006,10 @@ function spawnStaffAtEntrance(kind, customName = null) {
     name = name || `D 级人员 #${state.dclassCounter}`;
     tier = 'ZAYIN';
     maxSan = 60;
+  } else if (kind === 'engineer') {
+    name = name || `站点工程师 #${state.staff.filter((s) => s.kind === 'engineer').length + 1}`;
+    tier = 'TETH';
+    maxSan = 100;
   } else if (kind === 'mtf') {
     name = name || `MTF 九尾狐 #${state.staff.filter((s) => s.kind === 'mtf').length + 1}`;
     tier = 'WAW';
@@ -673,8 +1022,8 @@ function spawnStaffAtEntrance(kind, customName = null) {
   const unit = {
     id: uid('st'), name, kind, tier, san: maxSan, maxSan, equippedEgo: null,
     x: 20.5 + (Math.random() - 0.5) * 1.4, y: 22.2, angle: -Math.PI / 2,
-    state: 'moving', path: [], targetCellId: null, targetBreachId: null, targetBedId: null,
-    workElapsed: 0, workDuration: 5, attackCd: 0,
+    state: 'moving', path: [], targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
+    workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
   };
   unit.path = findPath(state.world, unit.x, unit.y, 19 + Math.floor(Math.random() * 4), 5, { actorKind: 'staff' }) || [];
   state.staff.push(unit);
@@ -682,105 +1031,106 @@ function spawnStaffAtEntrance(kind, customName = null) {
 }
 
 /* =========================================================
-   MAP BUILD / PAINT / CLICK-IN-WORLD INTERACTION
+   CONSTRUCTION QUEUE & MAP BUILD / PAINT INTERACTION
    ========================================================= */
+function queueConstructionAtTile(tool, tx, ty, isDragPaint) {
+  const spec = getConstructionSpec(tool);
+  if (!spec) return;
+  if (state.constructionJobs.some((j) => j.tx === tx && j.ty === ty)) return;
+  if (tool.startsWith('obj_')) {
+    const objectSpec = OBJECT_SPECS[tool.slice(4)];
+    if (objectSpec?.reqTech && !state.unlockedTechs.has(objectSpec.reqTech)) {
+      if (!isDragPaint) {
+        pushTicker(`【${objectSpec.name}】需先在科技树解锁「${objectSpec.reqTech}」！`, 'info');
+        openTechModal();
+      }
+      return;
+    }
+  }
+
+  const validation = validateConstructionJob(state.world, { tool, tx, ty });
+  if (!validation.ok) {
+    if (!isDragPaint && validation.reason) pushTicker(validation.reason, 'warn');
+    return;
+  }
+  if (state.funds < validation.cost) {
+    if (!isDragPaint) pushTicker(`预算不足：${spec.label}施工需 ₵${validation.cost}。`, 'warn');
+    return;
+  }
+
+  state.constructionSeq += 1;
+  const job = createConstructionJob({
+    id: uid('job'),
+    seq: state.constructionSeq,
+    tool,
+    tx,
+    ty,
+    cost: validation.cost,
+    world: state.world,
+  });
+  state.funds -= validation.cost;
+  state.constructionJobs.push(job);
+  sound.playClick();
+  if (!isDragPaint) {
+    const engineers = getLivingStaff().filter((s) => s.kind === 'engineer').length;
+    pushTicker(`[施工排队 #${String(job.seq).padStart(2, '0')}] ${job.label}已登记${engineers ? '，工程师将自动前往施工' : '，等待征召工程师'}。右键工地可取消退款。`, 'info');
+  }
+  updateHUD();
+  scheduleSave();
+}
+
+function cancelConstructionJobAt(tx, ty) {
+  const job = state.constructionJobs.find((j) => j.tx === tx && j.ty === ty);
+  if (!job) return false;
+  state.constructionJobs = state.constructionJobs.filter((j) => j.id !== job.id);
+  const worker = state.staff.find((s) => s.id === job.assignedStaffId);
+  if (worker) {
+    worker.targetJobId = null;
+    worker.path = [];
+    if (worker.state === 'moving' || worker.state === 'building') worker.state = 'idle';
+  }
+  state.funds += job.cost;
+  sound.playClick();
+  pushTicker(`[施工取消 +₵${job.cost}] #${String(job.seq).padStart(2, '0')} ${job.label}已撤单并全额退款。`, 'info');
+  updateHUD();
+  scheduleSave();
+  return true;
+}
+
+function releaseStaffConstructionJob(st) {
+  if (!st.targetJobId) return;
+  const job = state.constructionJobs.find((j) => j.id === st.targetJobId);
+  if (job) {
+    job.status = 'queued';
+    job.assignedStaffId = null;
+    job.retryAt = 0;
+  }
+  st.targetJobId = null;
+  st.buildFxCd = 0;
+}
+
 function applyToolAtTile(tx, ty, isDragPaint = false) {
   if (!inBounds(tx, ty)) return;
   const world = state.world;
   const tool = state.activeTool;
 
-  // 0. Pending Anomaly Placement overrides normal clicks!
-  if (state.pendingAnomaly) {
+  // 0. Placement uses Select mode only; construction and repairs remain available.
+  if (state.pendingAnomaly && tool === 'select') {
     const cell = getCellAt(world, tx, ty);
     if (cell && !cell.anomaly) {
       placePendingAnomalyInCell(cell.id);
-    }
-    return;
-  }
-
-  // 1. Build Tools
-  if (tool === 'wall') {
-    if (world.tiles[ty][tx] === T_WALL) return;
-    if (getDoorAt(world, tx, ty) || getObjectAt(world, tx, ty) || getCellAt(world, tx, ty)?.anomaly) return;
-    if (state.funds < 10) { if (!isDragPaint) pushTicker('预算不足（需 ₵10）。', 'warn'); return; }
-    state.funds -= 10;
-    world.tiles[ty][tx] = T_WALL;
-    sound.playClick();
-    updateHUD();
-    scheduleSave();
-    return;
-  }
-
-  if (tool === 'demolish') {
-    const door = getDoorAt(world, tx, ty);
-    if (door) {
-      world.doors = world.doors.filter((d) => d.id !== door.id);
-      world.tiles[ty][tx] = T_FLOOR;
-      sound.playClick();
-      scheduleSave();
       return;
     }
-    if (world.tiles[ty][tx] !== T_WALL && world.tiles[ty][tx] !== T_BEDROCK) return;
-    if (state.funds < 5) { if (!isDragPaint) pushTicker('预算不足（需 ₵5）。', 'warn'); return; }
-    state.funds -= 5;
-    world.tiles[ty][tx] = T_FLOOR;
-    sound.playClick();
-    updateHUD();
-    scheduleSave();
-    return;
   }
 
-  if (tool === 'isolation') {
-    if (world.tiles[ty][tx] === T_WALL || world.tiles[ty][tx] === T_BEDROCK || world.tiles[ty][tx] === T_ISOLATION) return;
-    if (state.funds < 20) { if (!isDragPaint) pushTicker('预算不足（需 ₵20）。', 'warn'); return; }
-    state.funds -= 20;
-    world.tiles[ty][tx] = T_ISOLATION;
-    const c = getCellAt(world, tx, ty);
-    if (c) c.isolated = true;
-    sound.playClick();
-    updateHUD();
-    scheduleSave();
-    return;
-  }
-
-  if (tool === 'cable') {
-    if (world.cables[ty][tx]) return;
-    if (state.funds < 5) { if (!isDragPaint) pushTicker('预算不足（需 ₵5）。', 'warn'); return; }
-    state.funds -= 5;
-    world.cables[ty][tx] = 1;
-    recomputePowerGrid(world);
-    sound.playClick();
-    updateHUD();
-    scheduleSave();
+  // 1. Physical construction enters the engineer work queue.
+  if (isConstructionTool(tool)) {
+    if (isDragPaint && !['wall', 'demolish', 'isolation', 'cable'].includes(tool)) return;
+    queueConstructionAtTile(tool, tx, ty, isDragPaint);
     return;
   }
 
   if (isDragPaint) return; // Non-paintable tools only trigger on click!
-
-  if (tool.startsWith('door_')) {
-    const dType = tool.slice(5);
-    const spec = DOOR_SPECS[dType];
-    if (!spec) return;
-    if (getDoorAt(world, tx, ty)) return;
-    if (state.funds < spec.cost) { pushTicker(`预算不足：安装${spec.name}需 ₵${spec.cost}。`, 'warn'); return; }
-    // Infer door orientation from neighboring walls
-    const leftWall = inBounds(tx - 1, ty) && world.tiles[ty][tx - 1] === T_WALL;
-    const rightWall = inBounds(tx + 1, ty) && world.tiles[ty][tx + 1] === T_WALL;
-    const orient = (leftWall || rightWall) ? 'h' : 'v';
-    state.funds -= spec.cost;
-    world.tiles[ty][tx] = T_FLOOR;
-    world.doors.push({
-      id: `door-${tx}-${ty}-${uid('d')}`,
-      tx, ty, type: dType, orient, label: spec.name,
-      hp: spec.maxHp, maxHp: spec.maxHp, broken: false, mode: 'auto', openAmt: 0, powered: false,
-    });
-    recomputePowerGrid(world);
-    sound.playStamp();
-    pushTicker(`[安装门禁] 已安装【${spec.name}】${dType === 'remote' ? '（请确保接入供电电缆）' : ''}。`, 'good');
-    updateHUD();
-    scheduleSave();
-    return;
-  }
 
   if (tool === 'zone_cell') {
     const res = tryZoneContainmentCell(world, tx, ty);
@@ -794,29 +1144,8 @@ function applyToolAtTile(tx, ty, isDragPaint = false) {
     return;
   }
 
-  if (tool.startsWith('obj_')) {
-    const oType = tool.slice(4);
-    const spec = OBJECT_SPECS[oType];
-    if (!spec) return;
-    if (spec.reqTech && !state.unlockedTechs.has(spec.reqTech)) {
-      pushTicker(`【${spec.name}】需先在科技树解锁「${spec.reqTech}」！`, 'info');
-      openTechModal();
-      return;
-    }
-    if (world.tiles[ty][tx] === T_WALL || world.tiles[ty][tx] === T_BEDROCK || getObjectAt(world, tx, ty) || getDoorAt(world, tx, ty)) {
-      pushTicker('请将设施放置在空旷的室内地板上。', 'warn');
-      return;
-    }
-    if (state.funds < spec.cost) { pushTicker(`预算不足：建造${spec.name}需 ₵${spec.cost}。`, 'warn'); return; }
-    state.funds -= spec.cost;
-    world.objects.push({
-      id: uid('obj'), type: oType, tx, ty, hp: spec.maxHp, maxHp: spec.maxHp, damaged: false, powered: false,
-    });
-    recomputePowerGrid(world);
-    sound.playStamp();
-    pushTicker(`[设施部署] 已安装【${spec.name}】${spec.needsPower ? '（需靠近通电电缆激活力场）' : ''}！`, 'good');
-    updateHUD();
-    scheduleSave();
+  if (tool === 'patrol') {
+    addPatrolWaypoint(tx, ty);
     return;
   }
 
@@ -845,15 +1174,17 @@ function handleSelectClick(tx, ty) {
 
   // 1. Check if clicking a damaged/broken Object or Door to repair!
   const obj = getObjectAt(world, tx, ty);
-  if (obj && obj.damaged) {
-    const cost = obj.type === 'generator' ? 45 : SCP_ECONOMY.repairEquipmentCost;
+  if (obj && (obj.damaged || obj.hp < obj.maxHp)) {
+    if (isRepairContested(tx, ty)) { pushTicker('异常仍在附近活动，无法安全抢修该设备！', 'warn'); return; }
+    const cost = obj.type === 'generator' ? 65 : SCP_ECONOMY.repairEquipmentCost;
     if (state.funds < cost) { pushTicker(`预算不足：抢修需 ₵${cost}。`, 'warn'); return; }
     state.funds -= cost;
     obj.damaged = false;
     obj.hp = obj.maxHp;
+    delete obj.eventOfflineId;
     recomputePowerGrid(world);
     sound.playStamp();
-    pushTicker(`[抢修完成] 【${OBJECT_SPECS[obj.type]?.name || '设备'}】已恢复上线供电！`, 'good');
+    pushTicker(`[抢修完成 -₵${cost}] 【${OBJECT_SPECS[obj.type]?.name || '设备'}】已恢复上线供电！`, 'good');
     updateHUD();
     scheduleSave();
     return;
@@ -862,18 +1193,24 @@ function handleSelectClick(tx, ty) {
   const door = getDoorAt(world, tx, ty);
   if (door) {
     if (door.broken) {
-      if (state.funds < 30) { pushTicker('预算不足：抢修防爆门需 ₵30。', 'warn'); return; }
-      state.funds -= 30;
+      if (isRepairContested(tx, ty)) { pushTicker('异常仍在附近活动，无法安全抢修该门禁！', 'warn'); return; }
+      const cost = door.type === 'remote' ? 55 : door.type === 'blast' ? 35 : 15;
+      if (state.funds < cost) { pushTicker(`预算不足：抢修门禁需 ₵${cost}。`, 'warn'); return; }
+      state.funds -= cost;
       door.broken = false;
       door.hp = door.maxHp;
       door.mode = 'auto';
+      const repairedCell = world.cells.find((c) => c.doorX === door.tx && c.doorY === door.ty);
+      if (repairedCell) repairedCell.sealed = false;
       sound.playStamp();
-      pushTicker(`[门禁修复] ${door.label || '安保门'} 已焊复归位！`, 'good');
+      pushTicker(`[门禁修复 -₵${cost}] ${door.label || '安保门'} 已焊复归位！`, 'good');
       updateHUD();
       scheduleSave();
       return;
     }
     door.mode = door.mode === 'locked' ? 'auto' : 'locked';
+    const doorCell = world.cells.find((c) => c.doorX === door.tx && c.doorY === door.ty);
+    if (doorCell) doorCell.sealed = door.mode === 'locked';
     if (door.mode === 'locked') door.openAmt = 0;
     sound.playStamp();
     pushTicker(door.mode === 'locked' ? `[门禁锁死] ${door.label || '安保门'} 已强制闭锁！` : `[门禁自动] ${door.label || '安保门'} 已恢复自动通行。`, 'info');
@@ -881,13 +1218,19 @@ function handleSelectClick(tx, ty) {
     return;
   }
 
-  // 2. Check if clicking a Breached Anomaly -> dispatch combat!
+  // 2. Check if clicking a Breached Anomaly or CI Raider -> dispatch combat!
   const hitBreach = state.breaches.find((b) => {
     const anom = findAnomalyById(b.anomalyId);
     return anom && Math.hypot(anom.x - fx, anom.y - fy) < 1.3;
   });
   if (hitBreach) {
     dispatchCombatToBreach(hitBreach.id, state.selectedStaffId);
+    state.selectedStaffId = null;
+    return;
+  }
+  const hitRaider = state.raiders.find((r) => Math.hypot(r.x - fx, r.y - fy) < 1.25);
+  if (hitRaider) {
+    dispatchCombatToRaider(hitRaider.id, state.selectedStaffId);
     state.selectedStaffId = null;
     return;
   }
@@ -905,8 +1248,8 @@ function handleSelectClick(tx, ty) {
 
   // 4. Check if clicking a Containment Cell!
   const cell = getCellAt(world, tx, ty);
-  if (cell && cell.anomaly) {
-    if (state.selectedStaffId) {
+  if (cell) {
+    if (state.selectedStaffId && cell.anomaly) {
       dispatchFieldworkToCell(cell.id, state.selectedStaffId);
       state.selectedStaffId = null;
       return;
@@ -922,11 +1265,14 @@ function handleSelectClick(tx, ty) {
     if (st && world.tiles[ty][tx] !== T_WALL && world.tiles[ty][tx] !== T_BEDROCK) {
       const path = findPath(world, st.x, st.y, tx, ty, { actorKind: 'staff' });
       if (path) {
+        releaseStaffConstructionJob(st);
         st.path = path;
         st.state = 'moving';
         st.targetCellId = null;
         st.targetBreachId = null;
         st.targetBedId = obj?.type === 'bed' ? obj.id : null;
+        st.patrol = null;
+        st.patrolMoving = false;
         sound.playClick();
         state.selectedStaffId = null;
       } else {
@@ -939,6 +1285,75 @@ function handleSelectClick(tx, ty) {
   state.selectedStaffId = null;
   state.selectedCellId = null;
   closeInspectorDrawer();
+}
+
+/* Right-click without dragging: cancel the active tool, or issue a direct staff order. */
+function handleSecondaryCanvasClick(tx, ty) {
+  if (!inBounds(tx, ty)) return;
+
+  if (state.activeTool !== 'select') {
+    setCategory('select');
+    pushTicker('[工具取消] 已退出当前建造／战术工具。', 'info');
+    return;
+  }
+
+  const st = state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead');
+  if (!st) {
+    if (cancelConstructionJobAt(tx, ty)) return;
+    state.selectedStaffId = null;
+    state.selectedCellId = null;
+    closeInspectorDrawer();
+    return;
+  }
+
+  const world = state.world;
+  const fx = tx + 0.5;
+  const fy = ty + 0.5;
+  const hitBreach = state.breaches.find((b) => {
+    const anom = findAnomalyById(b.anomalyId);
+    return anom && Math.hypot(anom.x - fx, anom.y - fy) < 1.3;
+  });
+  if (hitBreach) {
+    dispatchCombatToBreach(hitBreach.id, st.id);
+    state.selectedStaffId = null;
+    return;
+  }
+  const hitRaider = state.raiders.find((r) => Math.hypot(r.x - fx, r.y - fy) < 1.25);
+  if (hitRaider) {
+    dispatchCombatToRaider(hitRaider.id, st.id);
+    state.selectedStaffId = null;
+    return;
+  }
+
+  const cell = getCellAt(world, tx, ty);
+  if (cell?.anomaly) {
+    dispatchFieldworkToCell(cell.id, st.id);
+    state.selectedStaffId = null;
+    return;
+  }
+
+  if (world.tiles[ty][tx] === T_WALL || world.tiles[ty][tx] === T_BEDROCK) {
+    pushTicker('无法向基岩或墙体内部下达移动命令。', 'warn');
+    return;
+  }
+  const path = findPath(world, st.x, st.y, tx, ty, { actorKind: 'staff' });
+  if (!path) {
+    pushTicker(`${st.name} 无法到达该位置（检查门禁是否锁死或处于封锁状态）！`, 'warn');
+    return;
+  }
+  releaseStaffConstructionJob(st);
+  st.path = path;
+  st.state = 'moving';
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  const targetObj = getObjectAt(world, tx, ty);
+  st.targetBedId = targetObj?.type === 'bed' ? targetObj.id : null;
+  state.selectedStaffId = null;
+  sound.playClick();
+  pushFx({ type: 'floatText', x: fx, y: fy, text: '移动指令' });
 }
 
 function fireMnesticSonarAt(fx, fy) {
@@ -1075,6 +1490,21 @@ function findAnomalyById(anomId) {
 function placePendingAnomalyInCell(cellId) {
   const cell = state.world.cells.find((c) => c.id === cellId);
   if (!cell || cell.anomaly || !state.pendingAnomaly) return;
+  if (!isContainmentCellOperational(state.world, cell)) {
+    pushTicker(`${cell.id} 没有有效门或对外通道，不能接收新异常。`, 'warn');
+    return;
+  }
+  if (state.transfer) {
+    const cc = cellCenter(cell);
+    const path = findPath(state.world, state.transfer.anomaly.x, state.transfer.anomaly.y, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' });
+    if (!path) { pushTicker('押运路线被封锁，请检查沿途门禁。', 'warn'); return; }
+    state.transfer.targetCellId = cellId;
+    state.transfer.path = path;
+    pushTicker(`[异常押运] 押运目标已指定为 ${cellId}，实体正从入口移动。`, 'info');
+    updateHUD();
+    scheduleSave();
+    return;
+  }
   const a = structuredClone(state.pendingAnomaly);
   state.pendingAnomaly = null;
   const cc = cellCenter(cell);
@@ -1097,11 +1527,86 @@ function placePendingAnomalyInCell(cellId) {
   scheduleSave();
 }
 
+function stepAnomalyTransfer(simDt) {
+  const transfer = state.transfer;
+  if (!transfer?.targetCellId) return;
+  const cell = state.world.cells.find((c) => c.id === transfer.targetCellId);
+  if (!cell || cell.anomaly) {
+    transfer.targetCellId = null;
+    transfer.path = [];
+    pushTicker('目标收容室已不可用，请重新指定押运终点。', 'warn');
+    return;
+  }
+  const anom = transfer.anomaly;
+  if (!transfer.path || transfer.path.length === 0) {
+    const cc = cellCenter(cell);
+    transfer.path = findPath(state.world, anom.x, anom.y, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' }) || [];
+    if (transfer.path.length === 0) return;
+  }
+  const wp = transfer.path[0];
+  const door = getDoorAt(state.world, wp.tx, wp.ty);
+  if (door && isDoorBlocking(state.world, door, 'staff')) { transfer.path = []; return; }
+  const gx = wp.tx + 0.5;
+  const gy = wp.ty + 0.5;
+  const dx = gx - anom.x;
+  const dy = gy - anom.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.06) {
+    const step = Math.min(dist, 1.8 * simDt);
+    anom.x += (dx / dist) * step;
+    anom.y += (dy / dist) * step;
+    return;
+  }
+  anom.x = gx;
+  anom.y = gy;
+  transfer.path.shift();
+  if (transfer.path.length > 0) return;
+  const cc = cellCenter(cell);
+  anom.x = cc.x;
+  anom.y = cc.y;
+  anom.cellId = cell.id;
+  cell.anomaly = anom;
+  state.pendingAnomaly = null;
+  state.transfer = null;
+  sound.playStamp();
+  pushFx({ type: 'floatText', x: cc.x, y: cc.y, text: '押运入舱完成' });
+  pushTicker(`[入舱收容] ${anom.name} 已由入口押运至 ${cell.id}！`, 'good');
+  updateHUD();
+  scheduleSave();
+}
+
+function deferPendingAnomaly() {
+  if (!state.pendingAnomaly) return;
+  state.deferredAnomaly = {
+    anomaly: state.pendingAnomaly,
+    transfer: state.transfer ? { anomaly: state.transfer.anomaly, originCellId: state.transfer.originCellId } : null,
+  };
+  state.pendingAnomaly = null;
+  state.transfer = null;
+  pushTicker('[入口暂存] 异常已转入入口隔离缓冲区，可继续建造并在调度台恢复押运。', 'info');
+  updateHUD();
+  scheduleSave();
+}
+
+function resumeDeferredAnomaly() {
+  if (!state.deferredAnomaly || state.pendingAnomaly) return;
+  const deferred = state.deferredAnomaly;
+  state.deferredAnomaly = null;
+  state.pendingAnomaly = deferred.anomaly;
+  state.transfer = deferred.transfer
+    ? { id: uid('transfer'), targetCellId: null, originCellId: deferred.transfer.originCellId, path: [], anomaly: deferred.transfer.anomaly }
+    : null;
+  pushTicker('[恢复押运] 异常已离开入口暂存区，请指定有效收容室。', 'info');
+  updateHUD();
+  scheduleSave();
+}
+
 function autoAssignPendingAnomaly() {
   if (!state.pendingAnomaly) return;
   const a = state.pendingAnomaly;
-  const preferIso = a.metaTrait === 'memetic' || a.tier === 'WAW' || a.tier === 'ALEPH';
-  const empty = state.world.cells.filter((c) => !c.anomaly);
+  const research = ensureAnomalyResearch(a);
+  const preferIso = research.traits.includes('memetic') || a.tier === 'WAW' || a.tier === 'ALEPH';
+  const empty = state.world.cells.filter((c) => !c.anomaly && c.id !== state.transfer?.originCellId && isContainmentCellOperational(state.world, c));
   if (empty.length === 0) {
     pushTicker('当前所有收容室已满！请用【建造墙门】在南侧扩建区建新房并用【划定收容室】启用！', 'warn');
     return;
@@ -1124,9 +1629,644 @@ function receiveAnomalyIntoSite(anom) {
     scheduleSave();
     return;
   }
+  ensureAnomalyResearch(anom);
+  const mutation = prepareAnomalyContainment(anom);
   state.pendingAnomaly = structuredClone(anom);
+  if (mutation) pushTicker(`[未知变异信号] ${anom.name}存在未鉴定异常特征，需通过巡检与收容试验确认。`, 'info');
   setCategory('select');
   updateHUD();
+}
+
+/* =========================================================
+   NON-MODAL RANDOM EVENTS, TIMED OUTCOMES & SITE DISPATCH
+   ========================================================= */
+function createEventInstance(def, contextOverride = {}) {
+  const context = { ...contextOverride };
+  if (def.id === 'anomaly_transfer') {
+    const minCycle = { ZAYIN: 1, TETH: 2, HE: 3, WAW: 4, ALEPH: 6 };
+    const pool = ALL_ANOMALIES.filter((a) => context.highRisk
+      ? ['HE', 'WAW', 'ALEPH'].includes(a.tier)
+      : state.cycle >= (minCycle[a.tier] || 2));
+    context.anomaly = structuredClone(pool[Math.floor(Math.random() * pool.length)] || INITIAL_ANOMALIES[0]);
+  } else if (def.id === 'anomaly_whisper') {
+    const occupied = getOccupiedCells();
+    const cell = occupied[Math.floor(Math.random() * occupied.length)];
+    if (cell) { context.cellId = cell.id; context.anomalyId = cell.anomaly.id; }
+  }
+  return { uid: uid('evt'), defId: def.id, cycle: state.cycle, context };
+}
+
+function queueRandomEvent(forceId = null, silent = false, contextOverride = {}) {
+  const total = (state.activeEvent ? 1 : 0) + state.eventQueue.length;
+  if (total >= 3) return false;
+  const excludedIds = [state.activeEvent?.defId, ...state.eventQueue.map((e) => e.defId)].filter(Boolean);
+  const def = forceId
+    ? getEventDef(forceId)
+    : rollEventDef({
+      cycle: state.cycle,
+      recentIds: state.recentEventIds,
+      excludedIds,
+      occupiedCount: getOccupiedCells().length,
+      goiState: state.goiState,
+    });
+  if (!def) return false;
+  const event = createEventInstance(def, contextOverride);
+  if (state.activeEvent) state.eventQueue.push(event);
+  else state.activeEvent = event;
+  if (!silent) pushTicker(`[调度电报]【${def.title}】已送达，可在右上角调度台处理。`, def.tags?.includes('raid') || def.tags?.includes('followup') ? 'warn' : 'info');
+  eventBus.emit('siteEventQueued', event);
+  renderEventDesk();
+  return true;
+}
+
+function requestRandomEvent() {
+  if (state.requestEventCycle === state.cycle) { pushTicker('本周期已申请过人工调度，请等待下周期频道开放。', 'info'); return; }
+  if ((state.activeEvent ? 1 : 0) + state.eventQueue.length >= 3) { pushTicker('调度队列已满，请先处理现有电报。', 'warn'); return; }
+  if (state.funds < 30) { pushTicker('预算不足：人工调度需要 ₵30。', 'warn'); return; }
+  state.funds -= 30;
+  state.requestEventCycle = state.cycle;
+  if (queueRandomEvent()) {
+    sound.playStamp();
+    updateHUD();
+    scheduleSave();
+  }
+}
+
+function appendEventLog(title, text) {
+  state.eventLog.unshift({ cycle: state.cycle, title, text });
+  state.eventLog = state.eventLog.slice(0, 8);
+}
+
+function finishActiveEvent(result) {
+  const event = state.activeEvent;
+  if (!event) return;
+  const def = getEventDef(event.defId);
+  appendEventLog(def?.title || '调度事件', result);
+  state.recentEventIds = [event.defId, ...state.recentEventIds.filter((id) => id !== event.defId)].slice(0, 4);
+  state.activeEvent = state.eventQueue.shift() || null;
+  eventBus.emit('siteEventResolved', { event, result });
+  updateHUD();
+  scheduleSave();
+}
+
+function chooseActiveEvent(choiceId) {
+  const event = state.activeEvent;
+  const def = event && getEventDef(event.defId);
+  const choice = def?.choices.find((c) => c.id === choiceId);
+  if (!event || !def || !choice) return;
+  if (def.id === 'personnel_convoy' && choiceId === 'mtf' && !state.unlockedTechs.has('C3')) {
+    pushTicker('MTF 驻守需要先研发 C3 战术科技。', 'warn');
+    return;
+  }
+  if (def.id === 'anomaly_transfer' && choiceId === 'accept' && (state.pendingAnomaly || state.transfer || state.deferredAnomaly)) {
+    pushTicker('已有一项异常等待入舱或暂存，请先完成当前押运。', 'warn');
+    return;
+  }
+  if (def.id === 'anomaly_transfer' && choiceId === 'accept' && !state.world.cells.some((c) => c.anomaly?.code === event.context.anomaly?.code) && !state.world.cells.some((c) => !c.anomaly && isContainmentCellOperational(state.world, c))) {
+    pushTicker('暂无有效空收容室，请先建造、修复或重新启用房间。', 'warn');
+    return;
+  }
+  const whisperCell = def.id === 'anomaly_whisper'
+    ? state.world.cells.find((c) => c.id === event.context.cellId && c.anomaly?.id === event.context.anomalyId)
+    : null;
+  if (def.id === 'anomaly_whisper' && !whisperCell) {
+    finishActiveEvent('声源已消失，本事件无需继续处置。');
+    return;
+  }
+  const cost = choice.cost || 0;
+  if (state.funds < cost) { pushTicker(`预算不足：该处置方案需要 ₵${cost}。`, 'warn'); return; }
+  state.funds -= cost;
+  let result = choice.label;
+
+  if (def.id === 'o5_requisition') {
+    if (choiceId === 'funds') { state.funds += 120; result = '应急预算 +₵120 已入账。'; }
+    else if (choiceId === 'dclass') { spawnStaffAtEntrance('dclass'); spawnStaffAtEntrance('dclass'); result = '两名 D 级人员已从入口报到。'; }
+    else {
+      state.world.objects.forEach((o) => { o.hp = o.maxHp; o.damaged = false; delete o.eventOfflineId; });
+      state.world.doors.forEach((d) => { d.hp = d.maxHp; d.broken = false; });
+      recomputePowerGrid(state.world);
+      result = '检修班组已恢复全站设备与门禁完整度。';
+    }
+  } else if (def.id === 'personnel_convoy') {
+    if (choiceId === 'dclass') { spawnStaffAtEntrance('dclass'); spawnStaffAtEntrance('dclass'); result = 'D 级编队已完成交接。'; }
+    else if (choiceId === 'agent') { spawnStaffAtEntrance('agent'); result = '外勤特工已抵达并进入待命状态。'; }
+    else { spawnStaffAtEntrance('mtf'); result = 'MTF 驻守小组已抵达 SITE-09。'; }
+  } else if (def.id === 'anomaly_transfer') {
+    if (choiceId === 'decline') result = '转运公函已退回，未接收新异常。';
+    else {
+      const anom = event.context.anomaly;
+      receiveAnomalyIntoSite(anom);
+      if (state.pendingAnomaly) {
+        const data = structuredClone(state.pendingAnomaly);
+        state.transfer = {
+          id: uid('transfer'), targetCellId: null, path: [],
+          anomaly: { id: uid('anom'), code: data.code, name: data.name, tier: data.tier, level: 1, cellId: null, x: 20.5, y: 22.2, anomalyData: data, antimemeState: null },
+        };
+        result = `【${data.name}】已抵达南侧入口，请选择收容室安排押运。`;
+      } else result = `重复项目【${anom.name}】已完成升阶交接。`;
+    }
+  } else if (def.id === 'equipment_fault') {
+    if (choiceId === 'repair') {
+      state.world.objects.forEach((o) => { o.hp = o.maxHp; o.damaged = false; delete o.eventOfflineId; });
+      recomputePowerGrid(state.world);
+      result = '故障设备已由工程组修复。';
+    } else {
+      const generators = state.world.objects.filter((o) => o.type === 'generator' && !o.damaged);
+      const states = generators.map((o) => ({ id: o.id, hp: o.hp }));
+      const offlineId = uid('timed');
+      generators.forEach((o) => { o.damaged = true; o.eventOfflineId = offlineId; });
+      recomputePowerGrid(state.world);
+      state.timedEvents.push({ id: offlineId, type: 'blackout', left: 15, generatorStates: states });
+      result = '区域供电已切断，将在 15 秒检修后自动恢复。';
+    }
+  } else if (def.id === 'goc_inspection') {
+    if (choiceId === 'accept') {
+      state.timedEvents.push({ id: uid('timed'), type: 'inspection', left: 20 });
+      result = 'GOC 稽查已开始，20 秒后核查站点安全记录。';
+    } else {
+      result = '秘密捐赠已交付，本次稽查撤销（异常资金往来已引起 GOC 上层留意）。';
+    }
+  } else if (def.id === 'black_market') {
+    if (choiceId === 'protocols') {
+      state.inventory.amnestics += 1;
+      state.inventory.mnestics += 1;
+      result = 'A 级与 W 级协议各一份已入库（黑市追踪热度上升）。';
+    } else if (choiceId === 'ego') {
+      const sample = ALL_ANOMALIES[Math.floor(Math.random() * ALL_ANOMALIES.length)];
+      state.inventory.egos.push({ id: uid('ego'), name: `E.G.O · ${sample.name}`, tier: sample.tier });
+      result = `【${sample.name}】E.G.O 样本已入库（黑市追踪热度上升）。`;
+    } else result = '黑市报价单已销毁，未发生交易。';
+  } else if (def.id === 'anomaly_whisper') {
+    const ad = whisperCell.anomaly.anomalyData;
+    if (choiceId === 'fortify') {
+      const door = state.world.doors.find((d) => d.tx === whisperCell.doorX && d.ty === whisperCell.doorY);
+      if (door) { door.maxHp += 30; door.hp = door.maxHp; door.broken = false; }
+      ad.stability = Math.min(ad.maxStability, ad.stability + 1);
+      result = `${whisperCell.id} 屏蔽与门禁已加固，稳定度回升。`;
+    } else {
+      const domain = getAnomalyDomain(ad);
+      state.insights[domain] += 1;
+      state.funds += 45;
+      adjustCellStability(whisperCell, -1, '隐蔽监听异常低语');
+      result = `监听获得 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1 与研究拨款 ₵45，但目标稳定度下降。`;
+    }
+  } else if (def.id === 'research_breakthrough') {
+    if (choiceId === 'publish') { state.funds += 65; result = '内部论文已发布，研究拨款 +₵65。'; }
+    else {
+      const domains = Object.keys(state.insights);
+      const domain = domains[Math.floor(Math.random() * domains.length)];
+      state.insights[domain] += 1;
+      state.inventory.clues.push({ id: uid('clue'), name: '加密封存实验结论', tier: 'HE' });
+      result = `机密结论已入库，${DOMAIN_META[domain]?.short || '异常'}洞察 +1。`;
+    }
+  } else if (def.id === 'ci_entrance_raid') {
+    if (choiceId === 'intercept') {
+      const squad = spawnCiRaid({ strength: 'standard', hpRatio: 1, reason: '混沌分裂者入口突袭' });
+      result = `已拉响防卫警报！${squad.length} 名混沌分裂者武装人员正突破南侧气闸！`;
+    } else if (choiceId === 'fortify_airlock') {
+      state.world.doors.forEach((d) => {
+        if (d.ty >= 18 && !d.broken) {
+          d.mode = 'locked';
+          d.openAmt = 0;
+        }
+      });
+      pushFx({ type: 'shockwave', x: 20.5, y: 21.8, color: '#d97b2c', maxRadius: 115, duration: 640 });
+      const squad = spawnCiRaid({ strength: 'fortified', hpRatio: 0.65, reason: '气闸阻绝后的残余分裂者' });
+      result = `入口防爆闸已闭锁并重创先头部队，剩余 ${squad.length} 名重伤分裂者正在强拆门禁！`;
+    } else {
+      state.hume = Math.max(0.05, state.hume - 0.04);
+      result = '伪造货单已投放，分裂者小队撤离南侧外廊（休谟 -0.04）。';
+    }
+  } else if (def.id === 'blood_moon') {
+    if (choiceId === 'endure') {
+      const bm = { id: uid('timed'), type: 'blood_moon', left: 28, mitigated: false, harvested: false };
+      state.timedEvents.push(bm);
+      eventBus.emit('bloodMoonStarted', bm);
+      sound.playAlarm();
+      pushFx({ type: 'shockwave', x: 20.5, y: 12.5, color: '#9e2636', maxRadius: 240, duration: 920 });
+      result = '血月共振全面降临（28 秒），收容压迫大幅提升，请严防越狱！';
+    } else if (choiceId === 'hume_shield') {
+      state.hume = Math.min(1.0, state.hume + 0.06);
+      const bm = { id: uid('timed'), type: 'blood_moon', left: 20, mitigated: true, harvested: false };
+      state.timedEvents.push(bm);
+      eventBus.emit('bloodMoonStarted', bm);
+      pushFx({ type: 'shockwave', x: 20.5, y: 12.5, color: '#5da8ff', maxRadius: 210, duration: 820 });
+      result = '已启动稳定锚过载屏蔽（休谟 +0.06），血月共振缩短至 20 秒并显著削弱。';
+    } else {
+      const domains = Object.keys(state.insights);
+      const d1 = domains[Math.floor(Math.random() * domains.length)];
+      const d2 = domains[(domains.indexOf(d1) + 1) % domains.length];
+      state.insights[d1] += 1;
+      state.insights[d2] += 1;
+      const targetCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
+      if (targetCell) adjustCellStability(targetCell, -1, '血月逆向抽样降盾');
+      const bm = { id: uid('timed'), type: 'blood_moon', left: 28, mitigated: false, harvested: true };
+      state.timedEvents.push(bm);
+      eventBus.emit('bloodMoonStarted', bm);
+      sound.playAlarm();
+      result = `月相样本采集完成（${DOMAIN_META[d1]?.short || d1}/${DOMAIN_META[d2]?.short || d2} 洞察各 +1），但收容稳定度受损并进入完整血月！`;
+    }
+  } else if (def.id === 'goc_ultimatum') {
+    if (choiceId === 'accept_strict') {
+      state.timedEvents.push({ id: uid('timed'), type: 'goc_strict_inspection', left: 25 });
+      result = '已接受 GOC 25 秒高压复核！期间须维持零突破、零入侵与全站稳定供电。';
+    } else if (choiceId === 'formal_restitution') {
+      result = '已签署外交补偿协定并支付 ₵160，GOC 质询正式撤销。';
+    } else {
+      state.funds = Math.max(0, state.funds - 45);
+      result = '已驱逐 GOC 观察团（O5 扣罚纪律金 ₵45）；外交孤立将在下周期引来分裂者突袭！';
+    }
+  } else if (def.id === 'black_market_fallout') {
+    if (choiceId === 'pay_settlement') {
+      result = '已结清内务审计罚金与黑市尾款 ₵115，异常流水痕迹已清除。';
+    } else if (choiceId === 'surrender_asset') {
+      const asset = selectBlackMarketSurrenderAsset(state.inventory);
+      if (asset?.kind === 'clue') {
+        state.inventory.clues.shift();
+        result = `已上缴【${asset.label}】抵账，黑市审计风波平息。`;
+      } else if (asset?.kind === 'amnestics') {
+        state.inventory.amnestics -= 1;
+        result = '已上缴 1 份【A级记忆删除剂】抵账，黑市审计风波平息。';
+      } else if (asset?.kind === 'mnestics') {
+        state.inventory.mnestics -= 1;
+        result = '已上缴 1 份【W级记忆强化剂】抵账，黑市审计风波平息。';
+      } else if (asset?.kind === 'ego') {
+        state.inventory.egos.shift();
+        result = `已上缴闲置【${asset.label}】抵账，黑市审计风波平息。`;
+      } else {
+        state.funds = Math.max(0, state.funds - 85);
+        const witness = getLivingStaff().find((s) => s.kind !== 'dclass') || getLivingStaff()[0];
+        if (witness) commitStaffSanDamage(witness, 15, { label: 'O5 内务审查问询' });
+        result = '库房无可抵账物资，强制扣除 ₵85 并对在岗外勤执行问询审查。';
+      }
+    } else {
+      state.hume = Math.max(0.05, state.hume - 0.05);
+      const squad = spawnCiRaid({ strength: 'retaliation', hpRatio: 0.9, reason: '黑市讨债武装报复突袭' });
+      result = `黑市账本已焚毁（休谟 -0.05），但 ${squad.length} 名地下武装分子已从入口发动报复突袭！`;
+    }
+  }
+
+  state.goiState = recordGoiDecision(state.goiState, def.id, choiceId, state.cycle);
+  sound.playStamp();
+  finishActiveEvent(result);
+}
+
+function stepTimedEvents(simDt) {
+  for (const timed of [...state.timedEvents]) {
+    timed.left -= simDt;
+    if (timed.left > 0) continue;
+    state.timedEvents = state.timedEvents.filter((e) => e.id !== timed.id);
+    if (timed.type === 'blackout') {
+      (timed.generatorStates || []).forEach((saved) => {
+        const gen = state.world.objects.find((o) => o.id === saved.id);
+        if (gen?.eventOfflineId === timed.id) {
+          if (gen.damaged) { gen.hp = saved.hp; gen.damaged = false; }
+          delete gen.eventOfflineId;
+        }
+      });
+      recomputePowerGrid(state.world);
+      appendEventLog('区域供电检修', '检修倒计时结束，发电机与区域供电已恢复。');
+      pushTicker('[供电恢复] 区域检修完成，远程闸与力场重新上线。', 'good');
+    } else if (timed.type === 'inspection') {
+      const safe = state.breaches.length === 0
+        && state.raiders.length === 0
+        && getOccupiedCells().every((c) => isContainmentCellOperational(state.world, c));
+      state.goiState = recordGocInspectionOutcome(state.goiState, safe, state.cycle, { strict: false });
+      if (safe) {
+        state.funds += 100;
+        appendEventLog('GOC 稽查', '站点通过安全核查，获得合作拨款 ₵100。');
+        pushTicker('[GOC 稽查通过] 安全记录合格，合作拨款 +₵100。', 'good');
+      } else {
+        state.funds = Math.max(0, state.funds - 60);
+        const cell = getOccupiedCells()[0];
+        if (cell) adjustCellStability(cell, -1, 'GOC 稽查问责');
+        appendEventLog('GOC 稽查', '安全核查未通过，罚款 ₵60；GOC 上层将在后续周期发来二次通牒。');
+        pushTicker('[GOC 稽查问责] 站点存在突破、入侵或失效收容室，罚款 ₵60（已触发后续二次巡检预警）。', 'warn');
+      }
+    } else if (timed.type === 'goc_strict_inspection') {
+      const powerOk = !state.world.objects.some((o) => o.type === 'generator' && o.damaged);
+      const safe = state.breaches.length === 0
+        && state.raiders.length === 0
+        && powerOk
+        && getOccupiedCells().every((c) => isContainmentCellOperational(state.world, c));
+      state.goiState = recordGocInspectionOutcome(state.goiState, safe, state.cycle, { strict: true });
+      if (safe) {
+        state.funds += 150;
+        const domain = Math.random() < 0.5 ? 'reality' : 'entity';
+        state.insights[domain] += 1;
+        sound.playReveal('WAW');
+        appendEventLog('GOC 高压复核', `通过最终复核，获外交拨款 +₵150 与 ${DOMAIN_META[domain]?.short || domain}洞察 +1。`);
+        pushTicker(`[GOC 复核通过 +₵150] 站点安全评级恢复，${DOMAIN_META[domain]?.short || domain}洞察 +1！`, 'good');
+      } else {
+        state.funds = Math.max(0, state.funds - 110);
+        state.hume = Math.max(0.05, state.hume - 0.08);
+        getOccupiedCells().filter((c) => !c.anomaly.anomalyData.breached).slice(0, 2).forEach((cell) => {
+          adjustCellStability(cell, -1, 'GOC 最终通牒制裁');
+        });
+        sound.playAlarm();
+        appendEventLog('GOC 高压复核', '高压复核失败，重罚 ₵110、休谟 -0.08 并引发收容动荡。');
+        pushTicker('[GOC 复核失败 -₵110] 站点未能维持安全基线，遭到重罚与收容震荡！', 'warn');
+      }
+    } else if (timed.type === 'blood_moon') {
+      const stipend = timed.mitigated ? 45 : 75;
+      state.funds += stipend;
+      let insightNote = '';
+      if (!timed.mitigated) {
+        const domains = Object.keys(state.insights);
+        const domain = domains[Math.floor(Math.random() * domains.length)];
+        state.insights[domain] += 1;
+        insightNote = `，并回收 ${DOMAIN_META[domain]?.short || domain}洞察 +1`;
+      }
+      eventBus.emit('bloodMoonEnded', { timed, stipend });
+      sound.playUnlock();
+      appendEventLog('血月异常共振', `猩红月相退去，获危境观测津贴 +₵${stipend}${insightNote}。`);
+      pushTicker(`[血月退散 +₵${stipend}] 站点渡过猩红月相共振${insightNote}！`, 'good');
+    }
+    eventBus.emit('siteTimedEventResolved', timed);
+    updateHUD();
+    scheduleSave();
+  }
+}
+
+function getEventMarkers() {
+  const markers = [];
+  if (state.activeEvent?.defId === 'anomaly_whisper') {
+    const cell = state.world.cells.find((c) => c.id === state.activeEvent.context.cellId);
+    if (cell?.anomaly?.id === state.activeEvent.context.anomalyId) markers.push({ id: state.activeEvent.uid, x: cell.doorX + 0.5, y: cell.doorY + 0.5, label: '低语来源', tone: 'amber' });
+  }
+  state.timedEvents.forEach((timed) => {
+    if (timed.type === 'blackout') {
+      const gen = state.world.objects.find((o) => o.id === timed.generatorStates?.[0]?.id);
+      markers.push({ id: timed.id, x: gen ? gen.tx + 0.5 : 20.5, y: gen ? gen.ty + 0.5 : 21.5, label: '供电检修', tone: 'amber' });
+    } else if (timed.type === 'inspection' || timed.type === 'goc_strict_inspection') {
+      markers.push({ id: timed.id, x: 20.5, y: 21.5, label: timed.type === 'goc_strict_inspection' ? 'GOC 高压复核' : 'GOC 稽查', tone: 'goc' });
+    } else if (timed.type === 'blood_moon') {
+      markers.push({ id: timed.id, x: 20.5, y: 9.2, label: timed.mitigated ? '血月(屏蔽中)' : '血月共振', tone: 'crimson' });
+    }
+  });
+  if (state.raiders.length > 0) {
+    markers.push({ id: 'ci-raid-marker', x: state.raiders[0].x, y: state.raiders[0].y, label: `分裂者入侵×${state.raiders.length}`, tone: 'danger' });
+  }
+  if (state.transfer) markers.push({ id: state.transfer.id, x: state.transfer.anomaly.x, y: state.transfer.anomaly.y, label: '异常押运', tone: 'amber' });
+  return markers;
+}
+
+function spawnCiRaid({ strength = 'standard', hpRatio = 1, reason = '混沌分裂者入口突袭' } = {}) {
+  const waveId = uid('raid');
+  const squad = createCiRaidSquad({
+    cycle: state.cycle,
+    strength,
+    hpRatio,
+    waveId,
+    idFactory: (index) => `${waveId}-${index + 1}`,
+  });
+  state.raiders.push(...squad);
+  sound.playAlarm();
+  pushFx({ type: 'shockwave', x: 20.5, y: 23.0, color: '#d9483b', maxRadius: 130, duration: 720 });
+  pushTicker(`[入侵警报 · ${reason}] ${squad.length} 名混沌分裂者已抵达南侧气闸！点击敌军或拍下【紧急封锁】拦截！`, 'warn');
+  eventBus.emit('goiRaidStarted', { waveId, count: squad.length, strength, reason });
+  updateHUD();
+  scheduleSave();
+  return squad;
+}
+
+function dispatchCombatToRaider(raiderId, explicitStaffId = null) {
+  const raider = state.raiders.find((r) => r.id === raiderId);
+  if (!raider) return;
+  if (explicitStaffId && state.staff.find((s) => s.id === explicitStaffId)?.kind === 'engineer') {
+    pushTicker('工程师不参与武装迎击，请派遣特工、MTF 或 D 级人员。', 'info');
+    return;
+  }
+
+  const rank = (s) => (s.kind === 'mtf' ? 100 : s.equippedEgo ? 85 : s.kind === 'agent' ? 60 : 25);
+  const units = explicitStaffId
+    ? state.staff.filter((s) => s.id === explicitStaffId && s.state !== 'dead')
+    : state.staff.filter((s) => s.state !== 'dead' && s.kind !== 'engineer' && !s.targetBreachId && !s.targetRaiderId)
+        .sort((a, b) => rank(b) - rank(a))
+        .slice(0, 2);
+
+  if (units.length === 0) {
+    pushTicker('无可用防卫人员！可在【编制征召】紧急增援或释放空闲特工。', 'warn');
+    return;
+  }
+
+  let dispatched = 0;
+  units.forEach((u) => {
+    const p = findPath(state.world, u.x, u.y, Math.floor(raider.x), Math.floor(raider.y), { actorKind: 'staff' });
+    if (p) {
+      releaseStaffConstructionJob(u);
+      u.path = p;
+      u.state = 'moving';
+      u.targetRaiderId = raider.id;
+      u.targetBreachId = null;
+      u.targetCellId = null;
+      u.targetBedId = null;
+      u.patrol = null;
+      u.patrolMoving = false;
+      dispatched += 1;
+    }
+  });
+  if (dispatched > 0) {
+    sound.playStamp();
+    pushTicker(`[反突袭出警] 已派遣 ${dispatched} 名外勤迎击【${raider.name}】！`, 'warn');
+  } else {
+    pushTicker('迎击路线被封锁门阻挡！可临时解锁局部防爆门放行 MTF 或特工！', 'warn');
+  }
+}
+
+function engageRaiderCombat(st, raider, simDt) {
+  const techMods = getCurrentTechMods();
+  if (st.attackCd <= 0) {
+    st.attackCd = 0.38;
+    pushFx({
+      type: 'beam',
+      x1: st.x, y1: st.y, x2: raider.x, y2: raider.y,
+      color: st.kind === 'mtf' ? '#68e8f5' : st.equippedEgo ? '#f1c253' : '#f4d9a6',
+      width: st.kind === 'mtf' ? 3.0 : 2.1,
+      duration: 210,
+    });
+  }
+
+  let dps = 22;
+  let sanDps = raider.sanDps || 11;
+  if (st.kind === 'mtf') { dps = 38; sanDps = techMods.mtfImmuneCasualty ? 3 : 6; }
+  else if (st.equippedEgo) { dps = 30; sanDps = 6; }
+  else if (st.kind === 'dclass') { dps = 14; sanDps = 15; raider.pinned = true; }
+  if (isTileUnderCCTV(raider.x, raider.y)) dps *= 1.2;
+
+  raider.hp = Math.max(0, raider.hp - dps * simDt);
+  const sanOutcome = commitStaffSanDamage(st, sanDps * simDt, { combat: true, highRisk: false, label: `${raider.name} 交火` });
+  if (sanOutcome !== 'active') return;
+
+  if (raider.hp <= 0) {
+    completeRaiderDefeat(raider);
+  }
+}
+
+function completeRaiderDefeat(raider) {
+  state.raiders = state.raiders.filter((r) => r.id !== raider.id);
+  state.staff.forEach((s) => {
+    if (s.targetRaiderId === raider.id) {
+      s.targetRaiderId = null;
+      s.path = [];
+      if (s.state === 'moving') s.state = 'idle';
+    }
+  });
+  const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+  const killBounty = Math.round(35 * bloodMoon.suppressBonusMult);
+  state.funds += killBounty;
+  pushFx({ type: 'shockwave', x: raider.x, y: raider.y, color: '#f1c253', maxRadius: 68, duration: 420 });
+
+  const waveRemaining = state.raiders.some((r) => r.waveId === raider.waveId);
+  if (!waveRemaining) {
+    const waveBonus = Math.round(50 * (getCurrentTechMods().breachBonusMult || 1));
+    const domain = Math.random() < 0.5 ? 'entity' : 'reality';
+    state.funds += waveBonus;
+    state.insights[domain] += 1;
+    state.goiState = normalizeGoiState({
+      ...state.goiState,
+      ciRaidsRepelled: (state.goiState?.ciRaidsRepelled || 0) + 1,
+    });
+    sound.playReveal('WAW');
+    appendEventLog('击退分裂者突袭', `成功全歼入侵小队，缴获装备赏金 +₵${killBounty + waveBonus} 与 ${DOMAIN_META[domain]?.short || domain}洞察 +1。`);
+    pushTicker(`[突袭瓦解 +₵${killBounty + waveBonus}] 混沌分裂者小队已被全歼，回收 ${DOMAIN_META[domain]?.short || domain}洞察 +1！`, 'good');
+    eventBus.emit('goiRaidRepelled', { waveId: raider.waveId, bounty: killBounty + waveBonus, domain });
+  } else {
+    sound.playUnlock();
+    pushTicker(`[击溃入侵者 +₵${killBounty}] ${raider.name} 已被制服！剩余 ${state.raiders.length} 名敌人。`, 'good');
+  }
+  updateHUD();
+  scheduleSave();
+}
+
+function stepRaidersAI(simDt) {
+  if (state.raiders.length === 0 || state.gameOver) return;
+  const world = state.world;
+  const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+
+  for (const raider of [...state.raiders]) {
+    if (state.gameOver) break;
+    raider.repathCd = Math.max(0, (raider.repathCd || 0) - simDt);
+    raider.sparkCd = Math.max(0, (raider.sparkCd || 0) - simDt);
+    raider.attackCd = Math.max(0, (raider.attackCd || 0) - simDt);
+    raider.abilityCd = (raider.abilityCd ?? 3) - simDt;
+
+    if ((!raider.path || raider.path.length === 0) && raider.repathCd <= 0) {
+      raider.repathCd = 2.0;
+      let goal = { tx: 20, ty: 9 };
+      if (raider.role === 'saboteur') {
+        const targetObj = world.objects.find((o) => o.type === 'generator' && !o.damaged)
+          || world.objects.find((o) => (o.type === 'sra' || o.type === 'faraday') && !o.damaged);
+        if (targetObj) goal = { tx: targetObj.tx, ty: targetObj.ty };
+      } else if (raider.role === 'breacher') {
+        const targetCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
+        if (targetCell) goal = { tx: targetCell.doorX, ty: targetCell.doorY };
+      } else {
+        const defenders = getLivingStaff().filter((s) => s.kind !== 'engineer')
+          .sort((a, b) => Math.hypot(a.x - raider.x, a.y - raider.y) - Math.hypot(b.x - raider.x, b.y - raider.y));
+        if (defenders[0]) goal = { tx: Math.floor(defenders[0].x), ty: Math.floor(defenders[0].y) };
+      }
+      raider.path = findPath(world, raider.x, raider.y, goal.tx, goal.ty, { actorKind: 'breach', allowBashDoors: true }) || [];
+    }
+
+    if (raider.path && raider.path.length > 0) {
+      const wp = raider.path[0];
+      const door = getDoorAt(world, wp.tx, wp.ty);
+      if (door && isDoorBlocking(world, door, 'breach')) {
+        const dps = (raider.doorDps || 32) * bloodMoon.breachDoorDpsMult;
+        door.hp = Math.max(0, door.hp - dps * simDt);
+        if (raider.sparkCd <= 0) {
+          raider.sparkCd = 0.45;
+          pushFx({ type: 'sparks', x: door.tx + 0.5, y: door.ty + 0.5, duration: 360 });
+        }
+        if (door.hp <= 0) {
+          door.broken = true;
+          door.openAmt = 1;
+          sound.playAlarm();
+          pushTicker(`[气闸/门禁爆破!] ${raider.name} 炸毁了 ${door.label || '安保门'} 强行闯入！`, 'warn');
+        }
+      } else {
+        const gx = wp.tx + 0.5;
+        const gy = wp.ty + 0.5;
+        const dx = gx - raider.x;
+        const dy = gy - raider.y;
+        const dist = Math.hypot(dx, dy);
+        const spd = raider.pinned ? 0.55 : (raider.speed || 2.5);
+        raider.pinned = false;
+        if (dist > 0.08) {
+          raider.angle = Math.atan2(dy, dx);
+          const step = Math.min(dist, spd * simDt);
+          raider.x += (dx / dist) * step;
+          raider.y += (dy / dist) * step;
+        } else {
+          raider.x = gx;
+          raider.y = gy;
+          raider.path.shift();
+        }
+      }
+    }
+
+    if (raider.abilityCd <= 0) {
+      raider.abilityCd = 3.6;
+      if (raider.role === 'saboteur') {
+        const obj = world.objects.find((o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday')
+          && !o.damaged && Math.hypot(o.tx + 0.5 - raider.x, o.ty + 0.5 - raider.y) <= 2.2);
+        if (obj) {
+          obj.hp = Math.max(0, (obj.hp ?? obj.maxHp) - 55);
+          obj.damaged = obj.hp <= 0;
+          pushFx({ type: 'sparks', x: obj.tx + 0.5, y: obj.ty + 0.5, duration: 480 });
+          if (obj.damaged) {
+            delete obj.eventOfflineId;
+            recomputePowerGrid(world);
+            sound.playAlarm();
+            pushTicker(`[分裂者破坏!] ${raider.name} 炸毁了【${OBJECT_SPECS[obj.type]?.name}】！`, 'warn');
+          } else {
+            sound.playClick();
+            pushTicker(`[设备遭袭] ${raider.name} 破坏【${OBJECT_SPECS[obj.type]?.name}】（${Math.ceil(obj.hp)}/${obj.maxHp}）！`, 'warn');
+          }
+          updateHUD();
+          continue;
+        }
+      }
+      if (raider.role === 'breacher') {
+        const nearCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached
+          && (c.chainCooldown || 0) <= 0
+          && Math.hypot(c.doorX + 0.5 - raider.x, c.doorY + 0.5 - raider.y) <= 1.8);
+        if (nearCell) {
+          nearCell.chainCooldown = 14;
+          pushFx({ type: 'sparks', x: nearCell.doorX + 0.5, y: nearCell.doorY + 0.5, duration: 460 });
+          pushTicker(`[收容撬门!] ${raider.name} 正在强拆 ${nearCell.id} 门锁企图释放异常！`, 'warn');
+          adjustCellStability(nearCell, -1, '混沌分裂者强拆收容门');
+          continue;
+        }
+      }
+      const nearStaff = getLivingStaff()
+        .filter((s) => Math.hypot(s.x - raider.x, s.y - raider.y) <= 2.8 && hasBreachLineOfSight(world, raider.x, raider.y, s.x, s.y))
+        .sort((a, b) => Math.hypot(a.x - raider.x, a.y - raider.y) - Math.hypot(b.x - raider.x, b.y - raider.y))[0];
+      if (nearStaff) {
+        raider.angle = Math.atan2(nearStaff.y - raider.y, nearStaff.x - raider.x);
+        pushFx({ type: 'beam', x1: raider.x, y1: raider.y, x2: nearStaff.x, y2: nearStaff.y, color: '#e5484d', width: 2.2, duration: 220 });
+        commitStaffSanDamage(nearStaff, 10, { combat: true, highRisk: false, label: `${raider.name} 火力压制` });
+      }
+    }
+  }
+}
+
+let goiEventBusBound = false;
+function registerGoiEventBusHooks() {
+  if (goiEventBusBound) return;
+  goiEventBusBound = true;
+  eventBus.on('cycleSettled', ({ cycle }) => {
+    if (state.gameOver) return;
+    const excludedIds = [state.activeEvent?.defId, ...state.eventQueue.map((e) => e.defId)].filter(Boolean);
+    const { goiState, followup } = popDueGoiFollowup(state.goiState, cycle, excludedIds);
+    state.goiState = goiState;
+    if (followup) {
+      queueRandomEvent(followup.defId, false, followup.context);
+    } else {
+      queueRandomEvent();
+    }
+  });
 }
 
 function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
@@ -1141,6 +2281,10 @@ function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
     pushTicker('[认知盲区] 该逆模因已隐身，请先发射【W级显影脉冲】！', 'warn');
     return;
   }
+  if (explicitStaffId && state.staff.find((s) => s.id === explicitStaffId)?.kind === 'engineer') {
+    pushTicker('工程师负责施工队列，不能执行异常巡检。', 'info');
+    return;
+  }
   if (state.staff.some((s) => s.targetCellId === cellId && s.state !== 'dead')) {
     pushTicker(`已有外勤正在前往或巡检 ${cell.id}。`, 'info');
     return;
@@ -1149,7 +2293,7 @@ function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
   let worker = explicitStaffId
     ? state.staff.find((s) => s.id === explicitStaffId && s.state !== 'dead')
     : state.staff
-        .filter((s) => s.state === 'idle')
+        .filter((s) => s.state === 'idle' && s.kind !== 'engineer')
         .sort((a, b) => (b.kind === 'agent' ? 50 : 20) + b.san - ((a.kind === 'agent' ? 50 : 20) + a.san))[0];
 
   if (!worker) {
@@ -1163,11 +2307,15 @@ function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
     pushTicker(`${worker.name} 无法进入 ${cell.id}（请检查沿途门禁或紧急封锁状态）！`, 'warn');
     return;
   }
+  releaseStaffConstructionJob(worker);
   worker.path = path;
   worker.state = 'moving';
   worker.targetCellId = cell.id;
   worker.targetBreachId = null;
+  worker.targetRaiderId = null;
   worker.targetBedId = null;
+  worker.patrol = null;
+  worker.patrolMoving = false;
   sound.playClick();
   pushTicker(`[派遣巡检] ${worker.name} 正沿走廊前往 ${cell.id}（${cell.anomaly.name}）！`, 'info');
 }
@@ -1181,11 +2329,15 @@ function dispatchCombatToBreach(breachId, explicitStaffId = null) {
   }
   const anom = findAnomalyById(br.anomalyId);
   if (!anom) return;
+  if (explicitStaffId && state.staff.find((s) => s.id === explicitStaffId)?.kind === 'engineer') {
+    pushTicker('工程师不参与镇压，请派遣特工、MTF 或 D 级人员。', 'info');
+    return;
+  }
 
   const rank = (s) => (s.kind === 'mtf' ? 100 : s.equippedEgo ? 85 : s.kind === 'agent' ? 60 : 25);
   const units = explicitStaffId
     ? state.staff.filter((s) => s.id === explicitStaffId && s.state !== 'dead')
-    : state.staff.filter((s) => s.state !== 'dead' && !s.targetBreachId).sort((a, b) => rank(b) - rank(a)).slice(0, 2);
+    : state.staff.filter((s) => s.state !== 'dead' && s.kind !== 'engineer' && !s.targetBreachId).sort((a, b) => rank(b) - rank(a)).slice(0, 2);
 
   if (units.length === 0) {
     pushTicker('无可用作战人员！请在【编制征召】紧急增援！', 'warn');
@@ -1196,11 +2348,15 @@ function dispatchCombatToBreach(breachId, explicitStaffId = null) {
   units.forEach((u) => {
     const p = findPath(state.world, u.x, u.y, Math.floor(anom.x), Math.floor(anom.y), { actorKind: 'staff' });
     if (p) {
+      releaseStaffConstructionJob(u);
       u.path = p;
       u.state = 'moving';
       u.targetBreachId = br.id;
+      u.targetRaiderId = null;
       u.targetCellId = null;
       u.targetBedId = null;
+      u.patrol = null;
+      u.patrolMoving = false;
       dispatched += 1;
     }
   });
@@ -1289,6 +2445,84 @@ function stepDoorsAnimation(simDt) {
   });
 }
 
+
+function assignEngineerConstruction(st) {
+  if (st.kind !== 'engineer' || st.state === 'dead') return false;
+  let job = st.targetJobId ? state.constructionJobs.find((j) => j.id === st.targetJobId) : null;
+  if (st.targetJobId && !job) {
+    st.targetJobId = null;
+    if (st.state === 'building') st.state = 'idle';
+  }
+  if (!job && st.state === 'idle') {
+    job = state.constructionJobs.find((j) => j.status === 'queued' && (j.retryAt || 0) <= state.simulationTime);
+    if (job) {
+      job.status = 'assigned';
+      job.assignedStaffId = st.id;
+      st.targetJobId = job.id;
+    }
+  }
+  if (!job) return false;
+  if (st.state !== 'idle') return true;
+  if ((job.retryAt || 0) > state.simulationTime) return true;
+
+  const path = findConstructionPath(state.world, st, job);
+  if (!path) {
+    job.retryAt = state.simulationTime + 1.2;
+    return true;
+  }
+  st.path = path;
+  st.state = 'moving';
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetBedId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  return true;
+}
+
+function completeStaffConstruction(st, job) {
+  const result = applyConstructionJob(state.world, job);
+  state.constructionJobs = state.constructionJobs.filter((j) => j.id !== job.id);
+  st.targetJobId = null;
+  st.state = 'idle';
+  st.path = [];
+  st.workElapsed = 0;
+  st.buildFxCd = 0;
+
+  if (!result.ok) {
+    state.funds += job.cost;
+    pushTicker(`[施工撤单 +₵${job.cost}] ${job.label}因现场状态变化无法竣工，已全额退款。`, 'warn');
+  } else {
+    if (result.affectsContainment) warnContainmentAccessLostAt(job.tx, job.ty);
+    sound.playStamp();
+    pushFx({ type: 'sparks', x: job.tx + 0.5, y: job.ty + 0.5, duration: 520 });
+    pushFx({ type: 'floatText', x: job.tx + 0.5, y: job.ty + 0.5, text: '竣工' });
+    pushTicker(`[施工竣工 #${String(job.seq).padStart(2, '0')}] ${st.name}完成【${job.label}】${result.needsPower ? '，请检查供电连接' : ''}。`, 'good');
+  }
+  updateHUD();
+  scheduleSave();
+}
+
+function stepStaffConstruction(st, simDt) {
+  const job = state.constructionJobs.find((j) => j.id === st.targetJobId);
+  if (!job) {
+    st.targetJobId = null;
+    st.state = 'idle';
+    return;
+  }
+  st.angle = Math.atan2(job.ty + 0.5 - st.y, job.tx + 0.5 - st.x);
+  job.elapsed = Math.min(job.duration, job.elapsed + simDt);
+  st.workElapsed = job.elapsed;
+  st.workDuration = job.duration;
+  st.buildFxCd = Math.max(0, (st.buildFxCd || 0) - simDt);
+  if (st.buildFxCd === 0) {
+    pushFx({ type: 'sparks', x: job.tx + 0.5, y: job.ty + 0.5, duration: 260 });
+    st.buildFxCd = 0.42;
+  }
+  if (job.elapsed >= job.duration) completeStaffConstruction(st, job);
+}
+
 function stepStaffAI(simDt) {
   const world = state.world;
   const techMods = getCurrentTechMods();
@@ -1318,6 +2552,37 @@ function stepStaffAI(simDt) {
       return;
     }
 
+    if (st.state === 'building') {
+      stepStaffConstruction(st, simDt);
+      return;
+    }
+
+    // Tracking a Chaos Insurgency Raider -> engage in firefight or repath!
+    if (st.targetRaiderId) {
+      const raider = state.raiders.find((r) => r.id === st.targetRaiderId);
+      if (!raider) {
+        st.targetRaiderId = null;
+        st.state = 'idle';
+        st.path = [];
+        return;
+      }
+      const dist = Math.hypot(raider.x - st.x, raider.y - st.y);
+      if (dist <= 2.5) {
+        st.angle = Math.atan2(raider.y - st.y, raider.x - st.x);
+        engageRaiderCombat(st, raider, simDt);
+        return;
+      }
+      if (!st.path || st.path.length === 0) {
+        const path = findPath(world, st.x, st.y, Math.floor(raider.x), Math.floor(raider.y), { actorKind: 'staff' });
+        st.path = path || [];
+        if (path && path.length > 0) st.state = 'moving';
+        else {
+          st.state = 'idle';
+          return;
+        }
+      }
+    }
+
     // Tracking a Breached Anomaly -> engage in combat or repath!
     if (st.targetBreachId) {
       const br = state.breaches.find((b) => b.id === st.targetBreachId);
@@ -1335,7 +2600,14 @@ function stepStaffAI(simDt) {
         return;
       }
       if (!st.path || st.path.length === 0) {
-        st.path = findPath(world, st.x, st.y, Math.floor(anom.x), Math.floor(anom.y), { actorKind: 'staff' }) || [];
+        const path = findPath(world, st.x, st.y, Math.floor(anom.x), Math.floor(anom.y), { actorKind: 'staff' });
+        st.path = path || [];
+        // A moving target may have left the old endpoint; resume pursuit after every repath.
+        if (path && path.length > 0) st.state = 'moving';
+        else {
+          st.state = 'idle';
+          return;
+        }
       }
     }
 
@@ -1354,7 +2626,7 @@ function stepStaffAI(simDt) {
       const dx = gx - st.x;
       const dy = gy - st.y;
       const dist = Math.hypot(dx, dy);
-      const speed = st.kind === 'mtf' ? 4.4 : st.equippedEgo ? 3.8 : 3.2;
+      const speed = st.kind === 'mtf' ? 4.4 : st.kind === 'engineer' ? 3.6 : st.equippedEgo ? 3.8 : 3.2;
       if (dist > 0.08) {
         st.angle = Math.atan2(dy, dx);
         const step = Math.min(dist, speed * simDt);
@@ -1385,8 +2657,16 @@ function stepStaffAI(simDt) {
       }
     }
 
+    if (assignEngineerConstruction(st)) return;
+
+    // Assigned routes loop continuously after arrival or rest; unavailable doors pause the route.
+    if (st.state === 'idle' && st.patrol) {
+      issueNextPatrolWaypoint(st);
+      return;
+    }
+
     // Gentle idle patrol around hub if totally free
-    if (st.state === 'idle' && Math.random() < 0.008) {
+    if (st.state === 'idle' && Math.random() < probabilityForRate(0.48, simDt)) {
       const rx = Math.max(3, Math.min(GRID_W - 4, Math.floor(st.x + (Math.random() - 0.5) * 6)));
       const ry = Math.max(3, Math.min(GRID_H - 4, Math.floor(st.y + (Math.random() - 0.5) * 4)));
       if (world.tiles[ry][rx] === T_FLOOR) {
@@ -1401,8 +2681,26 @@ function stepStaffAI(simDt) {
 }
 
 function onStaffArrived(st) {
+  if (st.targetJobId) {
+    const job = state.constructionJobs.find((j) => j.id === st.targetJobId);
+    if (job) {
+      job.status = 'building';
+      st.state = 'building';
+      st.workElapsed = job.elapsed;
+      st.workDuration = job.duration;
+      st.buildFxCd = 0;
+      return;
+    }
+    st.targetJobId = null;
+  }
   if (st.targetBedId) {
     st.state = 'resting';
+    return;
+  }
+  if (st.patrolMoving && st.patrol) {
+    st.patrolMoving = false;
+    st.patrol.index = (st.patrol.index + 1) % st.patrol.waypoints.length;
+    st.state = 'idle';
     return;
   }
   if (st.targetCellId) {
@@ -1447,26 +2745,49 @@ function completeStaffFieldwork(st) {
     pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: `+₵${grant} · ${domLabel}洞察+1` });
     pushTicker(`[解密拨款] ${st.name} 揭开 ${cell.id}（${ad.name}）黑条（${ad.observation}/3），获 +₵${grant} 与【${domLabel}洞察 +1】！`, 'good');
   } else {
-    const grant = SCP_ECONOMY.tierMaintGrant[ad.tier] || 24;
-    state.funds += grant;
-    if (Math.random() < 0.35) state.insights[domain] = (state.insights[domain] || 0) + 1;
+    const claim = claimMaintenanceReward(cell.anomaly, state.cycle, SCP_ECONOMY.tierMaintGrant[ad.tier] || 24);
+    cell.anomaly.lastMaintGrantCycle = claim.record.lastMaintGrantCycle;
+    state.funds += claim.grant;
+    if (claim.insightEligible && Math.random() < 0.35) state.insights[domain] = (state.insights[domain] || 0) + 1;
     sound.playClick();
-    pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: `稳度+1 · +₵${grant}` });
+    const grantText = claim.grant > 0 ? '稳度+1 · +₵' + claim.grant : '稳度+1 · 本周期维护拨款已领取';
+    pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: grantText });
   }
 
   const isoMult = cell.isolated ? 0.8 : 1.0;
   const sraMult = isCellCoveredBy(cell, 'sra') ? 0.72 : 1.0;
   const egoMult = st.equippedEgo ? 0.5 : 1.0;
-  const drain = Math.max(3, Math.round((SCP_ECONOMY.tierFieldSanDrain[ad.tier] || 14) * techMods.sanDrainMult * isoMult * sraMult * egoMult));
-  st.san = Math.max(0, st.san - drain);
-  if (st.san <= 0) {
-    sound.playAlarm();
-    pushTicker(`[理智崩溃] ${st.name} 巡检 ${cell.id} 时 SAN 归零！引发震荡（稳度 -2）！`, 'warn');
-    adjustCellStability(cell, -2, '特工理智崩溃');
+  const containment = evaluateContainment(state.world, cell, { sraRadiusMult: techMods.sraRadiusMult || 1 });
+  const researchProgress = advanceAnomalyResearch(ad, containment, { time: state.simulationTime, cellId: cell.id });
+  if (researchProgress.newTraits.length || researchProgress.newFactors.length) {
+    pushTicker(`[研究进展] ${cell.id}新增 ${researchProgress.newTraits.length} 项特性鉴定、${researchProgress.newFactors.length} 条环境证据（${researchProgress.level}/3）。`, 'good');
   }
+  const drain = Math.max(3, Math.round((SCP_ECONOMY.tierFieldSanDrain[ad.tier] || 14) * techMods.sanDrainMult * isoMult * sraMult * egoMult * containment.sanDrainMult));
+  const sanOutcome = commitStaffSanDamage(st, drain, { label: cell.id + ' 巡检' });
+  if (sanOutcome !== 'active') adjustCellStability(cell, -2, '人员理智崩溃');
   updateHUD();
   if (state.selectedCellId === cell.id) openInspectorForCell(cell.id);
   scheduleSave();
+}
+
+
+function commitStaffSanDamage(st, amount, context) {
+  const options = context || {};
+  if (st.targetJobId) releaseStaffConstructionJob(st);
+  const result = applyStaffSanDamage(st, amount, options);
+  Object.assign(st, result.staff);
+  if (result.outcome === 'active') return result.outcome;
+  sound.playAlarm();
+  const source = options.label || '异常影响';
+  if (result.outcome === 'dead') {
+    pushTicker('[人员战损] ' + st.name + ' 因' + source + '导致 SAN 归零，已死亡。', 'warn');
+    checkStaffWipe();
+  } else if (result.outcome === 'withdrawn') {
+    pushTicker('[重伤撤离] ' + st.name + ' SAN 归零，正在撤往心理休养室。', 'warn');
+  } else {
+    pushTicker('[理智崩溃] ' + st.name + ' 因' + source + '导致 SAN 归零，当前任务已中止。', 'warn');
+  }
+  return result.outcome;
 }
 
 function engageCombat(st, br, anom, simDt) {
@@ -1489,23 +2810,13 @@ function engageCombat(st, br, anom, simDt) {
   if (st.kind === 'mtf') { dps = 29; sanDps = techMods.mtfImmuneCasualty ? 3 : 6; }
   else if (st.equippedEgo) { dps = 24; sanDps = 5; }
   else if (st.kind === 'dclass') { dps = isHighRisk ? 4 : 13; sanDps = 14; br._pinned = true; }
+  const tierDpsMult = br.tier === 'ALEPH' ? 0.55 : br.tier === 'WAW' ? 0.85 : 1.0;
+  dps *= tierDpsMult;
+  if (isTileUnderCCTV(anom.x, anom.y)) dps *= 1.2;
 
   br.suppressProgress = Math.min(100, br.suppressProgress + dps * simDt);
-  st.san = Math.max(0, st.san - sanDps * simDt);
-
-  if (st.san <= 0) {
-    if (st.kind === 'dclass' || (st.kind === 'agent' && !st.equippedEgo && isHighRisk)) {
-      st.state = 'dead';
-      sound.playAlarm();
-      pushTicker(`[镇压战损] ${st.name} 在与 ${br.shortName} 的走廊交火中牺牲！`, 'warn');
-      checkStaffWipe();
-      return;
-    }
-    st.targetBreachId = null;
-    st.state = 'idle';
-    pushTicker(`[重伤撤离] ${st.name} SAN 归零，正在撤往心理休养室！`, 'warn');
-    return;
-  }
+  const sanOutcome = commitStaffSanDamage(st, sanDps * simDt, { combat: true, highRisk: isHighRisk, label: br.shortName + ' 镇压战' });
+  if (sanOutcome !== 'active') return;
 
   if (br.suppressProgress >= 100) {
     completeBreachSuppression(br);
@@ -1529,14 +2840,16 @@ function completeBreachSuppression(br) {
       if (s.state === 'moving') s.state = 'idle';
     }
   });
-  const bonus = Math.round(SCP_ECONOMY.breachSuppressBonus * (getCurrentTechMods().breachBonusMult || 1));
+  const baseBonus = Math.round((SCP_ECONOMY.tierBreachFine[br.tier] || 45) * SCP_ECONOMY.breachSuppressRewardRatio);
+  const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+  const bonus = Math.round(baseBonus * (getCurrentTechMods().breachBonusMult || 1) * bloodMoon.suppressBonusMult);
   state.funds += bonus;
-  state.hume = Math.min(1.0, state.hume + 0.18);
+  state.hume = Math.min(1.0, state.hume + 0.08);
   state.breachesSuppressedThisRun += 1;
   state.meta.totalBreachesSuppressed += 1;
   saveMeta();
   sound.playReveal('WAW');
-  pushTicker(`[镇压成功 +₵${bonus}] 【${br.shortName}】已被押回 ${br.originCellId}！休谟 +0.18！`, 'good');
+  pushTicker(`[镇压成功 +₵${bonus}] 【${br.shortName}】已被押回 ${br.originCellId}！休谟 +0.08！`, 'good');
   updateHUD();
   scheduleSave();
 }
@@ -1544,6 +2857,7 @@ function completeBreachSuppression(br) {
 function stepBreachRiotAI(simDt) {
   if (state.breaches.length === 0 || state.gameOver) return;
   const world = state.world;
+  world.cells.forEach((cell) => { cell.chainCooldown = Math.max(0, (cell.chainCooldown || 0) - simDt); });
 
   for (const br of [...state.breaches]) {
     if (state.gameOver) break;
@@ -1553,6 +2867,7 @@ function stepBreachRiotAI(simDt) {
     br.repathCd = Math.max(0, br.repathCd - simDt);
     br.sparkCd = Math.max(0, br.sparkCd - simDt);
     br.abilityCd -= simDt;
+    br.elapsed = (br.elapsed || 0) + simDt;
 
     // Pick strategic Prison-Riot goal by domain!
     if ((!br.path || br.path.length === 0) && br.repathCd <= 0) {
@@ -1579,7 +2894,8 @@ function stepBreachRiotAI(simDt) {
       const door = getDoorAt(world, wp.tx, wp.ty);
       if (door && isDoorBlocking(world, door, 'breach')) {
         // Bashing door down!
-        const dps = (br.domain === 'entity' ? 42 : 24) * (br.tier === 'ALEPH' ? 1.45 : br.tier === 'WAW' ? 1.2 : 1.0);
+        const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+        const dps = (br.domain === 'entity' ? 42 : 24) * (br.tier === 'ALEPH' ? 1.25 : br.tier === 'WAW' ? 1.2 : 1.0) * bloodMoon.breachDoorDpsMult;
         door.hp = Math.max(0, door.hp - dps * simDt);
         if (br.sparkCd <= 0) {
           br.sparkCd = 0.5;
@@ -1618,16 +2934,25 @@ function stepBreachRiotAI(simDt) {
         state.hume = Math.max(0.04, state.hume - 0.06);
         pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#5da8ff', maxRadius: 160, duration: 700 });
         const victimObj = world.objects.find(
-          (o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday') && !o.damaged && Math.hypot(o.tx + 0.5 - anom.x, o.ty + 0.5 - anom.y) <= 4.2,
+          (o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday') && !o.damaged &&
+            Math.hypot(o.tx + 0.5 - anom.x, o.ty + 0.5 - anom.y) <= 4.2 &&
+            hasBreachLineOfSight(world, anom.x, anom.y, o.tx + 0.5, o.ty + 0.5),
         );
         if (victimObj) {
-          victimObj.damaged = true;
-          recomputePowerGrid(world);
-          sound.playAlarm();
+          const pulseDamage = 60 * (br.tier === 'ALEPH' ? 1.25 : br.tier === 'WAW' ? 1.1 : 1.0);
+          victimObj.hp = Math.max(0, (victimObj.hp ?? victimObj.maxHp) - pulseDamage);
+          victimObj.damaged = victimObj.hp <= 0;
+          if (victimObj.damaged) delete victimObj.eventOfflineId;
+          if (victimObj.damaged) {
+            recomputePowerGrid(world);
+            sound.playAlarm();
+          } else sound.playClick();
           pushTicker(
-            victimObj.type === 'generator'
-              ? `[全站大断电!!] ${br.shortName} 震瘫了站点主发电机！所有远程电控闸已失锁弹开！`
-              : `[设备震瘫] ${br.shortName} 震毁了附近的【${OBJECT_SPECS[victimObj.type]?.name}】！`,
+            victimObj.damaged
+              ? victimObj.type === 'generator'
+                ? `[全站大断电!!] ${br.shortName} 震瘫了站点主发电机！所有远程电控闸已失锁弹开！`
+                : `[设备震瘫] ${br.shortName} 震毁了附近的【${OBJECT_SPECS[victimObj.type]?.name}】！`
+              : `[设备受创] ${br.shortName} 击中【${OBJECT_SPECS[victimObj.type]?.name}】，完整度 ${Math.ceil(victimObj.hp)}/${victimObj.maxHp}！`,
             'warn',
           );
         }
@@ -1636,7 +2961,7 @@ function stepBreachRiotAI(simDt) {
         state.hume = Math.max(0.04, state.hume - 0.05);
         pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#b86bff', maxRadius: 180, duration: 720 });
         getLivingStaff().forEach((s) => {
-          if (Math.hypot(s.x - anom.x, s.y - anom.y) <= 6) s.san = Math.max(0, s.san - 14);
+          if (Math.hypot(s.x - anom.x, s.y - anom.y) <= 6) commitStaffSanDamage(s, 14, { label: br.shortName + ' 模因脉冲' });
         });
         updateHumeHUD();
       } else if (br.domain === 'antimeme') {
@@ -1645,10 +2970,16 @@ function stepBreachRiotAI(simDt) {
         updateHUD();
       } else if (br.domain === 'entity') {
         state.hume = Math.max(0.04, state.hume - 0.05);
-        const nearCell = getOccupiedCells().find(
-          (c) => c.id !== br.originCellId && !c.anomaly.anomalyData.breached && Math.hypot(c.doorX + 0.5 - anom.x, c.doorY + 0.5 - anom.y) <= 2.4,
-        );
+        const nearCell = getOccupiedCells().find((c) => {
+          if (c.id === br.originCellId || c.anomaly.anomalyData.breached || (c.chainCooldown || 0) > 0) return false;
+          const door = world.doors.find((d) => d.tx === c.doorX && d.ty === c.doorY && !d.broken && d.hp > 0);
+          if (!door || Math.hypot(c.doorX + 0.5 - anom.x, c.doorY + 0.5 - anom.y) > 1.35) return false;
+          const ax = Math.floor(anom.x);
+          const ay = Math.floor(anom.y);
+          return (ax === door.tx && ay === door.ty) || Math.abs(ax - door.tx) + Math.abs(ay - door.ty) === 1;
+        });
         if (nearCell) {
+          nearCell.chainCooldown = 18;
           pushFx({ type: 'sparks', x: nearCell.doorX + 0.5, y: nearCell.doorY + 0.5, duration: 480 });
           pushTicker(`[连锁越狱冲击] ${br.shortName} 狂暴撞击了 ${nearCell.id} 大门！`, 'warn');
           adjustCellStability(nearCell, -1, `${br.shortName} 越狱撞门`);
@@ -1668,7 +2999,13 @@ function restockPackShelf() {
   });
 }
 
-function resolveTimeCycle() {
+function resolveTimeCycle(manual = false) {
+  const guard = getCycleSettlementGuard(state, manual);
+  if (!guard.ok) {
+    if (manual) pushTicker(guard.reason, 'info');
+    return false;
+  }
+  state.lastSettledCycle = state.cycle;
   const techMods = getCurrentTechMods();
   const { stipend, upkeep } = computeExpectedNet();
   const net = stipend - upkeep;
@@ -1695,12 +3032,12 @@ function resolveTimeCycle() {
 
   if (!hadDeficit) {
     sound.playStamp();
-    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')} 结算] O5 津贴 +₵${stipend}，维护费 -₵${upkeep}（净 ${net >= 0 ? `+₵${net}` : `-₵${Math.abs(net)}`}），调拨包已补货。`, net >= 0 ? 'good' : 'info');
+    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')} 结算] O5 津贴 +₵${stipend}，维护费 -₵${upkeep}（净 ${net >= 0 ? `+₵${net}` : `-₵${Math.abs(net)}`}），调度频道状态已更新。`, net >= 0 ? 'good' : 'info');
   } else {
     state.hume = Math.max(0.05, state.hume - 0.14);
     sound.playAlarm();
     pushTicker(`[预算赤字 ${state.consecutiveDeficits}/2] 维护费超支导致休谟 -0.14 并引发收容波动！`, 'warn');
-    if (state.consecutiveDeficits >= 2 && state.breaches.length > 0) { triggerGameOver('terminated'); return; }
+    if (state.consecutiveDeficits >= 2 && state.breaches.length > 0) { triggerGameOver('terminated'); return true; }
     const v = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
     if (v) adjustCellStability(v, -1, '预算赤字安保降级');
   }
@@ -1708,37 +3045,35 @@ function resolveTimeCycle() {
   if (techMods.sraAutoHeal && !state.gameOver) {
     getOccupiedCells().forEach((c) => {
       const ad = c.anomaly.anomalyData;
-      if (!ad.breached && isCellCoveredBy(c, 'sra') && ad.stability < ad.maxStability && Math.random() < 0.65) {
+      const containment = evaluateContainment(state.world, c, { sraRadiusMult: techMods.sraRadiusMult || 1 });
+      const recoveryChance = Math.min(0.95, 0.65 + containment.recoveryChanceBonus);
+      if (!ad.breached && isCellCoveredBy(c, 'sra') && ad.stability < ad.maxStability && Math.random() < recoveryChance) {
         ad.stability += 1;
       }
     });
   }
 
   if (!state.gameOver && state.cycle >= 2) {
+    const bloodMoon = getBloodMoonModifiers(state.timedEvents);
     getOccupiedCells().forEach((c) => {
       if (state.gameOver) return;
       const ad = c.anomaly.anomalyData;
       if (ad.breached) return;
       const domain = getAnomalyDomain(ad);
       if (domain === 'memetic' && techMods.faradayImmuneMemetic && (c.isolated || isCellCoveredBy(c, 'faraday'))) return;
-      let chance = (SCP_ECONOMY.tierCyclePressureChance[ad.tier] || 0.15) * (c.isolated ? 0.65 : 1.0);
+      const containment = evaluateContainment(state.world, c, { sraRadiusMult: techMods.sraRadiusMult || 1 });
+      let chance = (SCP_ECONOMY.tierCyclePressureChance[ad.tier] || 0.15) * (c.isolated ? 0.65 : 1.0) * containment.pressureMult * bloodMoon.pressureMult;
       if (isCellCoveredBy(c, 'sra')) chance *= (1 - techMods.sraProtectChance);
-      if (Math.random() < chance) adjustCellStability(c, -1, '周期收容压迫');
+      if (Math.random() < chance) adjustCellStability(c, -1, bloodMoon.active ? '血月周期收容压迫' : '周期收容压迫');
+      if (!ad.breached && containment.cycleStabilityDelta !== 0) adjustCellStability(c, containment.cycleStabilityDelta, '异常特性与邻近联动');
     });
   }
 
-  restockPackShelf();
-  if (!state.gameOver && state.cycle % 2 === 0) {
-    if ($('packModal')?.classList.contains('open') || state.activePackSession) {
-      state.pendingMandatoryChoice = true;
-    } else {
-      setSpeed(0);
-      openThreeChoiceModal(false);
-    }
-  }
+  if (!state.gameOver) eventBus.emit('cycleSettled', { cycle: state.cycle, net, hadDeficit });
   checkStaffWipe();
   updateHUD();
   scheduleSave();
+  return true;
 }
 
 function checkStaffWipe() {
@@ -1771,7 +3106,100 @@ function triggerGameOver(endingType = 'ck') {
   $('gameoverModal')?.classList.add('open');
 }
 
-/* --- 4-Pack Requisition Modal --- */
+function renderEventDesk() {
+  const desk = $('eventDesk');
+  if (!desk) return;
+  desk.classList.toggle('open', state.eventDeskOpen);
+  const pendingCount = (state.activeEvent ? 1 : 0) + state.eventQueue.length;
+  const badge = $('eventCountBadge');
+  if (badge) badge.textContent = String(pendingCount);
+  $('btnOpenPacks')?.classList.toggle('gold', pendingCount > 0);
+
+  const body = $('eventDeskBody');
+  if (!body) return;
+  body.querySelectorAll('[data-event-dynamic]').forEach((node) => node.remove());
+  let html = '';
+  if (state.pendingAnomaly) {
+    html += `<div class="event-transfer-card" data-event-dynamic><strong>待入舱：${state.pendingAnomaly.name}</strong><span>${state.transfer ? '押运实体正在等待路径指令。' : '异常档案等待分配。'}</span><button class="event-choice-btn" data-auto-transfer type="button">推荐空房并开始押运</button><button class="event-choice-btn" data-defer-transfer type="button">暂存入口并继续建造</button></div>`;
+  }
+  if (state.deferredAnomaly) {
+    html += `<div class="event-transfer-card" data-event-dynamic><strong>入口暂存：${state.deferredAnomaly.anomaly.name}</strong><span>异常安全保留在入口缓冲区，不会丢失。</span><button class="event-choice-btn" data-resume-transfer type="button">恢复押运</button></div>`;
+  }
+  if (state.activeEvent) {
+    const def = getEventDef(state.activeEvent.defId);
+    if (def) {
+      let target = state.activeEvent.context.cellId ? `<p class="event-choice-meta">目标：${state.activeEvent.context.cellId}</p>` : '';
+      if (def.id === 'goc_ultimatum') {
+        const why = state.activeEvent.context.reason === 'bribe' ? '上次稽查中的秘密捐赠流水被 GOC 上层查获' : '上次 GOC 稽查存在未通过记录';
+        target = `<p class="event-choice-meta">通牒诱因：${why}</p>`;
+      } else if (def.id === 'black_market_fallout') {
+        const deals = state.activeEvent.context.deals || state.goiState?.blackMarketDeals || 1;
+        target = `<p class="event-choice-meta">审计追踪：已定位 ${deals} 笔匿名 MC&D 黑市采购</p>`;
+      }
+      const choices = def.choices.map((choice) => {
+        const techLocked = def.id === 'personnel_convoy' && choice.id === 'mtf' && !state.unlockedTechs.has('C3');
+        const transferBlocked = def.id === 'anomaly_transfer' && choice.id === 'accept' && (state.pendingAnomaly || state.transfer || state.deferredAnomaly);
+        const noCell = def.id === 'anomaly_transfer' && choice.id === 'accept' && !state.world.cells.some((c) => c.anomaly?.code === state.activeEvent.context.anomaly?.code) && !state.world.cells.some((c) => !c.anomaly && isContainmentCellOperational(state.world, c));
+        const poor = state.funds < (choice.cost || 0);
+        const disabled = techLocked || transferBlocked || noCell || poor;
+        let reason = techLocked ? '需 C3 科技' : transferBlocked ? '已有待入舱或暂存异常' : noCell ? '暂无有效空房' : choice.cost ? `₵${choice.cost}` : '无预算消耗';
+        if (def.id === 'black_market_fallout' && choice.id === 'surrender_asset') {
+          const asset = selectBlackMarketSurrenderAsset(state.inventory);
+          reason = asset ? `交出：${asset.label}` : '无库存（改扣₵85+问询）';
+        }
+        return `<button class="event-choice-btn" data-event-choice="${choice.id}" type="button" ${disabled ? 'disabled' : ''}><strong>${choice.label}</strong><span>${choice.detail}</span><small class="event-choice-meta">${reason}</small></button>`;
+      }).join('');
+      html += `<article class="event-card" data-event-dynamic><div class="event-card-kicker">${def.kicker}</div><h3>${def.title}</h3><p>${def.description}</p>${target}<div class="event-choice-list">${choices}</div></article>`;
+    }
+  } else html += '<div class="event-empty" data-event-dynamic>当前频道平静，暂无待处置电报。</div>';
+  state.timedEvents.forEach((timed) => {
+    const meta = timed.type === 'inspection'
+      ? { title: 'GOC 稽查中', cls: '' }
+      : timed.type === 'goc_strict_inspection'
+        ? { title: 'GOC 高压复核中', cls: 'is-danger' }
+        : timed.type === 'blood_moon'
+          ? { title: timed.mitigated ? '血月共振（屏蔽中）' : '血月异常共振', cls: 'is-crimson' }
+          : { title: '区域供电检修中', cls: '' };
+    html += `<div class="event-transfer-card ${meta.cls}" data-event-dynamic><strong>${meta.title}</strong><span data-event-countdown="${timed.id}">剩余 ${Math.max(0, Math.ceil(timed.left))} 秒，效果将在时间推进后结算。</span></div>`;
+  });
+  const goi = normalizeGoiState(state.goiState);
+  const gocLabel = goi.gocUltimatumArmed ? '复核预警' : goi.gocStanding >= 1 ? `良好 +${goi.gocStanding}` : goi.gocStanding < 0 ? `紧张 ${goi.gocStanding}` : '中立';
+  const gocCls = goi.gocUltimatumArmed || goi.gocStanding < 0 ? 'is-warn' : goi.gocStanding > 0 ? 'is-good' : '';
+  const marketCls = goi.blackMarketHeat > 0 ? 'is-warn' : '';
+  html += `
+    <div class="goi-intel-strip" data-event-dynamic>
+      <div class="goi-intel-cell"><small>GOC 外交</small><strong class="${gocCls}">${gocLabel}</strong></div>
+      <div class="goi-intel-cell"><small>黑市热度</small><strong class="${marketCls}">${goi.blackMarketHeat > 0 ? `追踪 LV.${goi.blackMarketHeat}` : '清白'}</strong></div>
+      <div class="goi-intel-cell"><small>击退分裂者</small><strong>${goi.ciRaidsRepelled} 波</strong></div>
+    </div>
+  `;
+  body.insertAdjacentHTML('afterbegin', html);
+
+  const queue = $('eventQueueList');
+  if (queue) queue.innerHTML = state.eventQueue.length
+    ? state.eventQueue.map((event, i) => `<div class="event-queue-item"><span>${i + 1}</span><strong>${getEventDef(event.defId)?.title || '未知电报'}</strong></div>`).join('')
+    : '<div class="event-empty">队列空闲。新周期会自动送达一封电报，最多保留两条。</div>';
+  const log = $('eventLogList');
+  if (log) log.innerHTML = state.eventLog.length
+    ? state.eventLog.map((entry) => `<div class="event-log-item"><small>周期 ${String(entry.cycle).padStart(2, '0')} · ${entry.title}</small><span>${entry.text}</span></div>`).join('')
+    : '<div class="event-empty">尚无处置记录。</div>';
+  const request = $('btnRequestEvent');
+  const full = pendingCount >= 3;
+  const used = state.requestEventCycle === state.cycle;
+  if (request) request.disabled = full || used || state.funds < 30;
+  const hint = $('eventRequestHint');
+  if (hint) hint.textContent = full ? '队列已满，请先处理电报。' : used ? '本周期人工频道已使用。' : '每周期可申请一次，世界不会暂停。';
+  updateZoomPillVisibility();
+}
+
+function updateEventClocks() {
+  state.timedEvents.forEach((timed) => {
+    const node = document.querySelector(`[data-event-countdown="${timed.id}"]`);
+    if (node) node.textContent = `剩余 ${Math.max(0, Math.ceil(timed.left))} 秒，效果将在时间推进后结算。`;
+  });
+}
+
+/* --- 4-Pack Requisition Modal (retained for the archived ceremony, not used by the main loop) --- */
 function openReqPackModal() {
   sound.playClick();
   const grid = $('reqPackGrid');
@@ -1807,12 +3235,123 @@ function openReqPackModal() {
   $('reqPackModal')?.classList.add('open');
 }
 
-/* --- 3D Inspector Drawer (with Direct Fieldwork Dispatch!) --- */
+function getCellDoor(cell) {
+  return state.world.doors.find((d) => d.tx === cell.doorX && d.ty === cell.doorY) || null;
+}
+
+function upgradeCellDoor(cell) {
+  const door = getCellDoor(cell);
+  if (!door || door.type === 'remote') return;
+  if (isRepairContested(door.tx, door.ty)) { pushTicker('异常仍在附近活动，无法安全升级门禁！', 'warn'); return; }
+  const nextType = door.type === 'std' ? 'blast' : 'remote';
+  const cost = nextType === 'blast' ? 40 : 65;
+  if (state.funds < cost) { pushTicker(`预算不足：门禁升级需要 ₵${cost}。`, 'warn'); return; }
+  const spec = DOOR_SPECS[nextType];
+  state.funds -= cost;
+  door.type = nextType;
+  door.label = spec.name;
+  door.maxHp = spec.maxHp;
+  door.hp = spec.maxHp;
+  door.broken = false;
+  door.mode = cell.sealed ? 'locked' : 'auto';
+  recomputePowerGrid(state.world);
+  sound.playStamp();
+  pushTicker(`[门禁升级] ${cell.id} 已换装【${spec.name}】${nextType === 'remote' ? '，请检查供电' : ''}。`, 'good');
+  updateHUD();
+  openInspectorForCell(cell.id);
+  scheduleSave();
+}
+
+function toggleCellLight(cell) {
+  cell.lightOn = cell.lightOn === false;
+  sound.playClick();
+  pushTicker(`${cell.id} 照明已${cell.lightOn ? '开启' : '关闭'}。`, 'info');
+  openInspectorForCell(cell.id);
+  scheduleSave();
+}
+
+function toggleCellSeal(cell) {
+  const doors = getCellDoors(state.world, cell);
+  if (doors.length === 0 || doors.some((door) => door.broken)) { pushTicker(cell.id + ' 没有完整有效的门禁组。', 'warn'); return; }
+  const locked = !doors.every((door) => door.mode === 'locked');
+  doors.forEach((door) => {
+    door.mode = locked ? 'locked' : 'auto';
+    if (locked) door.openAmt = 0;
+  });
+  cell.sealed = locked;
+  sound.playStamp();
+  pushTicker(cell.id + (locked ? ' 已封锁全部出入口。' : ' 已解除全部出入口封锁。'), 'info');
+  openInspectorForCell(cell.id);
+  scheduleSave();
+}
+
+function beginAnomalyRelocation(cell) {
+  if (!cell.anomaly || cell.anomaly.anomalyData.breached) { pushTicker('失控异常不能直接迁移，请先完成镇压。', 'warn'); return; }
+  if (state.pendingAnomaly || state.deferredAnomaly) { pushTicker('已有待入舱或暂存异常，请先完成当前转运。', 'warn'); return; }
+  const hasTarget = state.world.cells.some((c) => c.id !== cell.id && !c.anomaly && isContainmentCellOperational(state.world, c));
+  if (!hasTarget) { pushTicker('暂无其他有效空收容室，请先建造或修复目标房间。', 'warn'); return; }
+  const anomaly = cell.anomaly;
+  cell.anomaly = null;
+  anomaly.cellId = null;
+  state.pendingAnomaly = anomaly.anomalyData;
+  state.transfer = { id: uid('transfer'), targetCellId: null, originCellId: cell.id, path: [], anomaly };
+  closeInspectorDrawer();
+  setCategory('select');
+  pushTicker(`[室内迁移] ${anomaly.name} 已离开 ${cell.id}，请选择新的收容室。`, 'info');
+  updateHUD();
+  scheduleSave();
+}
+
+function createContainmentRuleSummary(cell) {
+  const anomalyData = cell.anomaly?.anomalyData;
+  const evaluation = evaluateContainment(state.world, cell, { sraRadiusMult: getCurrentTechMods().sraRadiusMult || 1 });
+  const research = getAnomalyResearchView(anomalyData, evaluation);
+  const wrap = document.createElement('div');
+  wrap.className = 'room-quick-actions containment-rule-summary';
+  const traitText = [
+    research.traitLabels.length ? research.traitLabels.join(' · ') : '未鉴定特性',
+    research.unknownTraitCount > 0 ? `待研究 ×${research.unknownTraitCount}` : '',
+  ].filter(Boolean).join(' · ');
+  const knownFactors = research.factors.map((factor) => `${factor.label}${factor.sourceCellId ? `（${factor.sourceCellId}）` : ''}`);
+  if (research.hasUnknownActiveFactors) knownFactors.push('存在未验证环境反应');
+  wrap.innerHTML = `
+    <div class="room-quick-title">收容研究 ${research.level}/3</div>
+    <div class="room-status-line"><span>${traitText}</span><span>压迫 ${research.pressureText}</span></div>
+    ${research.mutation ? `<div class="room-status-line"><span>已确认变异</span><span>${research.mutation.label}</span></div>` : ''}
+    <div class="room-status-line"><span>${knownFactors.join('；') || '尚无环境证据，请调整设施或邻接后巡检'}</span></div>
+    ${research.experiments.length ? `<div class="room-quick-title">实验日志</div>${research.experiments.map((entry) => `<div class="room-status-line"><span>T+${entry.time.toFixed(1)}s</span><span>${entry.text}${entry.sourceCellId ? `（${entry.sourceCellId}）` : ''}</span></div>`).join('')}` : ''}`;
+  return wrap;
+}
+
+function createRoomQuickActions(cell) {
+  const wrap = document.createElement('div');
+  wrap.className = 'room-quick-actions';
+  const door = getCellDoor(cell);
+  const nextType = door?.type === 'std' ? 'blast' : door?.type === 'blast' ? 'remote' : null;
+  const upgradeCost = nextType === 'blast' ? 40 : 65;
+  const canRelocate = Boolean(cell.anomaly && !cell.anomaly.anomalyData.breached && !state.pendingAnomaly && !state.deferredAnomaly);
+  wrap.innerHTML = `
+    <div class="room-quick-title">房间快捷操作</div>
+    <div class="room-status-line"><span>门禁 ${door ? `${door.label} · ${Math.ceil(door.hp)}/${door.maxHp}` : '无有效门'}</span><span>${cell.isolated ? '铅壁隔离' : '常规结构'} · ${cell.lightOn === false ? '照明关闭' : '照明开启'}</span></div>
+    <div class="room-action-grid">
+      ${cell.anomaly ? `<button class="btn" data-room-action="relocate" ${canRelocate ? '' : 'disabled'}>迁移异常</button>` : ''}
+      <button class="btn" data-room-action="upgrade" ${nextType && state.funds >= upgradeCost ? '' : 'disabled'}>${nextType ? `升级${nextType === 'blast' ? '防爆门' : '远程闸'} ₵${upgradeCost}` : '门禁已满级'}</button>
+      <button class="btn" data-room-action="light">${cell.lightOn === false ? '开启照明' : '关闭照明'}</button>
+      <button class="btn" data-room-action="seal" ${door && !door.broken ? '' : 'disabled'}>${door?.mode === 'locked' ? '解除封锁' : '封锁房间'}</button>
+    </div>`;
+  wrap.querySelector('[data-room-action="relocate"]')?.addEventListener('click', () => beginAnomalyRelocation(cell));
+  wrap.querySelector('[data-room-action="upgrade"]')?.addEventListener('click', () => upgradeCellDoor(cell));
+  wrap.querySelector('[data-room-action="light"]')?.addEventListener('click', () => toggleCellLight(cell));
+  wrap.querySelector('[data-room-action="seal"]')?.addEventListener('click', () => toggleCellSeal(cell));
+  return wrap;
+}
+
+/* --- 3D Inspector Drawer (with Direct Fieldwork Dispatch & Room Actions) --- */
 function openInspectorForCell(cellId) {
   const cell = state.world.cells.find((c) => c.id === cellId);
-  if (!cell?.anomaly) return;
+  if (!cell) return;
   state.selectedCellId = cellId;
-  touchAntimemeCard(cell.anomaly);
+  if (cell.anomaly) touchAntimemeCard(cell.anomaly);
   sound.playClick();
 
   const drawer = $('inspectDrawer');
@@ -1822,45 +3361,60 @@ function openInspectorForCell(cellId) {
   extra.innerHTML = '';
   inspectorDioramaCanvas = null;
 
-  $('inspectHeaderCode').textContent = `${cell.id} · ${cell.anomaly.code}`;
-  const fullCard = createFullCardElement(cell.anomaly.anomalyData, state.tick, null, state.artStyle);
-  fullCard.style.width = '276px';
-  inspectorDioramaCanvas = fullCard.querySelector('.full-diorama-canvas');
-  mount.appendChild(fullCard);
+  if (cell.anomaly) {
+    $('inspectHeaderCode').textContent = `${cell.id} · ${cell.anomaly.code}`;
+    const fullCard = createFullCardElement(cell.anomaly.anomalyData, state.tick, null, state.artStyle);
+    fullCard.style.width = '276px';
+    inspectorDioramaCanvas = fullCard.querySelector('.full-diorama-canvas');
+    mount.appendChild(fullCard);
+  } else {
+    $('inspectHeaderCode').textContent = `${cell.id} · 空收容室`;
+    const empty = document.createElement('div');
+    empty.className = 'room-empty-card';
+    empty.innerHTML = `<strong>可用收容空间</strong><span>${isContainmentCellOperational(state.world, cell) ? '结构、门禁与入口通道有效。' : '收容资格失效，请检查门禁与通道。'}</span><small>${cell.isolated ? '双层铅壁隔离结构' : '常规混凝土收容结构'}</small>`;
+    mount.appendChild(empty);
+  }
 
-  // Direct Action Strip right inside the 3D Inspector!
-  const actRow = document.createElement('div');
-  actRow.style.cssText = 'display:flex;gap:6px;width:100%;';
-  const fwBtn = document.createElement('button');
-  fwBtn.className = 'btn btn-primary';
-  fwBtn.style.cssText = 'flex:1;justify-content:center;';
-  fwBtn.innerHTML = `${sigil('dispatch')} 派特工巡检`;
-  fwBtn.addEventListener('click', () => dispatchFieldworkToCell(cell.id));
-  const amnBtn = document.createElement('button');
-  amnBtn.className = 'btn';
-  amnBtn.innerHTML = `${sigil('amnestics')} 回稳`;
-  amnBtn.addEventListener('click', () => applyAmnesticsAt(cell.anomaly.x, cell.anomaly.y));
-  actRow.append(fwBtn, amnBtn);
-  extra.appendChild(actRow);
+  if (cell.anomaly) {
+    const actRow = document.createElement('div');
+    actRow.style.cssText = 'display:flex;gap:6px;width:100%;';
+    const fwBtn = document.createElement('button');
+    fwBtn.className = 'btn btn-primary';
+    fwBtn.style.cssText = 'flex:1;justify-content:center;';
+    fwBtn.innerHTML = `${sigil('dispatch')} 派特工巡检`;
+    fwBtn.addEventListener('click', () => dispatchFieldworkToCell(cell.id));
+    const amnBtn = document.createElement('button');
+    amnBtn.className = 'btn';
+    amnBtn.innerHTML = `${sigil('amnestics')} 回稳`;
+    amnBtn.addEventListener('click', () => applyAmnesticsAt(cell.anomaly.x, cell.anomaly.y));
+    actRow.append(fwBtn, amnBtn);
+    extra.appendChild(actRow);
+  }
+  if (cell.anomaly) extra.appendChild(createContainmentRuleSummary(cell));
+  extra.appendChild(createRoomQuickActions(cell));
 
-  const wWrap = document.createElement('div');
-  wWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;justify-content:center;width:100%;';
-  wWrap.innerHTML = WEATHER_ORDER.map((wid) => `<button class="w-mini-btn ${cell.anomaly.anomalyData.weather === wid ? 'active' : ''}" data-w="${wid}">${sigil(WEATHERS[wid].icon)} ${WEATHERS[wid].short}</button>`).join('');
-  wWrap.querySelectorAll('.w-mini-btn').forEach((b) => {
-    b.addEventListener('click', () => {
-      cell.anomaly.anomalyData.weather = b.dataset.w;
-      openInspectorForCell(cellId);
+  if (cell.anomaly) {
+    const wWrap = document.createElement('div');
+    wWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;justify-content:center;width:100%;';
+    wWrap.innerHTML = WEATHER_ORDER.map((wid) => `<button class="w-mini-btn ${cell.anomaly.anomalyData.weather === wid ? 'active' : ''}" data-w="${wid}">${sigil(WEATHERS[wid].icon)} ${WEATHERS[wid].short}</button>`).join('');
+    wWrap.querySelectorAll('.w-mini-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        cell.anomaly.anomalyData.weather = b.dataset.w;
+        openInspectorForCell(cellId);
+      });
     });
-  });
-  extra.appendChild(wWrap);
+    extra.appendChild(wWrap);
+  }
 
   drawer?.classList.add('open');
+  updateZoomPillVisibility();
 }
 
 function closeInspectorDrawer() {
   state.selectedCellId = null;
   inspectorDioramaCanvas = null;
   $('inspectDrawer')?.classList.remove('open');
+  updateZoomPillVisibility();
 }
 
 /* --- Tech Tree, Ops Lab & Codex Modals --- */
@@ -1924,7 +3478,10 @@ function unlockTechNode(nodeId) {
   const node = getTechNode(nodeId);
   const chk = canUnlockTech(nodeId, { funds: state.funds, insights: state.insights, unlockedTechs: state.unlockedTechs, clearance: getCurrentClearance() });
   if (!node || !chk.ok) return;
+  const payment = spendInsights(state.insights, node.insightType, node.insightCost);
+  if (!payment.ok) { pushTicker('科研洞察不足，研发未提交。', 'warn'); return; }
   state.funds -= node.costFunds;
+  state.insights = payment.insights;
   state.unlockedTechs.add(node.id);
   sound.playReveal(node.id === 'Z0' ? 'ALEPH' : 'HE');
   pushTicker(`[科技研发完成] 点亮【${node.id} · ${node.name}】！`, 'good');
@@ -1990,21 +3547,31 @@ function resolveOpsTarget(key) {
 function buildRecipeApi() {
   return {
     spawn: (spec) => {
+      if (spec?.kind === 'anomaly' || spec?.kind === 'personnel') return spec;
       if (spec?.kind === 'ego') state.inventory.egos.push({ id: uid('ego'), name: spec.name, tier: spec.tier || 'WAW' });
       else if (spec?.kind === 'clue') state.inventory.clues.push({ id: uid('clue'), name: spec.name, tier: spec.tier || 'HE' });
       else if (spec?.protoId === 'amnestics') state.inventory.amnestics += 1;
       else if (spec?.protoId === 'mnestics') state.inventory.mnestics += 1;
+      else throw new Error('Unsupported PA recipe output: ' + (spec?.protoId || spec?.kind || 'unknown'));
+      return spec;
     },
     addFunds: (d) => { state.funds = Math.max(0, state.funds + d); },
     addInsight: (dom, amt = 1) => { state.insights[DOMAIN_META[dom] ? dom : 'reality'] += amt; },
     spawnEnergy: (n) => { state.funds += n * 70; },
     spawnSingularity: () => { state.funds += 220; },
-    spawnPouch: (packId) => { setTimeout(() => openPackTearModal(packId), 150); },
+    spawnPouch: (_packId) => { queueRandomEvent('anomaly_transfer', false, { highRisk: true }); },
     spawnMtf: (_x, _y, name) => spawnStaffAtEntrance('mtf', name),
     spawnClue: (name, _s, tier) => state.inventory.clues.push({ id: uid('clue'), name, tier: tier || 'HE' }),
     spawnProtocol: (pid) => { if (pid === 'mnestics') state.inventory.mnestics += 1; else state.inventory.amnestics += 1; },
     addHume: (d) => { state.hume = Math.max(0.04, Math.min(1.08, state.hume + d)); },
-    triggerBreach: (_t, r) => { const c = getOccupiedCells().find((x) => !x.anomaly.anomalyData.breached); if (c) triggerCellBreach(c, r); },
+    triggerBreach: (target, r) => {
+      const cell = state.world.cells.find((candidate) => candidate.id === target?.id && candidate.anomaly);
+      if (cell) triggerCellBreach(cell, r);
+    },
+    consumeTarget: (target) => {
+      const cell = state.world.cells.find((candidate) => candidate.id === target?.id && candidate.anomaly);
+      if (cell) cell.anomaly = null;
+    },
     recordDiscovery,
     log: pushTicker,
   };
@@ -2014,7 +3581,11 @@ function runStudyOp() {
   const a = resolveOpsTarget($('opsSlotA')?.value);
   const b = resolveOpsTarget($('opsSlotB')?.value);
   if (!a || (b && $('opsSlotA').value === $('opsSlotB').value)) return;
-  const matched = matchAndExecuteRecipe({ kind: 'study', x: 0, y: 0, slots: [{ key: 'a', card: a.card }, { key: 'b', card: b ? b.card : null }] }, buildRecipeApi());
+  if (a.src === 'clue' && b?.src === 'clue' && (state.activeEvent ? 1 : 0) + state.eventQueue.length >= 3) {
+    pushTicker('调度队列已满，密文未消耗；请先处理现有电报。', 'warn');
+    return;
+  }
+  const matched = matchAndExecuteRecipe({ kind: 'study', x: 0, y: 0, slots: [{ key: 'a', card: a.card }, { key: 'b', card: b ? b.card : null }] }, buildRecipeApi(), { mode: 'pa' });
   if (matched) {
     if (a.src === 'amn') state.inventory.amnestics = Math.max(0, state.inventory.amnestics - 1);
     if (a.src === 'mn') state.inventory.mnestics = Math.max(0, state.inventory.mnestics - 1);
@@ -2023,12 +3594,8 @@ function runStudyOp() {
     if (b?.src === 'mn') state.inventory.mnestics = Math.max(0, state.inventory.mnestics - 1);
     if (b?.src === 'clue') state.inventory.clues = state.inventory.clues.filter((x) => x.id !== b.clue.id);
     sound.playReveal('HE');
-  } else if (a.card.kind === 'anomaly' && b?.card?.kind === 'anomaly') {
-    state.inventory.clues.push({ id: uid('clue'), name: '机密交叉实验报告', tier: 'HE' });
-    sound.playUnlock();
-    pushTicker('[交叉实验] 产出 1 份【机密交叉实验报告】！', 'good');
   } else {
-    pushTicker('[无特殊反应] 未触发隐藏配方（提示：满解密 3/3 异常单独投入可提取 E.G.O）。', 'info');
+    pushTicker('[无特殊反应] 未触发当前可用的隐藏配方，未消耗样本或资源。', 'info');
   }
   $('opsModal')?.classList.remove('open');
   updateHUD();
@@ -2038,7 +3605,7 @@ function runStudyOp() {
 function runTalkOp() {
   const it = resolveOpsTarget($('opsTalkSelect')?.value);
   if (!it) return;
-  const matched = matchAndExecuteRecipe({ kind: 'talk', x: 0, y: 0, slots: [{ key: 'envoy', card: it.card }] }, buildRecipeApi());
+  const matched = matchAndExecuteRecipe({ kind: 'talk', x: 0, y: 0, slots: [{ key: 'envoy', card: it.card }] }, buildRecipeApi(), { mode: 'pa' });
   if (matched) {
     if (it.src === 'clue') state.inventory.clues = state.inventory.clues.filter((x) => x.id !== it.clue.id);
     sound.playReveal('HE');
@@ -2050,10 +3617,7 @@ function runTalkOp() {
     sound.playStamp();
     pushTicker(`[异常转交] 已移交 ${ad.name} 腾出 ${it.cell.id}，获预算 +₵${gain}！`, 'good');
   } else {
-    state.funds += 75;
-    state.inventory.amnestics += 1;
-    sound.playUnlock();
-    pushTicker('[O5 外交] 获专项补贴 +₵75 与 A级记忆删除剂 ×1！', 'good');
+    pushTicker('[外交未成交] 没有匹配的组织协议，未获得或消耗资源。', 'info');
   }
   $('opsModal')?.classList.remove('open');
   updateHUD();
@@ -2082,7 +3646,7 @@ function openCodexModal() {
   $('codexStatsRow').innerHTML = `
     <div class="codex-stat-box"><small>最高存活周期</small><strong>DAY ${String(state.meta.bestCycle).padStart(2, '0')}</strong></div>
     <div class="codex-stat-box"><small>已收录异常</small><strong>${state.meta.discoveredAnomalies.length} / ${ALL_ANOMALIES.length}</strong></div>
-    <div class="codex-stat-box"><small>已试出隐秘配方</small><strong>${state.meta.discoveredRecipes.length} / ${getTotalRecipeCount()}</strong></div>
+    <div class="codex-stat-box"><small>已试出隐秘配方</small><strong>${state.meta.discoveredRecipes.length} / ${getTotalRecipeCount('pa')}</strong></div>
   `;
   $('codexGrid').innerHTML = ALL_ANOMALIES.map((a) => {
     const ok = state.meta.discoveredAnomalies.includes(a.code);
@@ -2217,6 +3781,7 @@ function showRevealedPack(sess) {
   let stampTxt = 'DISPATCHED · 战术签收', stampK = 'supply';
   if (primaryAnomaly) {
     const isDup = state.world.cells.some((c) => c.anomaly?.code === primaryAnomaly.code);
+    ensureAnomalyResearch(primaryAnomaly);
     const cardEl = createFullCardElement(primaryAnomaly, state.tick, null, state.artStyle);
     cardEl.style.width = '296px';
     const inner = cardEl.querySelector('.archival-card');
@@ -2298,8 +3863,61 @@ const keysDown = new Set();
 let lastFrame = performance.now();
 let tickAccum = 0;
 
+const SIM_STEP = 1 / 60;
+let simAccum = 0;
+
+function stepSimulation(simDt) {
+  state.simulationTime += simDt;
+  state.saveAccum += simDt;
+  if (state.saveAccum >= 10) {
+    state.saveAccum = 0;
+    scheduleSave();
+  }
+  state.cycleElapsed += simDt;
+  if (state.cycleElapsed >= state.cycleDuration) resolveTimeCycle();
+  else updateCycleBarDOM();
+
+  stepDoorsAnimation(simDt);
+  stepStaffAI(simDt);
+  stepAnomalyTransfer(simDt);
+  stepBreachRiotAI(simDt);
+  stepRaidersAI(simDt);
+  stepTimedEvents(simDt);
+
+  state.hazardAccum += simDt;
+  if (state.hazardAccum >= 10) {
+    state.hazardAccum = 0;
+    const bloodMoon = getBloodMoonModifiers(state.timedEvents);
+    const cloaked = getOccupiedCells().filter((c) => isCellCloakedAntimeme(c)).length;
+    const unshieldedMem = getOccupiedCells().filter(
+      (c) => c.anomaly.anomalyData.metaTrait === 'memetic' && !c.isolated && !isCellCoveredBy(c, 'faraday'),
+    ).length;
+    const ruleHumeDelta = getOccupiedCells().reduce((sum, cell) =>
+      sum + evaluateContainment(state.world, cell, { sraRadiusMult: getCurrentTechMods().sraRadiusMult || 1 }).humePerPulse, 0);
+    if (ruleHumeDelta !== 0 || bloodMoon.humeDrainPerPulse > 0) {
+      state.hume = Math.max(0.03, Math.min(1, state.hume + ruleHumeDelta - bloodMoon.humeDrainPerPulse));
+      updateHumeHUD();
+    }
+    if (cloaked > 0 || unshieldedMem > 0) {
+      state.hume = Math.max(0.03, state.hume - cloaked * 0.03 - unshieldedMem * 0.02);
+      updateHumeHUD();
+    } else if (state.breaches.length === 0 && state.raiders.length === 0 && !bloodMoon.active && state.hume < 1.0) {
+      if (state.world.objects.some((o) => o.type === 'sra' && o.powered && !o.damaged)) {
+        state.hume = Math.min(1.0, state.hume + 0.02);
+        updateHumeHUD();
+      }
+    }
+  }
+
+  if (state.kclassLeft !== null) {
+    state.kclassLeft -= simDt;
+    if ($('kclassCountdown')) $('kclassCountdown').textContent = `${Math.max(0, state.kclassLeft).toFixed(1)}s`;
+    if (state.kclassLeft <= 0) triggerGameOver('ck');
+  }
+}
+
 function gameLoop(now) {
-  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  const dt = Math.min(0.25, (now - lastFrame) / 1000);
   lastFrame = now;
 
   // Smooth WASD / Arrow camera pan
@@ -2313,6 +3931,12 @@ function gameLoop(now) {
   if (tickAccum >= 0.09) {
     tickAccum = 0;
     state.tick += 1;
+    if (state.tick % 10 === 0) {
+      if (state.eventDeskOpen) updateEventClocks();
+      if (state.breaches.length === 0 && state.raiders.length === 0 && getBloodMoonModifiers(state.timedEvents).active) {
+        renderContextPill();
+      }
+    }
     if (inspectorDioramaCanvas && state.selectedCellId) {
       const c = state.world.cells.find((x) => x.id === state.selectedCellId);
       if (c?.anomaly) renderStyledDiorama(inspectorDioramaCanvas, c.anomaly.anomalyData, state.tick);
@@ -2324,38 +3948,11 @@ function gameLoop(now) {
   }
 
   if (state.speed > 0 && !state.gameOver && !isModalOpen()) {
-    const simDt = dt * state.speed;
-    state.cycleElapsed += simDt;
-    if (state.cycleElapsed >= state.cycleDuration) resolveTimeCycle();
-    else updateCycleBarDOM();
-
-    stepDoorsAnimation(simDt);
-    stepStaffAI(simDt);
-    stepBreachRiotAI(simDt);
-
-    state.hazardAccum += simDt;
-    if (state.hazardAccum >= 10) {
-      state.hazardAccum = 0;
-      const cloaked = getOccupiedCells().filter((c) => isCellCloakedAntimeme(c)).length;
-      const unshieldedMem = getOccupiedCells().filter(
-        (c) => c.anomaly.anomalyData.metaTrait === 'memetic' && !c.isolated && !isCellCoveredBy(c, 'faraday'),
-      ).length;
-      if (cloaked > 0 || unshieldedMem > 0) {
-        state.hume = Math.max(0.03, state.hume - cloaked * 0.03 - unshieldedMem * 0.02);
-        updateHumeHUD();
-      } else if (state.breaches.length === 0 && state.hume < 1.0) {
-        if (state.world.objects.some((o) => o.type === 'sra' && o.powered && !o.damaged)) {
-          state.hume = Math.min(1.0, state.hume + 0.02);
-          updateHumeHUD();
-        }
-      }
-    }
-
-    if (state.kclassLeft !== null) {
-      state.kclassLeft -= simDt;
-      if ($('kclassCountdown')) $('kclassCountdown').textContent = `${Math.max(0, state.kclassLeft).toFixed(1)}s`;
-      if (state.kclassLeft <= 0) triggerGameOver('ck');
-    }
+    const advance = advanceFixedSteps(simAccum, dt * state.speed);
+    simAccum = advance.accumulator;
+    for (let step = 0; step < advance.steps && !state.gameOver; step += 1) stepSimulation(SIM_STEP);
+  } else {
+    simAccum = 0;
   }
 
   // Prune expired FX & render 60fps Top-Down Prison Architect World!
@@ -2365,15 +3962,22 @@ function gameLoop(now) {
     camera: state.camera,
     staff: state.staff,
     breaches: state.breaches,
-    fxList: state.fxList,
+    raiders: state.raiders,
+    bloodMoon: getBloodMoonModifiers(state.timedEvents),
+    fxList: reducedMotionQuery.matches ? [] : state.fxList,
     utilitiesView: state.utilitiesView,
+    surveillanceView: state.surveillanceView,
+    patrolDraft: state.patrolDraft,
+    constructionJobs: state.constructionJobs,
     activeTool: state.activeTool,
     hoverTile: state.hoverTile,
     selectedStaffId: state.selectedStaffId,
     selectedCellId: state.selectedCellId,
     pendingAnomaly: state.pendingAnomaly,
+    transfers: state.transfer ? [state.transfer] : [],
+    eventMarkers: getEventMarkers(),
     sraRadiusMult: getCurrentTechMods().sraRadiusMult || 1,
-    tick: state.tick,
+    tick: reducedMotionQuery.matches ? 0 : state.tick,
     now,
   });
 
@@ -2384,7 +3988,7 @@ function hydrateIcons() {
   if ($('btnPause')) $('btnPause').innerHTML = `${sigil('pause')} 暂停`;
   if ($('btnSpeed1')) $('btnSpeed1').innerHTML = `${sigil('play')} 1×`;
   if ($('btnSpeed2')) $('btnSpeed2').innerHTML = `${sigil('fast')} 2×`;
-  if ($('btnOpenPacks')) $('btnOpenPacks').innerHTML = `${sigil('pouch')} 调拨包`;
+  if ($('btnOpenPacks')) $('btnOpenPacks').innerHTML = `${sigil('protocol')} 调度台 <strong id="eventCountBadge">0</strong>`;
   if ($('btnOpenTech')) $('btnOpenTech').innerHTML = `${sigil('study')} 科技树 <strong id="techCountBadge">${state.unlockedTechs.size}/${TECH_NODES.length}</strong>`;
   if ($('btnOpenOps')) $('btnOpenOps').innerHTML = `${sigil('talk')} 研究/外交`;
   if ($('btnOpenCodex')) $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆 <strong id="codexCount">${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}</strong>`;
@@ -2395,6 +3999,7 @@ function hydrateIcons() {
   if ($('catStaff')) $('catStaff').innerHTML = `${sigil('personnel')} 编制征召`;
   if ($('catProtocols')) $('catProtocols').innerHTML = `${sigil('protocol')} 战术协议`;
   if ($('btnUtilities')) $('btnUtilities').innerHTML = `${sigil('energy')} 管网 [U]`;
+  if ($('btnSurveillance')) $('btnSurveillance').innerHTML = `${sigil('center')} 监控 [V]`;
 }
 
 function bindEvents() {
@@ -2404,6 +4009,7 @@ function bindEvents() {
   let dragPan = null;
   let isPainting = false;
   let downMoved = false;
+  let gesturePaintJobs = [];
 
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
@@ -2413,6 +4019,8 @@ function bindEvents() {
 
     if (activePtrs.size === 2) {
       dragPan = null; isPainting = false;
+      gesturePaintJobs.forEach((job) => cancelConstructionJobAt(job.tx, job.ty));
+      gesturePaintJobs = [];
       const pts = Array.from(activePtrs.values());
       const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
       pinch = { dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)), scale: state.camera.scale, wx: (mx - state.camera.x) / state.camera.scale, wy: (my - state.camera.y) / state.camera.scale };
@@ -2425,7 +4033,9 @@ function bindEvents() {
     } else if (e.button === 0 && paintable) {
       isPainting = true;
       const t = screenToWorldTile(e.clientX, e.clientY);
+      const beforeJobs = new Set(state.constructionJobs.map((job) => job.id));
       applyToolAtTile(t.tx, t.ty, false);
+      gesturePaintJobs = state.constructionJobs.filter((job) => !beforeJobs.has(job.id));
     }
   });
 
@@ -2438,7 +4048,7 @@ function bindEvents() {
       const pts = Array.from(activePtrs.values());
       const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
       const d = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-      const ns = Math.max(0.30, Math.min(1.85, pinch.scale * (d / pinch.dist)));
+      const ns = Math.max(getMinCameraScale(), Math.min(1.85, pinch.scale * (d / pinch.dist)));
       state.camera.scale = ns;
       state.camera.x = mx - pinch.wx * ns;
       state.camera.y = my - pinch.wy * ns;
@@ -2465,9 +4075,10 @@ function bindEvents() {
   const endPtr = (e) => {
     activePtrs.delete(e.pointerId);
     if (activePtrs.size < 2) pinch = null;
-    if (dragPan && !downMoved && dragPan.btn === 0) {
+    if (e.type === 'pointerup' && dragPan && !downMoved && (dragPan.btn === 0 || dragPan.btn === 2)) {
       const t = screenToWorldTile(e.clientX, e.clientY);
-      applyToolAtTile(t.tx, t.ty, false);
+      if (dragPan.btn === 0) applyToolAtTile(t.tx, t.ty, false);
+      else handleSecondaryCanvasClick(t.tx, t.ty);
     }
     dragPan = null;
     isPainting = false;
@@ -2480,6 +4091,10 @@ function bindEvents() {
     zoomCamera(e.deltaY < 0 ? 1.1 : 0.91, e.clientX, e.clientY);
   }, { passive: false });
 
+  $('btnZoomIn')?.addEventListener('click', () => { zoomCamera(1.15); sound.playClick(); });
+  $('btnZoomOut')?.addEventListener('click', () => { zoomCamera(0.87); sound.playClick(); });
+  $('btnZoomCenter')?.addEventListener('click', () => { fitCameraToSite(); sound.playClick(); });
+
   // Category Tabs
   document.querySelectorAll('.pa-cat-btn').forEach((btn) => {
     btn.addEventListener('click', () => { sound.playClick(); setCategory(btn.dataset.cat); });
@@ -2488,6 +4103,11 @@ function bindEvents() {
   // Utilities & Master Lockdown Switches
   $('btnUtilities')?.addEventListener('click', () => {
     state.utilitiesView = !state.utilitiesView;
+    sound.playClick();
+    updateHUD();
+  });
+  $('btnSurveillance')?.addEventListener('click', () => {
+    state.surveillanceView = !state.surveillanceView;
     sound.playClick();
     updateHUD();
   });
@@ -2511,9 +4131,22 @@ function bindEvents() {
   $('btnPause')?.addEventListener('click', () => setSpeed(state.speed === 0 ? 1 : 0));
   $('btnSpeed1')?.addEventListener('click', () => setSpeed(1));
   $('btnSpeed2')?.addEventListener('click', () => setSpeed(2));
-  $('btnNextCycleNow')?.addEventListener('click', () => { if (!state.gameOver) resolveTimeCycle(); });
+  $('btnNextCycleNow')?.addEventListener('click', () => { resolveTimeCycle(true); });
 
-  $('btnOpenPacks')?.addEventListener('click', openReqPackModal);
+  $('btnOpenPacks')?.addEventListener('click', () => {
+    state.eventDeskOpen = !state.eventDeskOpen;
+    sound.playClick();
+    renderEventDesk();
+  });
+  $('btnCloseEventDesk')?.addEventListener('click', () => { state.eventDeskOpen = false; renderEventDesk(); });
+  $('btnRequestEvent')?.addEventListener('click', requestRandomEvent);
+  $('eventDesk')?.addEventListener('click', (e) => {
+    const choice = e.target.closest('[data-event-choice]');
+    if (choice && !choice.disabled) chooseActiveEvent(choice.dataset.eventChoice);
+    if (e.target.closest('[data-auto-transfer]')) autoAssignPendingAnomaly();
+    if (e.target.closest('[data-defer-transfer]')) deferPendingAnomaly();
+    if (e.target.closest('[data-resume-transfer]')) resumeDeferredAnomaly();
+  });
   $('btnCloseReqPack')?.addEventListener('click', () => $('reqPackModal')?.classList.remove('open'));
   $('reqPackModal')?.addEventListener('click', (e) => { if (e.target === $('reqPackModal')) $('reqPackModal').classList.remove('open'); });
 
@@ -2600,9 +4233,12 @@ function bindEvents() {
     keysDown.add(e.code);
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); setSpeed(state.speed === 0 ? 1 : 0); }
     else if (e.code === 'KeyU' && !e.repeat) { state.utilitiesView = !state.utilitiesView; sound.playClick(); updateHUD(); }
+    else if (e.code === 'KeyV' && !e.repeat) { state.surveillanceView = !state.surveillanceView; sound.playClick(); updateHUD(); }
     else if (e.key === 'Escape') {
       setCategory('select');
       state.selectedStaffId = null;
+      state.eventDeskOpen = false;
+      renderEventDesk();
       closeInspectorDrawer();
       closePackModal();
       ['reqPackModal', 'techModal', 'codexModal', 'opsModal', 'choiceModal'].forEach((id) => $(id)?.classList.remove('open'));
@@ -2610,16 +4246,71 @@ function bindEvents() {
   });
   window.addEventListener('keyup', (e) => keysDown.delete(e.code));
   window.addEventListener('resize', fitCameraToSite);
-  window.addEventListener('beforeunload', () => saveRunNow());
+  window.addEventListener('pagehide', () => saveRunNow());
+  window.addEventListener('blur', () => keysDown.clear());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveRunNow(); });
+}
+
+
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function setupAccessibility() {
+  const modals = [...document.querySelectorAll('.modal-backdrop')];
+  const previousFocus = new WeakMap();
+  modals.forEach((modal) => {
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const heading = modal.querySelector('h1, h2, h3');
+    if (heading) {
+      if (!heading.id) heading.id = modal.id + 'Title';
+      modal.setAttribute('aria-labelledby', heading.id);
+    } else modal.setAttribute('aria-label', '站点对话框');
+  });
+  const canvas = $('siteCanvas');
+  if (canvas) {
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'SITE-09 可平移缩放的站点建筑平面图；使用底部工具建造，点击房间查看与研究异常。');
+    canvas.textContent = '当前浏览器无法显示站点地图画布。';
+  }
+  const observer = new MutationObserver((records) => {
+    records.forEach((record) => {
+      const modal = record.target;
+      if (!modals.includes(modal)) return;
+      if (modal.classList.contains('open')) {
+        previousFocus.set(modal, document.activeElement);
+        requestAnimationFrame(() => modal.querySelector('button:not([disabled]), select, [tabindex="0"]')?.focus());
+      } else if (previousFocus.get(modal)?.isConnected) {
+        previousFocus.get(modal).focus();
+        previousFocus.delete(modal);
+      }
+    });
+  });
+  modals.forEach((modal) => observer.observe(modal, { attributes: true, attributeFilter: ['class'] }));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const modal = modals.find((candidate) => candidate.classList.contains('open'));
+    if (!modal) return;
+    const items = [...modal.querySelectorAll('button:not([disabled]), select, input, [tabindex="0"]')]
+      .filter((element) => element.getClientRects().length > 0);
+    if (items.length === 0) return;
+    const first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
 }
 
 function init() {
   document.body.dataset.art = 'styleA';
+  registerGoiEventBusHooks();
   const restored = tryRestoreSave();
+  initializeAnomalyResearchStates();
+  saveMeta();
   if (!restored || Object.keys(state.shelfStock || {}).length === 0) restockPackShelf();
+  if (!restored && !state.activeEvent) queueRandomEvent('o5_requisition', true);
   hydrateIcons();
   fitCameraToSite();
   bindEvents();
+  setupAccessibility();
   updateHUD();
 
   if (restored) {

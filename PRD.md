@@ -1,29 +1,63 @@
 # 《ARCHIVE ZERO》（代号 SITE-09 ARCHITECT）产品需求文档（PRD）
 
-> **版本**：v0.9.0（《监狱建筑师》式全屏 2D 俯视角 Canvas 收容站点 × 纯 SCP 经营与 13 节点科技树）
-> **项目路径**：`e:/agy/archive-zero-demo/`
-> **本地体验入口**：`http://127.0.0.1:5178/`
-> **历代归档原型**：[legacy-cross-section.html](file:///e:/agy/archive-zero-demo/legacy-cross-section.html)（v0.8 纵向剖面）、[legacy-tabletop.html](file:///e:/agy/archive-zero-demo/legacy-tabletop.html)（v0.7 密教自由桌面）、[legacy-layouts.html](file:///e:/agy/archive-zero-demo/legacy-layouts.html)（早期布局对比）
+> **当前基线**：v0.15.6 Research Disclosure & Cached Rendering
+> **文档范围**：仅描述当前源码已实现的架构与机制；历史原型不作为主入口。
+> **运行方式**：`node server.mjs`，访问 `http://127.0.0.1:5178/`（端口可由 `PORT` 覆盖）。
 
----
+## 1. 产品现状
 
-## 1. 核心架构：全屏 2D 俯视角 Canvas 站点模拟
-彻底告别传统网页卡片/面板拼贴，将 92%+ 视口交还给一张**可平滑平移缩放的 `42×26` 俯视角建筑瓷砖地图（`js/pa-world.js` + `js/pa-renderer.js` + `js/pa-app.js`）**：
-- **开局即玩的预建 SITE-09 地下平面图**：
-  - 北区：发电室（主发电机 + 预布电缆）、中央整备大厅（特工与 D级巡逻待命）、心理休养室（2 张休养床，低 SAN 外勤自动回床恢复）；
-  - 西翼（B1 常规观测翼）：4 间混凝土收容室 + 1 台已通电的斯克兰顿稳定锚 + 远程电控防爆闸；
-  - 东翼（B2 双层铅壁隔离翼）：4 间蓝钢铅壁隔离收容室（阻断模因泄漏）+ 远程电控防爆闸；
-  - 南侧：安全入口气闸与东西两片可自由开挖扩建的基岩区。
-- **《监狱建筑师》标志性机制 1:1 映射 SCP**：
-  1. **建造墙门与划室（`建造墙门`）**：直接在地图上绘制混凝土墙、开挖基岩/拆墙、升级铅壁隔离地板、安装普通安保门（`90 HP`）/重型防爆门（`260 HP`）/远程电控闸（`380 HP`），并用**封闭房间检测**自由划定新收容室。
-  2. **管网供电视图（`管网 [U]`）**：一键切换靛蓝工程蓝图视图，查看从发电机沿电缆流向远程电控闸、稳定锚与法拉第笼的实时供电与圆形力场范围；支持实时拉线布电与加装备用发电机。
-  3. **A\* 寻路、真实越狱暴动与断电连锁**：外勤特工与 MTF 沿走廊 A\* 寻路进入收容室执行 5s 巡检或包抄镇压；失控异常真实砸碎收容室门冲入走廊——**现实系直扑发电室震瘫发电机，导致全站远程电控闸断电失锁弹开**；实体系沿走廊追击并砸开邻室门引发暴动连锁；模因系扩散认知波纹榨取 SAN；逆模因高度隐身需 W级显影声呐照出。
-  4. **一键全站紧急封锁（`紧急封锁 LOCKDOWN`）**：右下角红色总闸一键锁死全站防爆门与通电远程闸，围困失控实体并调动 MTF 围剿。
+- 主游戏是 `42×26` 全屏 2D 俯视角 Canvas 收容站点：施工扩建、供电网、房间收容、人员外勤、异常突破、镇压与全站封锁共用同一世界状态。
+- 当前经营循环包含非模态调拨事件、异常转运、周期结算、四谱系洞察与 13 节点科技树；撕箔、档案卡和研究/外交终端仍由主程序复用。
+- 运行时为浏览器原生 ES Modules + Node.js 内置 HTTP 服务，零依赖、无构建步骤；美术锁定 Style A，0 外部图片、0 emoji。
 
----
+## 2. 主入口与渲染地图
 
-## 2. 完整保留的既有核心系统
-- **纯 SCP 单货币经济（`₵`）**：35s 周期 O5 收容津贴 + 5s 现场解密科研拨款 − 递增站点维护费。
-- **4 谱系 13 节点科技树**：`R1–R3` / `M1–M3` / `C1–C3` / `F1–F3` 汇流 `Z0 零号归档协议`（通关 + 无尽模式）。
-- **实体撕箔拆包仪式 & `1:2` 3D 档案卡**：顶栏【调拨包】及偶数周期三选一盲文指派完整保留撕箔粒子与 3D 翻卡砸章，拆出异常后直接在 2D 地图上点击高亮空收容室入驻；点地图上任意异常在右侧展开 `1:2` 3D 实体档案卡并一键派特工巡检。
-- **纯密教 16 项隐藏配方（`研究/外交` 终端）** + **永久档案馆（`archive_zero_meta_v3`）** + **局内自动存档/续档（`archive_zero_pa_v9`）** + **3 种失守结局**。
+**`index.html` → `js/pa-app.js` → `js/pa-world.js` / `js/pa-renderer.js` → `css/pa.css`**
+
+- `index.html` 只由 `pa-app.js` 启动当前游戏；主样式为 `pa.css`，共享样式为 `tokens.css`、`card.css`、`pa-shared.css`、`themes.css`。
+- `pa-app.js` 负责输入/HUD、调拨事件、人员与施工调度、收容研究、经济、科技和持久化编排；`eventBus` 也在此导出。
+- `pa-world.js` 负责地形、门/设施、精确房间 tiles 与多门组、BFS 供电、堆 A*、弱空间索引及封锁通行规则。
+- `pa-renderer.js` 负责 Canvas 表现；静态地板/墙体进入 tile-keyed 离屏缓存，破口、照明、房间状态、精确凹形填充/边框和施工预览保持动态。
+
+## 3. 当前系统边界
+
+| 系统 | 当前实现与职责 |
+| --- | --- |
+| 施工 | `construction.js` 定义费用、校验、寻路和原子完成；`pa-app.js` 管理出资队列与 Engineer 自动施工，`pa-renderer.js` 绘制工地和进度。 |
+| 收容 | `registries/containment-registry.js` 声明特性、设施、邻室互动与突变；`containment-rules.js` 提供无 DOM 的实时求值。 |
+| 研究 | `anomaly-research.js` 负责幂等迁移、纯视图选择、未知信息遮蔽和证据日志；`card.js` 使用净化后的卡片视图。 |
+| 经济 | `facility-registry.js` 提供站点费用与周期参数；`economy-transactions.js` 保证洞察支付确定性及周期防重复结算。 |
+| 存档 | `save-game.js` 校验并规范化运行/meta 快照；`pa-app.js` 写入 `archive_zero_pa_v9` 与 `archive_zero_pa_meta_v1`，保留损坏备份和单次恢复。 |
+| 时钟 | `simulation-clock.js` 提供固定步进、积压上限和按模拟速率换算概率；`simulationTime`、`lastSettledCycle` 入档，运行中每 10 秒自动保存。 |
+| 拓扑缓存 | `topology-cache.js` 以结构签名和 WeakMap 缓存收容可达性；墙、门、供电和房间结构变化会失效重建。 |
+| Staff | `staff-rules.js` 统一 SAN 归零后的死亡、撤退、崩溃结果并清理命令；`pa-app.js` 负责任务释放、自动休养与全灭判定。 |
+| Server | `server.mjs` 导出可测试静态服务器，限制公开文件、GET/HEAD、本机 Host 与路径边界，并提供 CSP、nosniff、ETag/304。 |
+| Tests | `tests/*.test.mjs` 使用零依赖 `node:test`；`node --test tests/*.test.mjs` 当前共 41 项永久回归。 |
+
+### 未知优先研究
+
+- 现役异常初始不直接公开完整六轴数值、协议需求和天赋；外勤逐步鉴定特性与环境因素，不能由视图选择器反写研究状态。
+- 新发现写入带 `simulationTime`、`cellId` 的实验日志，最多保留 12 条；突变证据至少到研究等级 2 才公开。
+- 未发现配方继续遵守 zero-spoiler；`archive_zero_meta_v3` 仅供过滤迁移读取，PA 不写入该旧键。
+
+## 4. 内容现役与休眠边界
+
+- **10 active**：`data.js` 的 `INITIAL_ANOMALIES` 与 `PACK_POOL` 合计 10 个现役异常；`packs-registry.js` 的 `ALL_ANOMALIES` 只合并这两组。
+- **6 dormant originals**：`original-anomalies-registry.js` 的 6 个原创异常及 `original-pixel-art.js` 的专属绘制仍保留，但不进入现役抽取、事件或 Codex；`anomaly-art-registry.js` 集中保存现役与休眠调色板。
+- 非模态调拨 desk 是当前事件/转运入口；撕箔与物理卡美术是可复用共享模块，不应再把主界面描述为旧 Pack Shelf 自由桌面。
+
+## 5. 历史三组与共享文件边界
+
+| 历史组 | 独立入口与专属模块 |
+| --- | --- |
+| 早期布局对比 | `legacy-layouts.html` + `js/app.js` + `js/diorama.js` |
+| v0.7 密教自由桌面 | `legacy-tabletop.html` + `js/tabletop.js` + `js/tabletop-data.js`；`spatial-rules.js` 属于该桌面空间规则 |
+| v0.8 地下纵向剖面 | `legacy-cross-section.html` + `js/site-app.js` + `js/site-sprites.js` + `css/site.css` |
+
+- 三组历史入口均保留且不能替代 `index.html`；它们仍由 `server.mjs` 的公开白名单明确放行。
+- `data.js`、`card.js`、`pixel-art.js`、`pack.js`、`audio.js`、`sigils.js` 以及部分 registry/CSS 是现役与历史共享文件。现役通用界面样式已抽至 `pa-shared.css`；`layout.css` 和 `tabletop.css` 仅由历史入口加载，修改其他共享模块仍需考虑历史原型兼容性。
+
+## 6. 当前验证基线
+
+- `node --test tests/*.test.mjs`：41/41 通过；`server.mjs`、`js/*.js`、`js/registries/*.js`、`tests/*.mjs` 均通过 `node --check`。
+- 文档同步不改变游戏规则，不删除历史原型，不引入依赖、外部图片或 emoji。

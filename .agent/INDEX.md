@@ -1,46 +1,69 @@
 # PROJECT INDEX
 
-## Entry Points & Server
+> Synced to v0.16.0. Source code is authoritative; this map separates the active game, shared modules and preserved prototypes.
 
-- `index.html` — Main playable app shell: floating HUD (time controls, real-time cycle bar, archive counters), pannable/zoomable tabletop with physical Pack Shelf, 4 Scheme D blueprint sectors, Verb drawer, right `1:2` 3D inspector drawer, Pack Tear vitrine, 3-Choose-1 ritual, Codex, and CK-Class report modals.
-- `server.mjs` — Zero-dependency Node.js ESM static server (`127.0.0.1:5178`, configurable via `PORT`).
-- `PRD.md` — Product Requirements Document (synced to v0.3.5).
-- `AGENTS.md` — Agent context protocol, working rules, commands, and project invariants.
+## Active Entry & Runtime
 
-## Core Engine (`js/`)
+- **Main chain**: `index.html` → `js/pa-app.js` → `js/pa-world.js` / `js/pa-renderer.js` → `css/pa.css`.
+- `index.html` — Current 42×26 top-down SITE-09 shell. It loads only `pa-app.js` as its module entry, plus `tokens.css`, `card.css`, `pa-shared.css`, `pa.css` and `themes.css`.
+- `server.mjs` — Zero-dependency Node ESM static server (`127.0.0.1:5178`, `PORT` override); exports a testable server with public allowlists, path/Host/method checks, security headers and ETag/304.
+- `PRD.md` — Current v0.15.6 product and architecture summary.
 
-- `js/tabletop.js` — Main game engine: camera pan/zoom, card drag/stack physics, Pack Shelf buying/restocking, Verb execution loop, `eventBus`, CK-Class meltdown, `localStorage` Codex (`archive_zero_meta_v3`), and 60fps/12fps animation loop.
-- `js/data.js` — Master catalog of 10 original SCP × Lobotomy abnormalities (`INITIAL_ANOMALIES`, `PACK_POOL`), 5 containment cell atmospheres (`WEATHERS`), 4 categories (`REALMS`), and 5 containment protocols (`PROTOCOLS`, including `W级记忆强化剂`).
-- `js/tabletop-data.js` — Lean Day 1 starting cards (`createInitialDeskCards`), 5 core Verb definitions (`createInitialVerbs`), and Aspect tag metadata (`ASPECT_META`).
-- `js/pixel-art.js` — Procedural `96×52` concrete Containment Cell renderer (`renderStyledDiorama`) with 10 hand-crafted abnormality sprites + `72×38` bespoke pixel art for personnel, protocols, energy, clues, E.G.O, fear, and pouches (`renderIconicCardArt`).
-- `js/sigils.js` — Complete 0-emoji custom etched geometric SVG sigil library (`SIGILS`, `sigil()`).
-- `js/card.js` — Full `1:2` 3D archival card DOM builder (`createFullCardElement`), inline SVG 6-axis radar chart, redacted bars, and pointer-tracked 3D tilt/glare/lenticular interaction.
-- `js/pack.js` — Procedural `104:150` metallic foil pouch `<canvas>` renderer (`renderFoilPack`) supporting 4 themed palettes (`standard`, `logistics`, `keter`, `blackmarket`).
-- `js/audio.js` — Web Audio API procedural sound synthesizer (`sound`: clicks, stamps, foil rip, rarity reveal chords, alarms, unlocks).
+## Active Core (`js/`)
 
-## Extensible Declarative Registries (`js/registries/`)
+- `pa-app.js` — UI/input and simulation orchestration: dispatch events, staff/construction scheduling, containment research, economy/tech, eventBus, fixed-step loop and persistence.
+- `pa-world.js` — 42×26 tiles, doors/objects, exact cell tiles and door groups, BFS power, heap A*, weak spatial indexes and lockdown/path rules.
+- `pa-renderer.js` — Canvas renderer; offscreen tile-keyed static terrain cache plus dynamic breach/light/cell state, exact concave overlays and construction previews.
 
-- `js/registries/packs-registry.js` — `PACK_DEFS` (4 tactical foil packs with cost, unlockCycle, stockPerCycle, roll tables), `registerPackDef`, and `generateThreeChoiceOffers` (blind-quote 3-Choose-1 generator).
-- `js/registries/recipes-registry.js` — `RECIPE_REGISTRY` (13 declarative Pure-Cultist recipes + 3 inline WORK modifiers = 16 total, plus `registerRecipe`, `matchAndExecuteRecipe`, `getTotalRecipeCount`).
-- `js/registries/spatial-rules.js` — `SECTOR_DEFS` (dual wings `B1`/`B2` + full-width `B3`), `CONDUIT_PIPES`, `SPATIAL_PAIR_RULES`, `registerSpatialRule`, and `evaluateSpatialGraph` (including `redHazardCardIds`, `memeticInfected`, and `mnesticRevealed`).
-- `js/registries/meta-ui-registry.js` — Declarative SCP Meta UI anomalies registry: per-source memetic corruption profiles & whispers, plus `T-08-204` 3-stage antimemetic cognitive fade/cloaking config & helpers.
+## Simulation & Hardening Modules
 
-## Stylesheets (`css/`)
+| Area | Files | Responsibility |
+| --- | --- | --- |
+| Construction | `construction.js` | Job specs, validation, funded-job data, work-tile A* and atomic world mutation; app schedules Engineers and renderer draws sites. |
+| Containment | `containment-rules.js`, `registries/containment-registry.js` | DOM-free resolver for declared traits, facilities, interactions and run mutations. |
+| Research | `anomaly-research.js` | Idempotent partial-save migration, pure Inspector/card selectors, unknown-first disclosure and persistent evidence logs. |
+| Economy | `economy-transactions.js`, `registries/facility-registry.js` | Deterministic insight spending, settlement guards, upkeep/stipend parameters. |
+| Saves | `save-game.js` | Defensive run/meta normalization and schema checks. Active keys: `archive_zero_pa_v9`, `archive_zero_pa_meta_v1`; `archive_zero_meta_v3` is migration-read-only. |
+| Clock | `simulation-clock.js` | Fixed 1/60 simulation steps with backlog cap and rate-based probability; app persists simulation time/settled cycle and saves every 10 seconds. |
+| Topology cache | `topology-cache.js` | Structural FNV signatures and WeakMap containment A* cache; invalidated by topology, door and power changes. |
+| Staff | `staff-rules.js` | Shared SAN-zero death/withdrawal/collapse outcomes and order cleanup (including raider pursuit); app handles assignment release/rest/wipe. |
+| GoI & Raids | `goi-events.js`, `registries/events-registry.js` | Pure GoI consequence state machine (GOC standing/ultimatum, MC&D heat/fallout, Blood Moon modifiers, CI entrance raid squads) wired via `eventBus`. |
+| Tests | `tests/*.test.mjs` | 48 permanent zero-dependency node:test checks; run `node --test tests/*.test.mjs`. |
 
-- `css/tokens.css` — Base variables, graph-paper/breach/Hume-warp animations.
-- `css/themes.css` — Locked Style A (Risograph Archival Print) mineral-ink palette, risk tiers (`ZAYIN`–`ALEPH`), embossed Verb tiles, and SVG sigil sizing.
-- `css/card.css` — `1:2` 3D slab thickness (`.edge`), `.card-face` `inline-size` container query, linen texture, glare, and lenticular ridges.
-- `css/layout.css` — Pack tearing modal and `720px` side-by-side reveal vitrine (`.pack-modal-box.is-revealed`).
-- `css/tabletop.css` — Fullscreen tabletop, physical Pack Shelf, blueprint sectors, compass rings, dynamic links, Verb drawer, inspector drawer, Codex, and 3-Choose-1 modal.
+## Content, Registries & Shared Presentation
 
-## Legacy Reference Files (Do Not Confuse with Main Entry)
+- `data.js` — Active anomaly catalog: `INITIAL_ANOMALIES` + `PACK_POOL` = **10 active** entries; also shared weather/realm/protocol data.
+- `registries/packs-registry.js` — Active pack/offer pool; `ALL_ANOMALIES` deliberately excludes originals.
+- `registries/original-anomalies-registry.js` — **6 dormant originals**, preserved outside active packs/events/Codex. `original-pixel-art.js` retains their procedural art; presence in source is not active acquisition support.
+- Active app registries: `events-registry.js`, `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `meta-ui-registry.js`, `containment-registry.js` and `anomaly-art-registry.js`.
+- `registries/spatial-rules.js` — Legacy tabletop spatial graph, not part of the PA app import chain.
+- Shared JS: `card.js`, `pixel-art.js`, `pack.js`, `audio.js`, `sigils.js` and `data.js` serve current and historical entries. `card.js` also consumes research disclosure; shared edits therefore require compatibility checks beyond the PA entry.
+- Art rules: Style A, procedural Canvas/SVG only, 0 external images and 0 emoji; `.archival-card .card-face` remains the inline-size query container.
 
-- `legacy-layouts.html`, `js/app.js`, `js/diorama.js` — Preserved early Scheme 1 (Desk Grid) vs Scheme 3 (Blueprint Facility Cross-Section) comparison prototype.
+## Stylesheet Boundaries
 
-## Agent Context Files (`.agent/`)
+- `pa.css` — Active PA viewport, HUD, controls and responsive layout.
+- `tokens.css`, `card.css`, `themes.css` — Shared with historical entries and current `index.html`. `pa-shared.css` contains the active modal/HUD/tech/codex/pack subset; `layout.css` and `tabletop.css` remain historical-entry styles and are no longer loaded by the PA game.
+- `site.css` — Specific to the preserved cross-section prototype.
 
-- `.agent/STATE.md` — Live project snapshot.
-- `.agent/TODO.md` — Prioritized next tasks.
-- `.agent/INDEX.md` — This file map.
-- `.agent/DECISIONS.md` — Durable architectural and design decisions.
-- `.agent/CHANGELOG.md` — Chronological record of completed milestones.
+## Preserved Historical Entries (Not Main Entry)
+
+| Group | Entry and dedicated modules |
+| --- | --- |
+| Early Scheme 1/3 layouts | `legacy-layouts.html`, `js/app.js`, `js/diorama.js` |
+| v0.7 Cultist tabletop | `legacy-tabletop.html`, `js/tabletop.js`, `js/tabletop-data.js`, `registries/spatial-rules.js` |
+| v0.8 architectural cross-section | `legacy-cross-section.html`, `js/site-app.js`, `js/site-sprites.js`, `css/site.css` |
+
+All three remain intentionally available through the hardened server. Do not delete their entries or mistake their controllers for the active PA controller; shared JS/CSS/registries listed above are not exclusively owned by any one group.
+
+## Permanent Tests
+
+- `anomaly-research.test.mjs` (5), `economy-transactions.test.mjs` (4), `goi-events.test.mjs` (7), `meta-store.test.mjs` (2), `recipes-registry.test.mjs` (4), `save-game.test.mjs` (3).
+- `server.test.mjs` (5), `simulation-clock.test.mjs` (3), `staff-rules.test.mjs` (3), `topology-cache.test.mjs` (5), `world-topology.test.mjs` (6).
+- Total: **48 checks / 11 files**. Current verification: 48 passed, 0 failed; all active/legacy JS and MJS files pass `node --check`.
+
+## Agent Context
+
+- `.agent/STATE.md` — Current verified snapshot; `.agent/TODO.md` — Pending work.
+- `.agent/DECISIONS.md` — Durable decisions; `.agent/CHANGELOG.md` — Completed milestones.
+- `.agent/INDEX.md` — This map. Do not hand-edit managed `.agent/archive/` or `.agent/versions/`.

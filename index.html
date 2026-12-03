@@ -2,12 +2,11 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>ARCHIVE ZERO — SITE-09 收容建筑师 (Prison Architect × SCP)</title>
     <link rel="stylesheet" href="./css/tokens.css" />
     <link rel="stylesheet" href="./css/card.css" />
-    <link rel="stylesheet" href="./css/layout.css" />
-    <link rel="stylesheet" href="./css/tabletop.css" />
+    <link rel="stylesheet" href="./css/pa-shared.css" />
     <link rel="stylesheet" href="./css/pa.css" />
     <link rel="stylesheet" href="./css/themes.css" />
   </head>
@@ -39,7 +38,7 @@
 
       <div class="hud-cluster" style="gap: 5px;">
         <span class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）">洞察 <strong id="insightSummary">0·0·0·0</strong></span>
-        <button class="hud-btn gold" id="btnOpenPacks" title="调拨 O5 收容转运袋与补给包">调拨包</button>
+        <button class="hud-btn gold" id="btnOpenPacks" title="打开非模态随机事件与调度电报">调度台</button>
         <button class="hud-btn" id="btnOpenTech" title="打开 13 节点站点科技树">科技树 <strong id="techCountBadge">0/13</strong></button>
         <button class="hud-btn" id="btnOpenOps" title="交叉研究（E.G.O 提取 / 16 项纯密教秘密配方）与 O5 外交">研究/外交</button>
         <button class="hud-btn" id="btnOpenCodex" title="永久档案馆与存档控制">档案馆 <strong id="codexCount">1/10</strong></button>
@@ -54,6 +53,11 @@
     </div>
 
     <div class="paused-indicator" id="pausedPill">已暂停 — 可从容画墙建室、布线供电与布置防爆门<span class="desktop-only-hint">（按 Space 继续）</span></div>
+    <div class="mobile-zoom-pill" id="mobileZoomPill" aria-label="地图缩放控制">
+      <button id="btnZoomOut" type="button" aria-label="缩小地图">−</button>
+      <button id="btnZoomCenter" type="button" aria-label="地图居中">居中</button>
+      <button id="btnZoomIn" type="button" aria-label="放大地图">+</button>
+    </div>
     <div class="kclass-banner" id="kclassBanner">
       <span id="kclassBannerText">CK 级现实重构预警 — 站点休谟濒临崩溃！请立刻修复发电机/稳定锚或镇压突破</span>
       <strong id="kclassCountdown">20.0s</strong>
@@ -74,6 +78,7 @@
 
       <div class="pa-emergency-dock">
         <button class="pa-switch-btn" id="btnUtilities" title="快捷键 U：切换电力电缆与稳定锚/法拉第力场蓝图视图">管网 [U]</button>
+        <button class="pa-switch-btn" id="btnSurveillance" title="快捷键 V：查看员工视野与通电 CCTV 覆盖范围">监控 [V]</button>
         <button class="pa-lockdown-btn" id="btnLockdown" title="一键锁死全站防爆门与通电远程隔离闸！">紧急封锁</button>
       </div>
     </div>
@@ -89,6 +94,28 @@
       </div>
       <div id="inspectMount" style="width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px;"></div>
       <div class="inspect-weather-row" id="inspectExtraControls"></div>
+    </aside>
+
+    <!-- Non-Modal SITE-09 Random Event & Dispatch Telegraph Desk -->
+    <aside class="event-desk" id="eventDesk" aria-label="站点调度台">
+      <header class="event-desk-head">
+        <h2>SITE-09 DISPATCH <span>/ 站点调度台</span></h2>
+        <button class="event-desk-close" id="btnCloseEventDesk" type="button" aria-label="关闭站点调度台">×</button>
+      </header>
+      <div class="event-desk-body" id="eventDeskBody">
+        <section class="event-desk-section" aria-labelledby="eventQueueTitle">
+          <h3 id="eventQueueTitle">待处理队列</h3>
+          <div class="event-queue-list" id="eventQueueList" aria-live="polite"></div>
+        </section>
+        <div class="event-request-panel">
+          <button class="event-request-btn" id="btnRequestEvent" type="button">请求调度 ₵30</button>
+          <p class="event-request-hint" id="eventRequestHint" aria-live="polite"></p>
+        </div>
+        <section class="event-desk-section" aria-labelledby="eventLogTitle">
+          <h3 id="eventLogTitle">事件日志</h3>
+          <div class="event-log-list" id="eventLogList" aria-live="polite"></div>
+        </section>
+      </div>
     </aside>
 
     <!-- 4-Pack O5 Requisition Modal -->

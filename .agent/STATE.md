@@ -2,47 +2,48 @@
 
 ## Project
 
-ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09 ARCHITECT`) — a zero-dependency pure-frontend **Prison Architect × SCP Foundation** 2D top-down architectural site management game styled in Risograph Archival Print (Style A), combining a full-viewport `42×26` tilemap canvas with wall/door/room building, BFS power grids (`U` Utilities View), A\* pathfinding, physical door-bashing breach riots & generator blackouts, master `LOCKDOWN`, 13-node Tech Tree, tactile foil pack opening, and `1:2` 3D archival cards.
+ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09 ARCHITECT`) — a zero-dependency pure-frontend **Prison Architect × SCP Foundation** 2D top-down architectural site management game styled in Risograph Archival Print (Style A), combining a full-viewport `42×26` tilemap canvas with wall/door/room building, BFS power grids (`U` Utilities View), A\* pathfinding, physical door-bashing breach riots, Chaos Insurgency entrance raids & Blood Moon resonances, master `LOCKDOWN`, 13-node Tech Tree, tactile foil pack opening, and `1:2` 3D archival cards.
 
 ## Current Phase
 
-v0.9.0 SITE-09 ARCHITECT (Prison-Architect 2D Top-Down Canvas Simulation — full-viewport tilemap, real building & power wiring, A\* pathfinding, 4-domain breach riot AI, master Lockdown, Pure SCP economy & 13-node Tech Tree).
+v0.16.0 SITE-09 ARCHITECT GoI Periodic Events & Raids (`eventBus`-driven Chaos Insurgency entrance raids, Blood Moon resonance, GOC repeat-inspection ultimatums, and Black Market follow-up consequences).
 
 ## Current Task
 
-Completed v0.9.0 full Prison-Architect 2D top-down canvas rebuild (`js/pa-world.js`, `js/pa-renderer.js`, `js/pa-app.js`, `css/pa.css`, `index.html`), archived v0.8 cross-section to `legacy-cross-section.html`, verified live on Desktop (`1280×800`) and Mobile (`390×844`) with 0 console errors, polished floor labels & mobile toolbar/camera fit, and synced docs + GitHub.
+Completed v0.16.0 GoI periodic events & raids: added pure `js/goi-events.js` consequence state machine, expanded `js/registries/events-registry.js` with `ci_entrance_raid`, `blood_moon`, `goc_ultimatum`, and `black_market_fallout`, wired physical A* CI raiders, Blood Moon atmospheric rendering/modifiers, Dispatch Desk GoI intel strip, and `eventBus` follow-up dispatch with full v9 save validation. Verified with 48 permanent `node:test` checks, 47-file `node --check`, `git diff --check`, 0-emoji check, and live desktop/mobile/legacy Chrome + CDP regression (0 console errors or overflow). Ready to push to GitHub.
 
 ## Completed
 
-- Locked Style A mineral-archival palette, 0 external images, 0 emojis (`js/sigils.js`), `96×52` concrete cell dioramas (`js/pixel-art.js`), `1:2` 3D linen archival cards (`css/card.css`, `js/card.js`), and v0.5.1 Tactile Foil Pack Tearing Ceremony (`js/pack.js`).
-- Preserved v0.7.1 freeform tabletop (`legacy-tabletop.html`) and v0.8.1 cross-section (`legacy-cross-section.html`) cleanly as archived prototypes.
-- Implemented **v0.9.0 SITE-09 ARCHITECT (Prison Architect × SCP Foundation)**:
-  - **Full-Viewport 2D Top-Down Tilemap (`js/pa-world.js`, `js/pa-renderer.js`)**: `42×26` tile world with pre-built SITE-09 underground floorplan (Power Station, Security Hub, Psych Ward with 2 beds, West Wing B1 4 cells + powered SRA, East Wing B2 4 Lead-Shielded Isolation cells, Remote Bulkhead chokepoints, Entrance Airlock, and South Expansion Bedrock), 3D-extruded walls with southern drop-shadows, animated sliding doors, and top-down round-headed characters & SCP entities.
-  - **Real Building, Zoning & Utilities View (`U`)**: Paint walls, excavate bedrock, lay Lead-Shielded flooring, install Standard/Blast/Powered Remote doors, flood-fill zone new Containment Cells, wire Power Cables from Generators to Remote Bulkheads/SRA/Faraday, and toggle the indigo blueprint Utilities overlay.
-  - **A\* Pathfinding, 4-Domain Breach Riots & Master `LOCKDOWN` (`js/pa-app.js`)**: Staff navigate via A\* for 5s fieldwork, auto-rest at Medical Beds when low SAN, and intercept breaches with combat beams. Breached anomalies physically bash doors (`hp` + sparks); Reality breaches sabotage Generators causing site-wide blackouts that fail-open Remote Bulkheads; Entity breaches smash neighboring cell doors; Antimeme breaches cloak until W-Class Mnestics sonar pulse reveals them.
-  - **Integrated Progression**: Minimal floating HUD + compact bottom category toolbar (`选择 / 建造墙门 / 设施管网 / 编制征召 / 战术协议`), `调拨包` Foil Pack modal → 2D map cell placement, Right `1:2` 3D Inspector with 1-click fieldwork dispatch, 13-node Tech Tree, 16 Pure-Cultist hidden recipes (`研究/外交`), mid-run auto-save/resume (`archive_zero_pa_v9`), and 3 endings.
-  - **Live Verified (`1280×800` & `390×844`)**: 0 console/runtime errors, 0 horizontal overflow, verified Utilities overlay, A\* fieldwork (`+₵45`, `+1` insight), build flyout, master Lockdown, and Foil Pack → cell placement.
+- **v0.16.0 GoI Periodic Events & Raids**: Added Chaos Insurgency entrance raids (physical A* raiders + door-bashing/sabotage/firefights), Blood Moon resonance, GOC repeat-inspection ultimatums, Black Market fallout, Dispatch Desk GoI intel strip, and 7 new permanent tests (48 total).
+- **v0.15.8 Foundation Hardening Complete**: Capped maintenance rewards per cycle and passed 41 permanent tests plus comprehensive current/legacy/mobile browser regression.
+- **v0.15.7 Shared Layer & Accessibility**: Extracted active CSS with 1238-element equivalence, synced architecture docs, added reduced motion/focus semantics and gesture-safe mobile construction.
+- **v0.15.6 Research & Cached Rendering**: Added full research migration/disclosure, evidence logs, static terrain caching, exact concave overlays and centralized art palettes; 40 permanent tests.
+- Locked Style A mineral-archival palette, 0 external images, 0 emojis, procedural canvas art, `1:2` archival cards, dormant 6 original anomalies, and preserved legacy prototypes.
 
 ## Current Problem
 
-- None (all static `node --check`, 0-emoji, desktop `1280×800`, and mobile `390×844` checks passed).
+- None (48 permanent tests, all syntax/diff checks and live Chrome + CDP regression passed with 0 console errors or overflow).
 
 ## Current Implementation
 
-- **Primary Entry**: `index.html` → ES module `js/pa-app.js` + `js/pa-world.js` + `js/pa-renderer.js` + `css/pa.css`, served via `node server.mjs` (`http://127.0.0.1:5178/`).
-- **Registries (6)**: `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `spatial-rules.js`, `meta-ui-registry.js`.
-- **Persistence**: `archive_zero_meta_v3` (permanent Codex) and `archive_zero_pa_v9` (mid-run Prison-Architect world auto-save/resume).
+- **Primary Entry**: `index.html` → ES module `js/pa-app.js` + `js/pa-world.js` + `js/pa-renderer.js`; styles `tokens/card/pa-shared/pa/themes`. `layout.css` and `tabletop.css` are no longer active-entry dependencies. Served via `node server.mjs` (`http://127.0.0.1:5178/`).
+- **World Topology**: `js/pa-world.js` owns heap A*, exact cells and weak spatial indexes; `js/topology-cache.js` fingerprints structural state and caches containment qualification. `js/staff-rules.js` owns unified SAN-zero outcomes (including raider order cleanup).
+- **GoI & Events**: `js/goi-events.js` owns pure GoI standing/heat/follow-ups, Blood Moon modifiers, Black Market asset-surrender selection, and CI raid squad specs; `js/registries/events-registry.js` declares 12 events (including 4 GoI events) wired through `eventBus` (`cycleSettled`, `goiRaidStarted`, `goiRaidRepelled`, `bloodMoonStarted`, `bloodMoonEnded`).
+- **Server**: `server.mjs` exports a testable hardened static server with public allowlists, Host/method checks, security headers and ETag/304.
+- **Construction**: `js/construction.js` owns job specs, validation, work-tile pathfinding and atomic completion; `js/pa-app.js` schedules autonomous Engineers and persistence; `js/pa-renderer.js` draws sites, raiders, Blood Moon wash and animation.
+- **Containment & Research**: `js/containment-rules.js` + `js/registries/containment-registry.js` resolve traits/interactions without DOM; `js/anomaly-research.js` handles idempotent migration, evidence logs and pure disclosure selectors. Original 6 anomalies remain dormant.
+- **Economy & Persistence**: `js/economy-transactions.js` owns deterministic insight payments and cycle guards; `js/save-game.js` validates `archive_zero_pa_v9` (including `raiders` and `goiState`) and `archive_zero_pa_meta_v1`; `tests/*.test.mjs` runs 48 permanent checks via `node --test tests/*.test.mjs`.
 - **Archived Prototypes**: `legacy-cross-section.html`, `legacy-tabletop.html`, `legacy-layouts.html`, `js/app.js`, `js/diorama.js`.
 
 ## Current Decision
 
-- Locked **v0.9.0 Prison-Architect 2D Top-Down Canvas Architecture** as primary entry (`index.html`), replacing DOM-box panels with a pure 60fps tilemap canvas world (see `.agent/DECISIONS.md` #9).
+- Locked **v0.9.0 Prison-Architect 2D Top-Down Canvas Architecture** as primary entry (`index.html`), with **v0.10–0.16.0 dispatch, construction, research, atomic economy/persistence, cached topology/rendering, isolated accessible UI, and `eventBus`-driven GoI raids/events** (see `.agent/DECISIONS.md` #9 and #11–25).
 
 ## Next Actions
 
-1. Live playtest extended breach riots & blackout cascades (Reality anomaly destroying Generator → Remote Bulkheads failing open → Entity chain breakouts → MTF suppression).
-2. Add Patrol Route waypoints (`巡逻路线` tool like Prison Architect), CCTV Cameras + Security Monitor room, and Construction Worker/Engineer visual building animation.
-3. Expand anomaly roster (25+ across 4 domains) & add GoI periodic events via `eventBus`.
+1. Push v0.16.0 to GitHub (`origin/main`).
+2. Await next feature/content instructions (keep 6 original anomalies dormant until explicitly resumed).
+3. Optional later work: multi-floor/B2 or larger map (`56×36`), content expansion, PWA/LAN server, and permanent CDP smoke coverage.
 
 ## Important Constraints
 
@@ -51,6 +52,10 @@ Completed v0.9.0 full Prison-Architect 2D top-down canvas rebuild (`js/pa-world.
 - Keep `.card-face` as the `inline-size` query container for `1:2` archival cards.
 - Preserve archived legacy prototypes untouched unless user asks to remove them.
 
+## Known Issues
+
+- None known.
+
 ## Last Updated
 
-2026-12-03 16:09
+2026-12-03 21:06

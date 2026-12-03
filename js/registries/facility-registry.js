@@ -29,7 +29,8 @@ export const SCP_ECONOMY = {
   repairWingCost: 60,
   repairEquipmentCost: 35,
   repairRestBayCost: 40,
-  breachSuppressBonus: 80,
+  breachSuppressBonus: 80, // Legacy tabletop flat reward; PA uses the tier ratio below.
+  breachSuppressRewardRatio: 0.6,
   maxSimultaneousBreachesForNuke: 3,
   // O5 Periodic Containment Stipend per safely contained anomaly
   tierCycleStipend: {

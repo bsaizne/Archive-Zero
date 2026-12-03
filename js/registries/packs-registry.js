@@ -2,6 +2,7 @@
 
 import { INITIAL_ANOMALIES, PACK_POOL, PROTOCOLS } from '../data.js';
 
+// Original entries remain dormant until the research/containment foundation is complete.
 export const ALL_ANOMALIES = [...INITIAL_ANOMALIES, ...PACK_POOL];
 
 export const PACK_DEFS = {

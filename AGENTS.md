@@ -60,8 +60,8 @@ Only load the minimum information required to continue the project.
 
 - **Runtime**: Pure zero-dependency browser ES Modules + Node.js built-in HTTP server (`server.mjs`, no `package.json`, no build step).
 - **Start local server**: `node server.mjs` (serves `http://127.0.0.1:5178/`, override port with `PORT` env var).
-- **Static syntax check**: Run `node --check` against `server.mjs` and `js/**/*.js`.
-- **Automated tests / linter**: None configured yet (`待确认` whether to add Vitest/Playwright or keep zero-dependency).
+- **Static syntax check**: Run `node --check` against `server.mjs`, `js/**/*.js` and `tests/**/*.mjs`.
+- **Automated tests**: Zero-dependency `node:test`; run `node --test tests/*.test.mjs`. No linter is configured.
 
 ## Key Directories & Boundaries
 
@@ -76,5 +76,5 @@ Only load the minimum information required to continue the project.
 
 - **Art direction locked**: Style A (Risograph Archival Print) — **0 external images, 0 system emojis**. Use etched SVG sigils in `js/sigils.js` and procedural `<canvas>` pixel art in `js/pixel-art.js`.
 - **1:2 3D card container query rule**: Keep `container-type: inline-size` on `.archival-card .card-face` (not `.card-inner`) so `cqi` units inside `.card-inner` resolve against card width rather than the viewport.
-- **Pure-Cultist zero-spoiler rule**: Never expose undiscovered hidden recipes in the UI or Codex (`localStorage` key `archive_zero_meta_v3`).
+- **Pure-Cultist zero-spoiler rule**: Never expose undiscovered hidden recipes in the UI or Codex (active meta key `archive_zero_pa_meta_v1`; legacy `archive_zero_meta_v3` is migration-only and must not be written by the PA game).
 

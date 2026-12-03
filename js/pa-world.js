@@ -1,4 +1,4 @@
-/* ARCHIVE ZERO v0.9.0 — Prison-Architect Style 2D Top-Down Tilemap, Power Grid, Room Enclosure & A* Pathfinder */
+/* ARCHIVE ZERO v0.11.0 — Prison-Architect Style 2D Top-Down Tilemap, Power Grid, Room Enclosure & A* Pathfinder */
 
 export const TILE_SIZE = 36;
 export const GRID_W = 42;
@@ -24,6 +24,8 @@ export const OBJECT_SPECS = {
   sra:       { id: 'sra',       name: '斯克兰顿稳定锚', cost: 75,  reqTech: 'R1', needsPower: true,   radius: 5.8, maxHp: 120 },
   faraday:   { id: 'faraday',   name: '法拉第屏蔽笼',   cost: 70,  reqTech: 'M1', needsPower: true,   radius: 5.2, maxHp: 120 },
   bed:       { id: 'bed',       name: '心理休养床',     cost: 80,  reqTech: null, needsPower: false,  radius: 0,   maxHp: 100 },
+  camera:    { id: 'camera',    name: '监控摄像头',       cost: 45,  reqTech: null, needsPower: true,   radius: 6,   maxHp: 80 },
+  security:  { id: 'security',  name: '安保监控台',       cost: 90,  reqTech: 'C1', needsPower: true,   radius: 0,   maxHp: 110 },
 };
 
 export function inBounds(tx, ty) {
@@ -182,12 +184,14 @@ export function createInitialSiteWorld(firstAnomaly) {
     };
   }
 
-  // 9. Placed Functional Objects (Generator, Starting SRA Anchor, 2 Medical Rest Beds)
+  // 9. Placed Functional Objects (Generator, Starting SRA Anchor, 2 Medical Rest Beds, Security Console & CCTV)
   const objects = [
     { id: 'obj-gen-1', type: 'generator', tx: 5, ty: 4, hp: 180, maxHp: 180, damaged: false, powered: true },
     { id: 'obj-sra-1', type: 'sra',       tx: 8, ty: 12, hp: 120, maxHp: 120, damaged: false, powered: true },
     { id: 'obj-bed-1', type: 'bed',       tx: 32, ty: 4, hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
     { id: 'obj-bed-2', type: 'bed',       tx: 36, ty: 4, hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
+    { id: 'obj-security-1', type: 'security', tx: 20, ty: 6, hp: 110, maxHp: 110, damaged: false, powered: false },
+    { id: 'obj-camera-1', type: 'camera', tx: 20, ty: 9, hp: 80, maxHp: 80, damaged: false, powered: false },
   ];
 
   // 10. Pre-wired Power Cables connecting Generator (5,4) -> Corridor Spine -> B1 SRA & Both Remote Bulkhead Gates!
@@ -208,6 +212,7 @@ export function createInitialSiteWorld(firstAnomaly) {
   layCable(8, 9, 8, 12);   // Powers starting SRA in B1!
   layCable(8, 9, 26, 9);   // Runs across central spine, powering BOTH B1 (15,9) and B2 (26,9) Remote Bulkhead Gates!
   layCable(26, 9, 32, 9);  // Ready power stub into East Wing (B2)!
+  layCable(20, 9, 20, 7);  // Security Hub spur: powers the console at (20,6) through the hall door!
 
   const world = {
     width: GRID_W,
@@ -293,16 +298,67 @@ export function recomputePowerGrid(world) {
   });
 }
 
+const doorIndexes = new WeakMap();
+const objectIndexes = new WeakMap();
+
+function getPositionedIndex(world, key, store) {
+  const items = world[key];
+  const previous = store.get(world);
+  if (previous && previous.items === items && previous.length === items.length) return previous.index;
+  const index = new Map();
+  items.forEach(function (item) { index.set(item.ty * GRID_W + item.tx, item); });
+  store.set(world, { items: items, length: items.length, index: index });
+  return index;
+}
+
 export function getDoorAt(world, tx, ty) {
-  return world.doors.find((d) => d.tx === tx && d.ty === ty) || null;
+  return getPositionedIndex(world, 'doors', doorIndexes).get(ty * GRID_W + tx) || null;
 }
 
 export function getObjectAt(world, tx, ty) {
-  return world.objects.find((o) => o.tx === tx && o.ty === ty) || null;
+  return getPositionedIndex(world, 'objects', objectIndexes).get(ty * GRID_W + tx) || null;
+}
+
+export function getCellTiles(cell) {
+  if (Array.isArray(cell?.tiles)) return cell.tiles;
+  const tiles = [];
+  for (let y = cell.y1; y <= cell.y2; y += 1) {
+    for (let x = cell.x1; x <= cell.x2; x += 1) tiles.push([x, y]);
+  }
+  return tiles;
+}
+
+export function getCellDoors(world, cell) {
+  if (Array.isArray(cell?.doorTiles)) {
+    return cell.doorTiles
+      .map(([tx, ty]) => getDoorAt(world, tx, ty))
+      .filter(Boolean);
+  }
+  return world.doors.filter((door) =>
+    door.tx >= cell.x1 - 1 && door.tx <= cell.x2 + 1 && door.ty >= cell.y1 - 1 && door.ty <= cell.y2 + 1 &&
+    (door.tx === cell.x1 - 1 || door.tx === cell.x2 + 1 || door.ty === cell.y1 - 1 || door.ty === cell.y2 + 1));
+}
+
+export function refreshCellIsolation(world) {
+  world.cells.forEach((cell) => {
+    const tiles = getCellTiles(cell);
+    const isolated = tiles.filter(([tx, ty]) => world.tiles[ty]?.[tx] === T_ISOLATION).length;
+    cell.isolated = tiles.length > 0 && isolated * 2 >= tiles.length;
+  });
+}
+
+export function getDoorVisualState(world, door) {
+  const securityDoor = door.type === 'blast' || door.type === 'remote';
+  const locked = !door.broken && isDoorBlocking(world, door, 'staff') &&
+    (door.mode === 'locked' || (world.lockdown && securityDoor));
+  return { locked, unpoweredOpen: door.type === 'remote' && !door.powered };
 }
 
 export function getCellAt(world, tx, ty) {
-  return world.cells.find((c) => tx >= c.x1 && tx <= c.x2 && ty >= c.y1 && ty <= c.y2) || null;
+  return world.cells.find((cell) => {
+    if (Array.isArray(cell.tiles)) return cell.tiles.some(([x, y]) => x === tx && y === ty);
+    return tx >= cell.x1 && tx <= cell.x2 && ty >= cell.y1 && ty <= cell.y2;
+  }) || null;
 }
 
 /* Check whether a Door currently blocks a specific actor ('staff' | 'breach') */
@@ -329,8 +385,40 @@ export function isDoorBlocking(world, door, actorKind = 'staff') {
   return false;
 }
 
-/* Fast Grid A* Pathfinder (returns array of { tx, ty } waypoints, or null if unreachable) */
-export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBashDoors = false, maxSteps = 550 } = {}) {
+function heapPush(heap, item) {
+  let index = heap.length;
+  heap.push(item);
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (heap[parent].f <= item.f) break;
+    heap[index] = heap[parent];
+    index = parent;
+  }
+  heap[index] = item;
+}
+
+function heapPop(heap) {
+  const root = heap[0];
+  const tail = heap.pop();
+  if (heap.length > 0) {
+    let index = 0;
+    while (true) {
+      const left = index * 2 + 1;
+      const right = left + 1;
+      if (left >= heap.length) break;
+      let child = left;
+      if (right < heap.length && heap[right].f < heap[left].f) child = right;
+      if (heap[child].f >= tail.f) break;
+      heap[index] = heap[child];
+      index = child;
+    }
+    heap[index] = tail;
+  }
+  return root;
+}
+
+/* Grid A* with a true binary heap, door indexing and a map-wide safe search budget. */
+export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBashDoors = false, maxSteps = GRID_W * GRID_H * 4 } = {}) {
   const startX = Math.floor(sx);
   const startY = Math.floor(sy);
   const goalX = Math.floor(gx);
@@ -344,24 +432,19 @@ export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBash
   const cameFrom = new Int32Array(total);
   cameFrom.fill(-1);
   const closed = new Uint8Array(total);
-
+  const doorByTile = new Map(world.doors.map((door) => [door.ty * GRID_W + door.tx, door]));
   const startIdx = startY * GRID_W + startX;
   const goalIdx = goalY * GRID_W + goalX;
   gScore[startIdx] = 0;
-
-  // Lightweight binary min-heap for instant 60fps pathfinding
   const open = [{ idx: startIdx, f: Math.abs(goalX - startX) + Math.abs(goalY - startY) }];
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   let expanded = 0;
 
   while (open.length > 0 && expanded < maxSteps) {
+    const cur = heapPop(open);
+    if (closed[cur.idx]) continue;
+    closed[cur.idx] = 1;
     expanded += 1;
-    // Pop min f
-    let bestI = 0;
-    for (let i = 1; i < open.length; i++) {
-      if (open[i].f < open[bestI].f) bestI = i;
-    }
-    const cur = open.splice(bestI, 1)[0];
     if (cur.idx === goalIdx) {
       const path = [];
       let p = goalIdx;
@@ -372,47 +455,40 @@ export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBash
       path.reverse();
       return path;
     }
-    if (closed[cur.idx]) continue;
-    closed[cur.idx] = 1;
 
     const cx = cur.idx % GRID_W;
     const cy = Math.floor(cur.idx / GRID_W);
-
     for (const [dx, dy] of dirs) {
       const nx = cx + dx;
       const ny = cy + dy;
       if (!inBounds(nx, ny)) continue;
       const nIdx = ny * GRID_W + nx;
       if (closed[nIdx]) continue;
-
-      const t = world.tiles[ny][nx];
-      if (t === T_WALL || t === T_BEDROCK) continue;
+      const tile = world.tiles[ny][nx];
+      if (tile === T_WALL || tile === T_BEDROCK) continue;
 
       let stepCost = 1;
-      const door = getDoorAt(world, nx, ny);
+      const door = doorByTile.get(nIdx);
       if (door) {
         const blocked = isDoorBlocking(world, door, actorKind);
         if (blocked) {
           if (!allowBashDoors) continue;
-          // Breached monsters prefer open paths, but will bash doors if needed
           stepCost = door.type === 'remote' ? 14 : door.type === 'blast' ? 9 : 4;
         } else {
           stepCost = 1.4;
         }
       }
-
       const candG = gScore[cur.idx] + stepCost;
       if (candG < gScore[nIdx]) {
         cameFrom[nIdx] = cur.idx;
         gScore[nIdx] = candG;
-        const h = Math.abs(goalX - nx) + Math.abs(goalY - ny);
-        open.push({ idx: nIdx, f: candG + h });
+        const heuristic = Math.abs(goalX - nx) + Math.abs(goalY - ny);
+        heapPush(open, { idx: nIdx, f: candG + heuristic });
       }
     }
   }
   return null;
 }
-
 /* Flood-fill enclosed room detection so players can build & zone custom Containment Cells! */
 export function tryZoneContainmentCell(world, tx, ty) {
   if (!inBounds(tx, ty)) return { ok: false, reason: '超出建筑边界' };
@@ -438,7 +514,7 @@ export function tryZoneContainmentCell(world, tx, ty) {
       const ny = cy + dy;
       if (!inBounds(nx, ny)) return { ok: false, reason: '房间未封闭' };
       const door = getDoorAt(world, nx, ny);
-      if (door) {
+      if (door && !door.broken && door.hp > 0) {
         if (!adjacentDoors.includes(door)) adjacentDoors.push(door);
         continue;
       }
@@ -478,6 +554,8 @@ export function tryZoneContainmentCell(world, tx, ty) {
     y2,
     doorX: adjacentDoors[0].tx,
     doorY: adjacentDoors[0].ty,
+    doorTiles: adjacentDoors.map((door) => [door.tx, door.ty]),
+    tiles: roomTiles.map(([x, y]) => [x, y]),
     anomaly: null,
   };
   world.cells.push(cell);

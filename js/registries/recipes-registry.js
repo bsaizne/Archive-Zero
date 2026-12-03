@@ -6,6 +6,7 @@ export const RECIPE_REGISTRY = [
   // 1. Cleanse Mental Contamination with Amnestics (WORK or STUDY)
   {
     id: 'cleanse_fear_amnestics',
+    modes: ['legacy'],
     discoveryLabel: '记忆清洗精神污染',
     verb: ['work', 'study'],
     priority: 100,
@@ -22,6 +23,7 @@ export const RECIPE_REGISTRY = [
   // 2. Cleanse Mental Contamination with Idle Gramophone Lullaby (STUDY)
   {
     id: 'cleanse_fear_gramophone',
+    modes: ['legacy'],
     discoveryLabel: '留声机童年旋律抚平恐惧',
     verb: ['study'],
     priority: 98,
@@ -57,6 +59,7 @@ export const RECIPE_REGISTRY = [
   // 3. SCP-914 Converter + D-Class -> Cybernetic Elite Agent
   {
     id: 'refine_914_dclass',
+    modes: ['legacy'],
     discoveryLabel: '转化炉超精加工 D级人员 → 义体特工',
     verb: ['study'],
     priority: 95,
@@ -102,6 +105,7 @@ export const RECIPE_REGISTRY = [
   // 5. SCP-914 Converter + Protocol -> Thaumiel Mega-Anchor (R=380px)
   {
     id: 'refine_914_protocol',
+    modes: ['legacy'],
     discoveryLabel: '转化炉锻造 Thaumiel 巨型稳定锚',
     verb: ['study'],
     priority: 93,
@@ -129,10 +133,10 @@ export const RECIPE_REGISTRY = [
     },
   },
 
-  // 6. Merge Two Clues -> High-Risk Containment Pouch
+  // 6. Merge Two Clues -> High-Risk Anomaly Transfer Coordinates
   {
     id: 'merge_clues_pouch',
-    discoveryLabel: '双密文拼合高危禁闭袋',
+    discoveryLabel: '双密文拼合高危异常转运坐标',
     verb: ['study'],
     priority: 90,
     match({ cards }) {
@@ -140,7 +144,7 @@ export const RECIPE_REGISTRY = [
     },
     execute({ verb, api }) {
       api.spawnPouch('highrisk', verb.x, verb.y + 120);
-      api.log('[密文破译] 两份报告拼合出了【高危禁闭收容袋】！', 'good');
+      api.log('[密文破译] 两份报告拼合出了【高危异常转运坐标】！', 'good');
     },
   },
 
@@ -153,7 +157,7 @@ export const RECIPE_REGISTRY = [
     match({ slots }) {
       const a = slots[0].card;
       const b = slots[1]?.card;
-      return Boolean(a?.anomalyData?.observation >= 3 && (!b || b.kind === 'personnel'));
+      return Boolean(a?.anomalyData?.observation >= 3 && !a.anomalyData.egoExtracted && (!b || b.kind === 'personnel'));
     },
     execute({ slots, verb, api }) {
       const a = slots[0].card;
@@ -171,6 +175,7 @@ export const RECIPE_REGISTRY = [
         count: 1,
         stackable: false,
       }, verb.x, verb.y + 125);
+      a.anomalyData.egoExtracted = true;
       api.log(`[E.G.O 提取] 专属武装【${a.anomalyData.ego}】已实体化落在桌面！`, 'good');
     },
   },
@@ -243,6 +248,7 @@ export const RECIPE_REGISTRY = [
     },
     execute({ cards, verb, api }) {
       const envoy = cards[0];
+      api.consumeTarget?.(envoy);
       api.addFunds(240);
       api.spawnMtf(verb.x + 110, verb.y + 100, 'MTF 雇佣特遣队');
       api.log(`[黑市交割] 已将高危异常 ${envoy.name} 移交外部组织，换回 +₵240 预算与 MTF 增援！`, 'good');
@@ -270,17 +276,27 @@ export function registerRecipe(rule) {
   RECIPE_REGISTRY.sort((a, b) => (b.priority || 0) - (a.priority || 0));
 }
 
-export function getTotalRecipeCount() {
-  // Include 3 inline WORK modifier discoveries (work_with_ego, work_safe_amnestics, work_mnestics_antimeme)
-  return RECIPE_REGISTRY.length + 3;
+export function getTotalRecipeCount(mode = 'legacy') {
+  // Include 3 inline modifier discoveries only when the active mode supports them.
+  const active = RECIPE_REGISTRY.filter((rule) => !rule.modes || rule.modes.includes(mode));
+  return active.length + 3;
 }
 
-export function matchAndExecuteRecipe(verb, api) {
+export function getRecipeDiscoveryIds(mode = 'legacy') {
+  return [
+    ...RECIPE_REGISTRY.filter((rule) => !rule.modes || rule.modes.includes(mode)).map((rule) => rule.id),
+    'work_with_ego',
+    'work_safe_amnestics',
+    'work_mnestics_antimeme',
+  ];
+}
+
+export function matchAndExecuteRecipe(verb, api, { mode = 'legacy' } = {}) {
   const cards = verb.slots.map((s) => s.card).filter(Boolean);
   const sorted = [...RECIPE_REGISTRY].sort((a, b) => (b.priority || 0) - (a.priority || 0));
   for (const rule of sorted) {
     const verbs = Array.isArray(rule.verb) ? rule.verb : [rule.verb];
-    if (!verbs.includes(verb.kind)) continue;
+    if (!verbs.includes(verb.kind) || (rule.modes && !rule.modes.includes(mode))) continue;
     if (rule.match({ cards, slots: verb.slots, verb })) {
       api.recordDiscovery(rule.id, rule.discoveryLabel);
       rule.execute({ cards, slots: verb.slots, verb, api });
