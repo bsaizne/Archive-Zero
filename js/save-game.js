@@ -30,6 +30,9 @@ export function normalizeRunSnapshot(input, { width = 56, height = 36 } = {}) {
   validateGrid(snapshot.world, 'cables', width, height, 1);
   validatePositioned(snapshot.world.doors || [], 'doors', width, height);
   assert(Array.isArray(snapshot.world.cells), 'Invalid cells collection');
+  if ('rooms' in snapshot.world && snapshot.world.rooms !== undefined) {
+    assert(Array.isArray(snapshot.world.rooms), 'Invalid rooms collection');
+  }
   assert(Array.isArray(snapshot.world.objects), 'Invalid objects collection');
   snapshot.world.objects.forEach((object) => {
     assert(isObject(object) && Number.isInteger(object.tx) && Number.isInteger(object.ty), 'Invalid object entry');
@@ -56,6 +59,12 @@ export function normalizeRunSnapshot(input, { width = 56, height = 36 } = {}) {
   }
   if ('goiState' in snapshot && snapshot.goiState !== null && snapshot.goiState !== undefined) {
     assert(isObject(snapshot.goiState), 'Invalid goiState object');
+  }
+  if ('deployment' in snapshot && snapshot.deployment !== null && snapshot.deployment !== undefined) {
+    assert(isObject(snapshot.deployment), 'Invalid deployment object');
+  }
+  if ('grants' in snapshot && snapshot.grants !== null && snapshot.grants !== undefined) {
+    assert(isObject(snapshot.grants), 'Invalid grants object');
   }
   return snapshot;
 }

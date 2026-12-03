@@ -445,6 +445,44 @@ body.pa-mode .paused-indicator {
   border-bottom: 1px solid rgba(55, 47, 48, 0.28);
 }
 
+.event-desk-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(55, 47, 48, 0.24);
+}
+
+.event-desk-tab {
+  appearance: none;
+  padding: 5px 6px;
+  border: 1px solid rgba(59, 64, 54, 0.28);
+  border-radius: 2px;
+  background: rgba(250, 246, 236, 0.72);
+  color: #4a5046;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.event-desk-tab:hover {
+  background: #f8f2e3;
+  border-color: #68715c;
+}
+
+.event-desk-tab.active {
+  border-color: #55604d;
+  background: #55604d;
+  color: #fffaf0;
+}
+
+.event-desk-tab:focus-visible {
+  outline: 2px solid #8a694c;
+  outline-offset: 2px;
+}
+
 .event-desk-head h2 {
   margin: 0;
   color: #3f493f;

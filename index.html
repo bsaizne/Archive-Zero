@@ -33,7 +33,9 @@
         </span>
         <span class="hud-stat">预算 <strong id="fundsVal" style="color:var(--gold);">₵220</strong></span>
         <span class="hud-stat">收支 <strong id="netFlowVal">+40/-26</strong></span>
+        <span class="hud-stat" title="全站电网实时负荷 / 供电容量（超载会跳闸，增建电容或发电机扩容）">电力 <strong id="powerLoadVal">125/145</strong></span>
         <span class="hud-stat">休谟 <strong id="humeVal">0.96 Hm</strong></span>
+        <span class="hud-stat" title="全站综合危险度温度计">风险 <strong id="dangerVal">稳定</strong></span>
       </div>
 
       <div class="hud-cluster" style="gap: 5px;">
@@ -79,6 +81,7 @@
       <div class="pa-emergency-dock">
         <button class="pa-switch-btn" id="btnUtilities" title="快捷键 U：切换电力电缆与稳定锚/法拉第力场蓝图视图">管网 [U]</button>
         <button class="pa-switch-btn" id="btnSurveillance" title="快捷键 V：查看员工视野与通电 CCTV 覆盖范围">监控 [V]</button>
+        <button class="pa-switch-btn" id="btnDeployment" title="快捷键 D：切换区域部署视图（左键+1 / 右键-1 分配驻守特工与 MTF）">部署 [D]</button>
         <button class="pa-lockdown-btn" id="btnLockdown" title="一键锁死全站防爆门与通电远程隔离闸！">紧急封锁</button>
       </div>
     </div>
@@ -96,40 +99,32 @@
       <div class="inspect-weather-row" id="inspectExtraControls"></div>
     </aside>
 
-    <!-- Non-Modal SITE-09 Random Event & Dispatch Telegraph Desk -->
+    <!-- Non-Modal SITE-09 Dispatch, O5 Grants & Voluntary Intake Desk -->
     <aside class="event-desk" id="eventDesk" aria-label="站点调度台">
       <header class="event-desk-head">
-        <h2>SITE-09 DISPATCH <span>/ 站点调度台</span></h2>
+        <h2>SITE-09 COMMAND <span>/ 调度 · 拨款 · 接收</span></h2>
         <button class="event-desk-close" id="btnCloseEventDesk" type="button" aria-label="关闭站点调度台">×</button>
       </header>
+      <div class="event-desk-tabs" role="tablist" aria-label="指挥台分类">
+        <button class="event-desk-tab active" data-desk-tab="dispatch" id="tabDeskDispatch" role="tab" aria-selected="true" type="button">电报调度</button>
+        <button class="event-desk-tab" data-desk-tab="grants" id="tabDeskGrants" role="tab" aria-selected="false" type="button">O5 拨款</button>
+        <button class="event-desk-tab" data-desk-tab="intake" id="tabDeskIntake" role="tab" aria-selected="false" type="button">自主接收</button>
+      </div>
       <div class="event-desk-body" id="eventDeskBody">
-        <section class="event-desk-section" aria-labelledby="eventQueueTitle">
+        <section class="event-desk-section" data-dispatch-only aria-labelledby="eventQueueTitle">
           <h3 id="eventQueueTitle">待处理队列</h3>
           <div class="event-queue-list" id="eventQueueList" aria-live="polite"></div>
         </section>
-        <div class="event-request-panel">
+        <div class="event-request-panel" data-dispatch-only>
           <button class="event-request-btn" id="btnRequestEvent" type="button">请求调度 ₵30</button>
           <p class="event-request-hint" id="eventRequestHint" aria-live="polite"></p>
         </div>
-        <section class="event-desk-section" aria-labelledby="eventLogTitle">
+        <section class="event-desk-section" data-dispatch-only aria-labelledby="eventLogTitle">
           <h3 id="eventLogTitle">事件日志</h3>
           <div class="event-log-list" id="eventLogList" aria-live="polite"></div>
         </section>
       </div>
     </aside>
-
-    <!-- 4-Pack O5 Requisition Modal -->
-    <div class="modal-backdrop" id="reqPackModal">
-      <div class="req-modal-box">
-        <button class="close-x" id="btnCloseReqPack" aria-label="关闭">×</button>
-        <div>
-          <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);font-weight:800;letter-spacing:0.08em;">O5 REQUISITION LIFT // 转运与密件调拨</div>
-          <h3 style="margin:3px 0 0;font-size:18px;">消耗站点预算 ₵ 启封机密收容转运袋</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">每周期自动补货。启封新异常后，直接点击地图上任意空收容室即可安排入驻！</p>
-        </div>
-        <div class="pa-req-grid" id="reqPackGrid"></div>
-      </div>
-    </div>
 
     <!-- Cross-Research & O5 Diplomacy Modal -->
     <div class="modal-backdrop" id="opsModal">
@@ -154,58 +149,6 @@
             <button class="btn btn-gold" id="btnRunTalk" style="margin-top:auto;justify-content:center;padding:8px;">发起外交联络</button>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Foil Booster Pack Tearing Modal (Full Tactile Ceremony!) -->
-    <div class="modal-backdrop" id="packModal">
-      <div class="pack-flash-veil" id="packFlashVeil" aria-hidden="true"></div>
-      <canvas class="pack-fx-canvas" id="packFxCanvas" aria-hidden="true"></canvas>
-      <div class="pack-modal-box" id="packModalBox">
-        <button class="close-x" id="btnClosePack" aria-label="关闭">×</button>
-        <div class="pack-stage-wrap" id="packStageWrap">
-          <div class="pack-tier-aura" id="packTierAura" aria-hidden="true"></div>
-          <div class="pack-reveal-burst" id="packBurst"></div>
-          <canvas class="pack-hero-canvas" id="heroPackCanvas" width="260" height="375"></canvas>
-          <div id="packRevealedCardMount" style="display: none;"></div>
-        </div>
-        <div class="pack-info-col">
-          <div class="pack-info-head">
-            <div style="font-family: var(--mono); font-size: 11px; color: var(--gold); font-weight: 700; letter-spacing: 0.08em;" id="packModalKicker">
-              CLASSIFIED CONTAINMENT POUCH
-            </div>
-            <h3 style="margin: 4px 0 0; font-size: 19px; color: var(--ink);" id="packModalTitle">启封机密收容档案袋</h3>
-            <div class="pack-stamp-badge" id="packStampBadge" aria-hidden="true"></div>
-          </div>
-          <div class="pack-reveal-summary" id="packRevealSummary">
-            <p style="margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft);" id="packRevealQuote"></p>
-            <div class="pack-loot-list" id="packLootList"></div>
-            <div style="font-size: 11px; color: var(--muted);" id="packRevealHint">提示：可在左侧 1:2 实体档案卡上移动鼠标感受 3D 厚度与光栅反光。</div>
-          </div>
-          <div class="tear-slider-wrap" id="tearControls">
-            <div class="tear-track" id="tearTrack">
-              <div class="tear-progress" id="tearProgress"></div>
-              <span class="tear-thumb" id="tearThumb" aria-hidden="true">»</span>
-              <span class="tear-label">向右滑动撕开 · 或点击袋体</span>
-            </div>
-          </div>
-          <div id="packPostActions" style="display: none; gap: 10px;">
-            <button class="btn btn-primary" id="btnPlaceOnDesk">签收并安排入舱</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Periodic 3-Choose-1 Blind-Quote Directive Modal -->
-    <div class="modal-backdrop" id="choiceModal">
-      <div class="req-modal-box" style="width: 740px;">
-        <button class="close-x" id="btnCloseChoice">×</button>
-        <div>
-          <div style="font-family:var(--mono);font-size:10.5px;color:var(--stamp-red);font-weight:700;letter-spacing:0.08em;">MANDATORY CONTAINMENT DIRECTIVE · 三选一盲文请神</div>
-          <h3 style="margin:3px 0 0;font-size:18px;">总部已空投 3 份匿名机密档案袋 — 请凭引文择一启封</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">选择 1 袋亲手撕开并指定地图上的空收容室入驻（重复异常将自动升阶 Lv+1）。</p>
-        </div>
-        <div class="choice-grid" id="choiceGrid"></div>
       </div>
     </div>
 

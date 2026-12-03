@@ -23,11 +23,14 @@ const BASE_JOB_SPECS = {
 
 const OBJECT_DURATIONS = {
   generator: 4,
+  capacitor: 2.2,
   sra: 3,
   faraday: 3,
   bed: 2.4,
   camera: 1.8,
   security: 3,
+  research_desk: 2.8,
+  armory_rack: 2.6,
 };
 
 export function getConstructionSpec(tool) {

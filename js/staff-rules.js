@@ -13,6 +13,8 @@ export function applyStaffSanDamage(staff, amount, options) {
   next.targetRaiderId = null;
   next.targetBedId = null;
   next.targetJobId = null;
+  next.targetRoomId = null;
+  next.targetStationId = null;
   next.patrolMoving = false;
   if (dies) {
     next.state = 'dead';

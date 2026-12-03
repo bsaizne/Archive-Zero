@@ -1,4 +1,7 @@
-/* ARCHIVE ZERO v0.17.0 — Prison-Architect Style 2D Top-Down Tilemap (56×36), GoI Raid Airlocks, Power Grid, Room Enclosure & A* Pathfinder */
+/* ARCHIVE ZERO v0.18.0 — Prison-Architect Style 2D Top-Down Tilemap (56×36), Multi-Room Zoning, Power Load Grid, GoI Raid Airlocks & A* Pathfinder */
+
+import { computePowerNetworks } from './power-grid.js';
+import { getRoomTypeDef, getRoomAt } from './registries/rooms-registry.js';
 
 export const TILE_SIZE = 36;
 export const GRID_W = 56;
@@ -57,12 +60,15 @@ export const DOOR_SPECS = {
 };
 
 export const OBJECT_SPECS = {
-  generator: { id: 'generator', name: '站点主发电机', cost: 120, reqTech: null, powerSource: true,  radius: 0,   maxHp: 180 },
-  sra:       { id: 'sra',       name: '斯克兰顿稳定锚', cost: 75,  reqTech: 'R1', needsPower: true,   radius: 5.8, maxHp: 120 },
-  faraday:   { id: 'faraday',   name: '法拉第屏蔽笼',   cost: 70,  reqTech: 'M1', needsPower: true,   radius: 5.2, maxHp: 120 },
-  bed:       { id: 'bed',       name: '心理休养床',     cost: 80,  reqTech: null, needsPower: false,  radius: 0,   maxHp: 100 },
-  camera:    { id: 'camera',    name: '监控摄像头',       cost: 45,  reqTech: null, needsPower: true,   radius: 6,   maxHp: 80 },
-  security:  { id: 'security',  name: '安保监控台',       cost: 90,  reqTech: 'C1', needsPower: true,   radius: 0,   maxHp: 110 },
+  generator:     { id: 'generator',     name: '站点主发电机',   cost: 120, reqTech: null, powerSource: true,  radius: 0,   maxHp: 180 },
+  capacitor:     { id: 'capacitor',     name: '电网电容模块',   cost: 55,  reqTech: null, powerSource: false, radius: 0,   maxHp: 110 },
+  sra:           { id: 'sra',           name: '斯克兰顿稳定锚', cost: 75,  reqTech: 'R1', needsPower: true,   radius: 5.8, maxHp: 120 },
+  faraday:       { id: 'faraday',       name: '法拉第屏蔽笼',   cost: 70,  reqTech: 'M1', needsPower: true,   radius: 5.2, maxHp: 120 },
+  bed:           { id: 'bed',           name: '心理休养床',     cost: 80,  reqTech: null, needsPower: false,  radius: 0,   maxHp: 100 },
+  camera:        { id: 'camera',        name: '监控摄像头',     cost: 45,  reqTech: null, needsPower: true,   radius: 6,   maxHp: 80 },
+  security:      { id: 'security',      name: '安保监控台',     cost: 90,  reqTech: 'C1', needsPower: true,   radius: 0,   maxHp: 110 },
+  research_desk: { id: 'research_desk', name: '研究分析终端',   cost: 85,  reqTech: null, needsPower: true,   radius: 0,   maxHp: 100 },
+  armory_rack:   { id: 'armory_rack',   name: '军械装备架',     cost: 75,  reqTech: null, needsPower: false,  radius: 0,   maxHp: 120 },
 };
 
 export function inBounds(tx, ty) {
@@ -224,15 +230,23 @@ export function createInitialSiteWorld(firstAnomaly) {
     };
   }
 
-  // 9. Placed Functional Objects (Generator, Starting SRA Anchor, 2 Medical Rest Beds, Security Console & 2 CCTV Cameras)
+  // 9. Placed Functional Objects (Generator + Starting Capacitor, Starting SRA, 2 Medical Beds, Security Console & 2 CCTV Cameras)
   const objects = [
-    { id: 'obj-gen-1', type: 'generator', tx: 9,  ty: 5,  hp: 180, maxHp: 180, damaged: false, powered: true },
-    { id: 'obj-sra-1', type: 'sra',       tx: 12, ty: 15, hp: 120, maxHp: 120, damaged: false, powered: true },
-    { id: 'obj-bed-1', type: 'bed',       tx: 41, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
-    { id: 'obj-bed-2', type: 'bed',       tx: 46, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
-    { id: 'obj-security-1', type: 'security', tx: 27, ty: 6,  hp: 110, maxHp: 110, damaged: false, powered: false },
-    { id: 'obj-camera-1',   type: 'camera',   tx: 27, ty: 11, hp: 80,  maxHp: 80,  damaged: false, powered: false },
-    { id: 'obj-camera-2',   type: 'camera',   tx: 27, ty: 21, hp: 80,  maxHp: 80,  damaged: false, powered: false },
+    { id: 'obj-gen-1',      type: 'generator', tx: 9,  ty: 5,  hp: 180, maxHp: 180, damaged: false, powered: true },
+    { id: 'obj-cap-1',      type: 'capacitor', tx: 11, ty: 5,  hp: 110, maxHp: 110, damaged: false, powered: true },
+    { id: 'obj-sra-1',      type: 'sra',       tx: 12, ty: 15, hp: 120, maxHp: 120, damaged: false, powered: true },
+    { id: 'obj-bed-1',      type: 'bed',       tx: 41, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
+    { id: 'obj-bed-2',      type: 'bed',       tx: 46, ty: 5,  hp: 100, maxHp: 100, damaged: false, powered: true, occupantId: null },
+    { id: 'obj-security-1', type: 'security',  tx: 27, ty: 6,  hp: 110, maxHp: 110, damaged: false, powered: false },
+    { id: 'obj-camera-1',   type: 'camera',    tx: 27, ty: 11, hp: 80,  maxHp: 80,  damaged: false, powered: false },
+    { id: 'obj-camera-2',   type: 'camera',    tx: 27, ty: 21, hp: 80,  maxHp: 80,  damaged: false, powered: false },
+  ];
+
+  // 9b. Pre-designated North Core Functional Rooms (players can zone more rooms anywhere!)
+  const rooms = [
+    { id: 'PWR-01', type: 'power',    x1: 6,  y1: 3, x2: 17, y2: 7 },
+    { id: 'SEC-01', type: 'security', x1: 19, y1: 3, x2: 36, y2: 7 },
+    { id: 'MED-01', type: 'medical',  x1: 38, y1: 3, x2: 49, y2: 7 },
   ];
 
   // 10. Pre-wired Power Cables connecting Generator -> Full Spine -> Both Raid Airlock Remote Gates, B1/B2 Bulkheads & CCTV!
@@ -263,7 +277,9 @@ export function createInitialSiteWorld(firstAnomaly) {
     powered,
     doors,
     cells,
+    rooms,
     objects,
+    powerSummary: null,
     lockdown: false,
   };
 
@@ -271,72 +287,9 @@ export function createInitialSiteWorld(firstAnomaly) {
   return world;
 }
 
-/* BFS Power Grid Propagation from Intact Generators through Cables */
+/* Connected-Component BFS Power Grid with Generator + Capacitor Load Limits */
 export function recomputePowerGrid(world) {
-  for (let y = 0; y < GRID_H; y++) {
-    world.powered[y].fill(0);
-  }
-  const queue = [];
-  const visited = new Uint8Array(GRID_W * GRID_H);
-
-  world.objects.forEach((obj) => {
-    if (obj.type === 'generator' && !obj.damaged) {
-      // Generator energizes its own 3x3 neighborhood + connected cables
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = obj.tx + dx;
-          const ny = obj.ty + dy;
-          if (!inBounds(nx, ny)) continue;
-          const idx = ny * GRID_W + nx;
-          if (!visited[idx]) {
-            visited[idx] = 1;
-            world.powered[ny][nx] = 1;
-            if (world.cables[ny][nx] || (dx === 0 && dy === 0)) {
-              queue.push([nx, ny]);
-            }
-          }
-        }
-      }
-    }
-  });
-
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  let head = 0;
-  while (head < queue.length) {
-    const [cx, cy] = queue[head++];
-    for (const [dx, dy] of dirs) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (!inBounds(nx, ny)) continue;
-      const idx = ny * GRID_W + nx;
-      if (visited[idx]) continue;
-      if (world.cables[ny][nx]) {
-        visited[idx] = 1;
-        world.powered[ny][nx] = 1;
-        queue.push([nx, ny]);
-      }
-    }
-  }
-
-  // Update power state on every Door & Object (powered if on or 1-tile adjacent to powered cable!)
-  const hasAdjacentPower = (tx, ty) => {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = tx + dx;
-        const ny = ty + dy;
-        if (inBounds(nx, ny) && world.powered[ny][nx]) return true;
-      }
-    }
-    return false;
-  };
-
-  world.doors.forEach((d) => {
-    d.powered = hasAdjacentPower(d.tx, d.ty);
-  });
-  world.objects.forEach((o) => {
-    if (o.type === 'generator') o.powered = !o.damaged;
-    else o.powered = !o.damaged && hasAdjacentPower(o.tx, o.ty);
-  });
+  return computePowerNetworks(world);
 }
 
 const doorIndexes = new WeakMap();
@@ -536,6 +489,7 @@ export function tryZoneContainmentCell(world, tx, ty) {
   const t = world.tiles[ty][tx];
   if (t === T_WALL || t === T_BEDROCK) return { ok: false, reason: '请点击房间内部地板来划定收容室' };
   if (getCellAt(world, tx, ty)) return { ok: false, reason: '该区域已经是收容室' };
+  if (getRoomAt(world, tx, ty)) return { ok: false, reason: '该区域已划定为其他功能房间' };
 
   const visited = new Set();
   const queue = [[tx, ty]];
@@ -601,4 +555,84 @@ export function tryZoneContainmentCell(world, tx, ty) {
   };
   world.cells.push(cell);
   return { ok: true, cell };
+}
+
+/* Flood-fill enclosed room detection for Prison-Architect functional rooms (Power, Security, Medical, Research, Armory) */
+export function tryZoneFunctionalRoom(world, tx, ty, roomType) {
+  const def = getRoomTypeDef(roomType);
+  if (!def) return { ok: false, reason: '未知功能房间类型' };
+  if (!inBounds(tx, ty)) return { ok: false, reason: '超出建筑边界' };
+  const t = world.tiles[ty][tx];
+  if (t === T_WALL || t === T_BEDROCK) return { ok: false, reason: `请点击封闭房间内部地板划定${def.name}` };
+  if (getCellAt(world, tx, ty)) return { ok: false, reason: '该区域已是收容室，无法改划为功能房间' };
+  const existing = getRoomAt(world, tx, ty);
+  if (existing) {
+    if (existing.type === roomType) return { ok: false, reason: `该区域已经是${def.name}（${existing.id}）` };
+    existing.type = roomType;
+    return { ok: true, room: existing, reassigned: true };
+  }
+
+  const visited = new Set();
+  const queue = [[tx, ty]];
+  visited.add(tileKey(tx, ty));
+  const roomTiles = [];
+  const adjacentDoors = [];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  while (queue.length > 0) {
+    const [cx, cy] = queue.shift();
+    roomTiles.push([cx, cy]);
+    if (roomTiles.length > 96) {
+      return { ok: false, reason: `空间未封闭或过大（${def.name}需用墙体与门围合，面积 ${def.minTiles}~96 格）` };
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!inBounds(nx, ny)) return { ok: false, reason: '房间未封闭' };
+      const door = getDoorAt(world, nx, ny);
+      if (door && !door.broken && door.hp > 0) {
+        if (!adjacentDoors.includes(door)) adjacentDoors.push(door);
+        continue;
+      }
+      const nt = world.tiles[ny][nx];
+      if (nt === T_WALL || nt === T_BEDROCK) continue;
+      const k = tileKey(nx, ny);
+      if (!visited.has(k)) {
+        visited.add(k);
+        queue.push([nx, ny]);
+      }
+    }
+  }
+
+  if (roomTiles.length < def.minTiles) {
+    return { ok: false, reason: `${def.name}内部空间至少需要 ${def.minTiles} 格` };
+  }
+  if (adjacentDoors.length === 0) {
+    return { ok: false, reason: `请先为该封闭房间安装门禁再划定${def.name}` };
+  }
+
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  roomTiles.forEach(([rx, ry]) => {
+    x1 = Math.min(x1, rx);
+    y1 = Math.min(y1, ry);
+    x2 = Math.max(x2, rx);
+    y2 = Math.max(y2, ry);
+    if (roomType === 'power' && world.tiles[ry][rx] === T_FLOOR) world.tiles[ry][rx] = T_UTILITY;
+    else if (roomType === 'medical' && world.tiles[ry][rx] === T_FLOOR) world.tiles[ry][rx] = T_MEDICAL;
+  });
+
+  if (!Array.isArray(world.rooms)) world.rooms = [];
+  const count = world.rooms.filter((r) => r.type === roomType).length + 1;
+  const room = {
+    id: `${def.codePrefix}-${String(count).padStart(2, '0')}`,
+    type: roomType,
+    x1,
+    y1,
+    x2,
+    y2,
+    tiles: roomTiles.map(([x, y]) => [x, y]),
+    doorTiles: adjacentDoors.map((d) => [d.tx, d.ty]),
+  };
+  world.rooms.push(room);
+  return { ok: true, room };
 }

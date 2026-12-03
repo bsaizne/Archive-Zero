@@ -19,6 +19,7 @@ import {
   getCellTiles,
 } from './pa-world.js';
 import { getAnomalyPalette } from './registries/anomaly-art-registry.js';
+import { getRoomTypeDef, getRoomTiles } from './registries/rooms-registry.js';
 
 const TIER_COLORS = {
   ZAYIN: '#3d8c6e',
@@ -464,6 +465,64 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
       }
       ctx.fillStyle = online ? '#4ce0a0' : obj.damaged ? '#ff524d' : '#7b8288';
       ctx.fillRect(cx + 11, cy + 3, 2, 2);
+    } else if (obj.type === 'capacitor') {
+      const online = obj.powered && !obj.damaged;
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.22)';
+      ctx.fillRect(cx - 12, cy - 11, 25, 23);
+      ctx.fillStyle = obj.damaged ? '#5d3434' : '#586259';
+      ctx.fillRect(cx - 12, cy - 12, 24, 22);
+      ctx.strokeStyle = obj.overloaded ? '#ff524d' : '#263029';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(cx - 12, cy - 12, 24, 22);
+      // Dual copper capacitor coils
+      [-5.5, 5.5].forEach((ox) => {
+        ctx.fillStyle = '#c48f32';
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy - 2, 4.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = online ? '#88f2c2' : obj.overloaded ? '#ff524d' : '#4a545a';
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy - 2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#d4cbb5';
+      ctx.fillRect(cx - 8, cy + 5, 16, 2.6);
+    } else if (obj.type === 'research_desk') {
+      const online = obj.powered && !obj.damaged;
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.22)';
+      ctx.fillRect(cx - 14, cy - 10, 29, 22);
+      ctx.fillStyle = '#5c4e68';
+      ctx.fillRect(cx - 14, cy - 11, 28, 20);
+      ctx.strokeStyle = obj.overloaded ? '#ff524d' : '#2a2234';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(cx - 14, cy - 11, 28, 20);
+      // Archival dossier pages + analysis terminal screen
+      ctx.fillStyle = '#f2ead9';
+      ctx.fillRect(cx - 11, cy - 8, 9, 13);
+      ctx.fillStyle = '#1f2836';
+      ctx.fillRect(cx + 1, cy - 8, 10, 9);
+      ctx.fillStyle = online ? '#b58cff' : '#535e69';
+      ctx.fillRect(cx + 2, cy - 7, 8, 6.5);
+      if (online) {
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.8)';
+        ctx.fillRect(cx + 3, cy - 5 + (tick % 3), 6, 1);
+      }
+    } else if (obj.type === 'armory_rack') {
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.24)';
+      ctx.fillRect(cx - 13, cy - 11, 27, 23);
+      ctx.fillStyle = '#473634';
+      ctx.fillRect(cx - 13, cy - 12, 26, 22);
+      ctx.strokeStyle = '#251a19';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(cx - 13, cy - 12, 26, 22);
+      // 3 armored locker slots with brass E.G.O clasps
+      for (let i = 0; i < 3; i++) {
+        const sx = cx - 10 + i * 7.2;
+        ctx.fillStyle = '#2e2524';
+        ctx.fillRect(sx, cy - 9, 5.5, 16);
+        ctx.fillStyle = '#d9a441';
+        ctx.fillRect(sx + 1.2, cy - 2, 3, 2.5);
+      }
     }
 
     if (obj.damaged) {
@@ -471,6 +530,11 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
       ctx.font = 'bold 8px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText('离线·点修', cx, cy - 17);
+    } else if (obj.overloaded) {
+      ctx.fillStyle = '#d9302c';
+      ctx.font = 'bold 8px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('电网过载!', cx, cy - 17);
     } else if (spec?.needsPower && !obj.powered) {
       ctx.fillStyle = '#b56e18';
       ctx.font = 'bold 8px "JetBrains Mono", monospace';
@@ -612,6 +676,86 @@ function drawPatrolRoutes(ctx, staff, patrolDraft) {
   }
 }
 
+function drawFunctionalRooms(ctx, world) {
+  const rooms = Array.isArray(world?.rooms) ? world.rooms : [];
+  if (!rooms.length) return;
+  const S = TILE_SIZE;
+  ctx.save();
+  rooms.forEach((room) => {
+    const def = getRoomTypeDef(room.type);
+    if (!def) return;
+    const tiles = getRoomTiles(room);
+    ctx.fillStyle = def.fillColor;
+    tiles.forEach(([tx, ty]) => {
+      ctx.fillRect(tx * S, ty * S, S, S);
+    });
+    const rx = room.x1 * S + 3;
+    const ry = room.y1 * S + 3;
+    const rw = (room.x2 - room.x1 + 1) * S - 6;
+    const rh = (room.y2 - room.y1 + 1) * S - 6;
+    ctx.strokeStyle = def.borderColor;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.setLineDash([]);
+    ctx.font = 'bold 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = def.textColor;
+    ctx.fillText(`${room.id} · ${def.name}`, rx + 5, ry + 4);
+  });
+  ctx.restore();
+}
+
+function drawDeploymentOverlay(ctx, world, deployment, deploymentSectors, tick) {
+  const S = TILE_SIZE;
+  const sectors = Array.isArray(deploymentSectors) ? deploymentSectors : [];
+  ctx.save();
+  ctx.fillStyle = 'rgba(26, 36, 46, 0.42)';
+  ctx.fillRect(0, 0, GRID_W * S, GRID_H * S);
+
+  sectors.forEach((sector) => {
+    const entry = deployment?.[sector.id] || { agents: 0, mtf: 0 };
+    const total = (entry.agents || 0) + (entry.mtf || 0);
+    const b = sector.bounds;
+    const x = b.x1 * S + 3;
+    const y = b.y1 * S + 3;
+    const w = (b.x2 - b.x1 + 1) * S - 6;
+    const h = (b.y2 - b.y1 + 1) * S - 6;
+    const isRoom = sector.kind === 'room';
+    const isAirlock = sector.kind === 'airlock';
+
+    ctx.fillStyle = total > 0
+      ? (isAirlock ? 'rgba(184, 72, 54, 0.24)' : 'rgba(68, 152, 114, 0.24)')
+      : (isRoom ? 'rgba(94, 128, 178, 0.16)' : 'rgba(220, 210, 188, 0.08)');
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = total > 0
+      ? (isAirlock ? '#e67862' : '#74e0b0')
+      : (isAirlock ? '#d9a441' : '#8fb3d4');
+    ctx.lineWidth = total > 0 ? 2.4 : 1.5;
+    ctx.setLineDash(total > 0 ? [] : [6, 4]);
+    ctx.strokeRect(x, y, w, h);
+    ctx.setLineDash([]);
+
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const badgeText = `${sector.label} | 特工 ${entry.agents || 0} · MTF ${entry.mtf || 0}`;
+    ctx.font = 'bold 10px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(badgeText).width + 16;
+    ctx.fillStyle = total > 0 ? 'rgba(22, 34, 30, 0.92)' : 'rgba(26, 32, 42, 0.86)';
+    ctx.fillRect(cx - tw / 2, cy - 11, tw, 22);
+    ctx.strokeStyle = total > 0 ? '#74e0b0' : 'rgba(218, 206, 182, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cx - tw / 2, cy - 11, tw, 22);
+    ctx.fillStyle = total > 0 ? '#e8fff3' : '#f0e7d5';
+    ctx.fillText(badgeText, cx, cy);
+  });
+  ctx.restore();
+}
+
 function drawUtilitiesOverlay(ctx, world, tick) {
   const S = TILE_SIZE;
   // Crisp Prison-Architect indigo blueprint wash
@@ -619,6 +763,7 @@ function drawUtilitiesOverlay(ctx, world, tick) {
   ctx.fillRect(0, 0, GRID_W * S, GRID_H * S);
 
   // Draw Power Cables network with animated current flow!
+  const overloaded = Boolean(world.powerSummary?.overloaded);
   ctx.save();
   ctx.lineCap = 'round';
   for (let y = 0; y < GRID_H; y++) {
@@ -627,7 +772,7 @@ function drawUtilitiesOverlay(ctx, world, tick) {
       const cx = (x + 0.5) * S;
       const cy = (y + 0.5) * S;
       const isPwr = Boolean(world.powered[y][x]);
-      const col = isPwr ? '#f5c74c' : '#6c7788';
+      const col = isPwr ? '#f5c74c' : overloaded ? (tick % 6 < 3 ? '#ff5a52' : '#9c302c') : '#6c7788';
 
       ctx.strokeStyle = col;
       ctx.lineWidth = isPwr ? 4.5 : 3;
@@ -648,6 +793,22 @@ function drawUtilitiesOverlay(ctx, world, tick) {
       ctx.arc(cx, cy, isPwr ? 3.5 : 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+  // Draw live load/capacity gauge above intact generators
+  const pwr = world.powerSummary;
+  if (pwr && pwr.totalCapacity > 0) {
+    world.objects.filter((o) => o.type === 'generator' && !o.damaged).forEach((gen) => {
+      const gx = (gen.tx + 0.5) * S;
+      const gy = (gen.ty - 0.55) * S;
+      const label = `负荷 ${pwr.totalLoad}/${pwr.totalCapacity}${pwr.overloaded ? ' 过载!' : ''}`;
+      ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = pwr.overloaded ? 'rgba(130, 26, 26, 0.94)' : 'rgba(20, 34, 52, 0.9)';
+      ctx.fillRect(gx - w / 2, gy - 9, w, 16);
+      ctx.fillStyle = pwr.overloaded ? '#ffd6d4' : '#f5d26b';
+      ctx.fillText(label, gx, gy + 2);
+    });
   }
   ctx.restore();
 }
@@ -1263,6 +1424,9 @@ export function renderSiteCanvas(canvas, {
   fxList,
   utilitiesView,
   surveillanceView = false,
+  deploymentView = false,
+  deployment = {},
+  deploymentSectors = [],
   patrolDraft = [],
   constructionJobs = [],
   activeTool,
@@ -1301,6 +1465,7 @@ export function renderSiteCanvas(canvas, {
 
   // 1. Tiles, Containment Cell Stencils & 3D Extruded Concrete Walls
   drawCachedTerrain(ctx, world, tick);
+  drawFunctionalRooms(ctx, world);
 
   // 2. Highlight empty containment cells when placing a newly unpacked anomaly!
   if (pendingAnomaly) {
@@ -1327,9 +1492,12 @@ export function renderSiteCanvas(canvas, {
     drawUtilitiesOverlay(ctx, world, tick);
   }
 
-  // 5. Optional surveillance comparison and patrol planning underlay.
+  // 5. Optional surveillance comparison, deployment sectors and patrol planning underlay.
   if (surveillanceView) {
     drawSurveillanceOverlay(ctx, world, staff);
+  }
+  if (deploymentView) {
+    drawDeploymentOverlay(ctx, world, deployment, deploymentSectors, tick);
   }
   drawPatrolRoutes(ctx, staff, patrolDraft);
 
