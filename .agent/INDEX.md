@@ -1,6 +1,6 @@
 # PROJECT INDEX
 
-> Synced to v0.18.0. Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
+> Synced to v0.18.1. Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
 
 ## Active Entry & Runtime
 
@@ -39,7 +39,7 @@
 - `data.js` — Active anomaly catalog: `INITIAL_ANOMALIES` + `PACK_POOL` = **10 active** entries; also shared weather/realm/protocol data.
 - `registries/packs-registry.js` — Active anomaly catalog export (`ALL_ANOMALIES`, deliberately excludes dormant originals).
 - `registries/original-anomalies-registry.js` — **6 dormant originals**, preserved outside active acquisition/Codex. `original-pixel-art.js` retains their procedural art.
-- Active app registries: `rooms-registry.js`, `events-registry.js`, `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `meta-ui-registry.js`, `containment-registry.js`, `anomaly-art-registry.js`.
+- Active app registries: `toolbar-registry.js`, `rooms-registry.js`, `events-registry.js`, `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `meta-ui-registry.js`, `containment-registry.js`, `anomaly-art-registry.js`.
 - Shared presentation JS: `card.js`, `pixel-art.js`, `audio.js`, `sigils.js`, `data.js` (`pack.js` remains unused/dormant).
 - Art rules: Style A, procedural Canvas/SVG only, 0 external images and 0 emoji; `.archival-card .card-face` remains the inline-size query container.
 
@@ -50,8 +50,8 @@
 ## Permanent Tests
 
 - `anomaly-research.test.mjs` (5), `economy-transactions.test.mjs` (4), `goi-events.test.mjs` (7), `grants-intake.test.mjs` (2), `meta-store.test.mjs` (2), `power-grid.test.mjs` (3), `recipes-registry.test.mjs` (4).
-- `rooms-deployment.test.mjs` (3), `save-game.test.mjs` (3), `server.test.mjs` (5), `simulation-clock.test.mjs` (3), `staff-rules.test.mjs` (3), `topology-cache.test.mjs` (5), `world-topology.test.mjs` (7).
-- Total: **57 checks / 14 files**. Current verification: 57 passed, 0 failed; all 47 JS/MJS files pass `node --check`.
+- `rooms-deployment.test.mjs` (3), `save-game.test.mjs` (3), `server.test.mjs` (5), `simulation-clock.test.mjs` (3), `staff-rules.test.mjs` (3), `toolbar-registry.test.mjs` (2), `topology-cache.test.mjs` (5), `world-topology.test.mjs` (7).
+- Total: **59 checks / 15 files**.
 
 ## Agent Context
 

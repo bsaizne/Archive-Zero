@@ -6,18 +6,18 @@ ARCHIVE ZERO (`archive-zero-demo`, codename `SITE-09 ARCHITECT`) — a zero-depe
 
 ## Current Phase
 
-v0.18.0 SITE-09 ARCHITECT Prison Architect Core Framework Complete (multi-room zoning, power load & capacitor trips, Deployment `[D]` & staff autonomy, O5 Grants & Voluntary Intake, Site Danger Thermometer, and dormant pack modal cleanup).
+v0.18.1 SITE-09 ARCHITECT Prison Architect Core Framework & 3-Level Toolbar Complete (56×36 map with 3 GoI raid airlocks, multi-room zoning, power load & capacitors, Deployment `[D]` & staff autonomy, O5 Grants & Voluntary Intake, Danger Thermometer, and 3-level categorized build/facility toolbar).
 
 ## Current Task
 
-Completed v0.18.0 PA core framework overhaul: created DOM-free `rooms-registry.js`, `power-grid.js`, `deployment.js`, and `grants-intake.js`, wired multi-room zoning, capacitor/research/armory objects, power overload trips, `[D]` deployment overlay, autonomous staff scheduling, 3-tab Command Desk (`电报调度 / O5 拨款 / 自主接收`), HUD power/danger readouts, and removed dead foil-pack modals. Verified with 47/47 `node --check`, 57/57 permanent `node:test` checks, 0-emoji check, and live Chrome CDP regression (0 console errors or overflow). Ready to push to GitHub.
+Completed v0.18.1 3-level toolbar refactor (`js/registries/toolbar-registry.js`, `index.html`, `js/pa-app.js`, `css/pa.css`, `tests/toolbar-registry.test.mjs`), splitting `建造` / `设施` / `编制` / `协议` into compact subcategory tabs with inline tool hints and scoped view auto-toggles. Verified with `node --check` and `node --test tests/toolbar-registry.test.mjs` (full/CDP suites skipped per user instruction). Ready for clean session handoff.
 
 ## Completed
 
-- **v0.18.0 PA Core Framework Complete**: Added 5 functional room types, capacitor power load/overload grid, Deployment `[D]` & staff autonomy (auto-intercept, auto-fieldwork, manned Security/Research, Armory auto-equip), O5 Grants + Voluntary Intake tabs, Site Danger Thermometer, and 8 new tests (57 total).
+- **v0.18.1 Three-Level Bottom Toolbar**: Extracted `js/registries/toolbar-registry.js`, split Build/Facilities/Staff into subcategories (`结构墙地 / 门禁闸口 / 房间划区`, `电力管网 / 收容与安保 / 站点设备`, `人员征召 / 执勤调度`), added inline tool hints and click-to-collapse; 59 total permanent tests.
+- **v0.18.0 PA Core Framework Complete**: Added 5 functional room types, capacitor power load/overload grid, Deployment `[D]` & staff autonomy, O5 Grants + Voluntary Intake tabs, Site Danger Thermometer, and removed dormant pack modals.
 - **v0.17.0 Expanded 56×36 Map, Raid Airlocks & Legacy Cleanup**: Upgraded SITE-09 to `56×36` with South/West/East GoI raid airlocks, removed 13 archived legacy prototype files, and tightened `server.mjs`.
 - **v0.16.0 GoI Periodic Events & Raids**: Added Chaos Insurgency raids, Blood Moon resonance, GOC repeat-inspection ultimatums, Black Market fallout, and GoI intel strip.
-- **v0.15.8 Foundation Hardening Complete**: Closed atomic economy/save/topology/rendering/accessibility scope.
 - Locked Style A mineral-archival palette, 0 external images, 0 emojis, procedural canvas art, `1:2` archival cards, and dormant 6 original anomalies.
 
 ## Current Problem
@@ -39,8 +39,8 @@ Completed v0.18.0 PA core framework overhaul: created DOM-free `rooms-registry.j
 
 ## Next Actions
 
-1. Push v0.18.0 to GitHub (`origin/main`).
-2. Core gameplay framework is now complete; ready to either expand content (awaken 6 dormant originals → 25+ anomalies / 30+ recipes / distinct top-down animations) or finish optional engineering items (PWA/LAN server, permanent CDP smoke test, further `pa-app.js` UI/sim splitting).
+1. Core Prison Architect × SCP gameplay framework and 3-level toolbar are complete and pushed to `origin/main`.
+2. Next major phase (when resumed): awaken the 6 dormant original anomalies and expand content (25+ anomalies / 30+ recipes / distinct top-down animations), OR finish optional engineering items (`pa-app.js` split, PWA/LAN server).
 
 ## Important Constraints
 
@@ -55,4 +55,4 @@ Completed v0.18.0 PA core framework overhaul: created DOM-free `rooms-registry.j
 
 ## Last Updated
 
-2026-12-03 23:33
+2026-12-04 00:12

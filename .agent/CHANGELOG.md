@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-04
+
+### v0.18.1 Three-Level Bottom Toolbar Taxonomy (Category → Subcategory → Tool)
+- **Declarative Toolbar Registry (`js/registries/toolbar-registry.js`)**: Extracted bottom build/facility/staff/protocol menus into a pure 3-level hierarchy: `选择` / `建造`（结构墙地、门禁闸口、房间划区） / `设施`（电力管网、收容与安保、站点设备） / `编制`（人员征召、执勤调度） / `协议`（战术消耗）.
+- **Compact UI & Interaction (`index.html`, `js/pa-app.js`, `css/pa.css`)**: Added subcategory tabs (`.pa-subcat-bar`) with item counts, color-coded room-zone dots, inline active-tool description strip (`.pa-tool-hint`), per-category subcategory memory, click-to-collapse on active category, and scoped auto-Utilities view (`设施 → 电力管网` only).
+- **Verification**: Added `tests/toolbar-registry.test.mjs` (2 checks, 59 total permanent tests); passed `node --check` and `node --test tests/toolbar-registry.test.mjs`.
+
 ## 2026-12-03
 
 ### v0.18.0 Prison Architect Core Framework (Multi-Room Zoning, Power Load, Deployment [D], Autonomy, O5 Grants & Voluntary Intake)

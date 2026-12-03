@@ -37,6 +37,12 @@ import {
   evaluateRoomStatus,
 } from './registries/rooms-registry.js';
 import {
+  getCategoryDef,
+  getSubcategoryDef,
+  getToolsForSubcategory,
+  createInitialSubcategoryState,
+} from './registries/toolbar-registry.js';
+import {
   getDeploymentSectors,
   createInitialDeployment,
   normalizeDeployment,
@@ -212,6 +218,7 @@ const state = {
   grantCheckAccum: 0,
   patrolDraft: [],
   activeCategory: 'select',
+  activeSubcategoryByCat: createInitialSubcategoryState(),
   activeTool: 'select',
   hoverTile: null,
   selectedStaffId: null,
@@ -973,59 +980,40 @@ function renderContextPill() {
   }
 }
 
-const SUBTOOLS_BY_CAT = {
-  select: [],
-  build: [
-    { id: 'wall',          label: '混凝土墙',   cost: 10, desc: '建造厚墙围合新收容室或防线' },
-    { id: 'demolish',      label: '开挖/拆墙',  cost: 5,  desc: '开挖基岩或拆除墙体铺为混凝土地板' },
-    { id: 'isolation',     label: '铅壁隔离地', cost: 20, desc: '铺设防模因双层铅壁隔离地板' },
-    { id: 'door_std',      label: '普通安保门', cost: 25, desc: '安装普通滑轨门（90 HP）' },
-    { id: 'door_blast',    label: '重型防爆门', cost: 60, desc: '安装重型防爆门（260 HP，支持紧急封锁）' },
-    { id: 'door_remote',   label: '远程电控闸', cost: 90, desc: '通电防爆闸（380 HP，耗电 15，断电会失锁）' },
-    { id: 'zone_cell',     label: '划定收容室', cost: 0,  desc: '点击任意带门封闭房间划定为新收容室' },
-    { id: 'zone_power',    label: '划定发电室', cost: 0,  desc: '划定发电室以布置发电机与电网电容' },
-    { id: 'zone_security', label: '划定安保室', cost: 0,  desc: '划定安保值班室，坐岗监控台后开启全站自动响应' },
-    { id: 'zone_research', label: '划定研究室', cost: 0,  desc: '划定研究分析室，坐岗研究终端持续产出领域洞察' },
-    { id: 'zone_medical',  label: '划定休养室', cost: 0,  desc: '划定心理休养室，室内病床 SAN 恢复速度 +30%' },
-    { id: 'zone_armory',   label: '划定军械室', cost: 0,  desc: '划定军械整备室，自动为驻守与空闲外勤配发库存 E.G.O' },
-  ],
-  objects: [
-    { id: 'cable',             label: '供电电缆',     cost: 5,   desc: '铺设电缆将发电机电力送往防爆闸、电容与功能设施' },
-    { id: 'obj_generator',     label: '站点主发电机', cost: 120, desc: '提供 +100 供电容量，为相连电网供电' },
-    { id: 'obj_capacitor',     label: '电网电容 +45', cost: 55,  desc: '接入电网后扩容 +45 供电容量，防止过载跳闸' },
-    { id: 'obj_sra',           label: '斯克兰顿锚',   cost: 75,  reqTech: 'R1', desc: 'R=5.8格休谟稳态力场（需供电 25）' },
-    { id: 'obj_faraday',       label: '法拉第屏蔽笼', cost: 70,  reqTech: 'M1', desc: 'R=5.2格模因屏蔽场（需供电 25）' },
-    { id: 'obj_bed',           label: '心理休养床',   cost: 80,  desc: '供低 SAN 特工自动躺下快速回理智（休养室内 +30%）' },
-    { id: 'obj_camera',        label: 'CCTV 摄像头',  cost: 45,  desc: '通电监控覆盖区（耗电 10），覆盖区镇压战力提升' },
-    { id: 'obj_security',      label: '安保监控台',   cost: 90,  reqTech: 'C1', desc: '通电（耗电 20）且有人坐岗时扩展监控范围、+30% 镇压并自动出警' },
-    { id: 'obj_research_desk', label: '研究分析终端', cost: 85,  desc: '放置于研究室内通电（耗电 20），特工坐岗持续产出领域洞察' },
-    { id: 'obj_armory_rack',   label: '军械装备架',   cost: 75,  desc: '放置于军械室内，自动为未装备的特工/MTF 配发库存 E.G.O' },
-  ],
-  staff: [
-    { id: 'hire_engineer', label: '站点工程师 ×1', cost: 70, desc: '自动领取施工队列，寻路到场并完成墙门、管网与设施施工' },
-    { id: 'hire_dclass', label: 'D 级人员 ×1', cost: 25, desc: '廉价外勤，从入口大厅步入站点' },
-    { id: 'hire_agent',  label: '站点特工 ×1', cost: 95, reqTech: 'C1', desc: '专业收容员，可巡检、穿戴 E.G.O 与镇压' },
-    { id: 'hire_mtf',    label: 'MTF 九尾狐',  cost: 165, reqTech: 'C3', desc: '重装机动特遣队，无惧高危镇压' },
-    { id: 'patrol',      label: '巡逻路线',    cost: 0,   desc: '点击 2–8 个可达路径点，完成后指派特工或 MTF 循环巡逻' },
-  ],
-  protocols: [
-    { id: 'use_amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', isInv: 'amnestics', desc: '点异常回稳+1 / 点特工满SAN / 点突破压制+55%' },
-    { id: 'use_mnestics',  label: 'W级显影脉冲',   cost: 65, reqTech: 'M2', isInv: 'mnestics',  desc: '点地图任意处发射全站青色显影声呐波，照出隐身逆模因' },
-    { id: 'use_ego',       label: '穿戴 E.G.O',    cost: 0,  reqTech: 'C2', isInv: 'egos',      desc: '点击地图上的站点特工为其穿戴已提取的 E.G.O 武装' },
-  ],
-};
+function pickDefaultToolForSubcategory(sub) {
+  if (!sub || !sub.tools.length) return 'select';
+  const selectable = sub.tools.find((t) => !t.action && (!t.reqTech || state.unlockedTechs.has(t.reqTech) || (t.isInv && ((t.isInv === 'egos' ? state.inventory.egos.length : state.inventory[t.isInv]) || 0) > 0)));
+  return selectable ? selectable.id : 'select';
+}
 
-function setCategory(cat) {
+function setSubcategory(cat, subId) {
+  const sub = getSubcategoryDef(cat, subId);
+  if (!sub) return;
+  state.activeSubcategoryByCat[cat] = sub.id;
+  state.activeTool = pickDefaultToolForSubcategory(sub);
+  if (sub.autoUtilities && !state.utilitiesView) {
+    state.utilitiesView = true;
+  }
+  const activeToolDef = sub.tools.find((t) => t.id === state.activeTool);
+  if (activeToolDef?.autoSurveillance) state.surveillanceView = true;
+  $('siteCanvas')?.classList.toggle('is-tool', state.activeTool !== 'select');
+  updateHUD();
+}
+
+function setCategory(cat, subId = null, { toggleCollapse = false } = {}) {
+  if (toggleCollapse && cat !== 'select' && state.activeCategory === cat) {
+    cat = 'select';
+  }
   state.activeCategory = cat;
   document.querySelectorAll('.pa-cat-btn').forEach((b) => b.classList.toggle('active', b.dataset.cat === cat));
-  const tools = SUBTOOLS_BY_CAT[cat] || [];
-  if (cat === 'select' || tools.length === 0) {
+  const sub = getSubcategoryDef(cat, subId || state.activeSubcategoryByCat[cat]);
+  if (cat === 'select' || !sub) {
     state.activeTool = 'select';
     state.patrolDraft = [];
   } else {
-    state.activeTool = tools[0].id;
-    // Auto-enable Utilities view when selecting cable or generator for effortless Prison-Architect wiring!
-    if (cat === 'objects' && !state.utilitiesView) {
+    state.activeSubcategoryByCat[cat] = sub.id;
+    state.activeTool = pickDefaultToolForSubcategory(sub);
+    if (sub.autoUtilities && !state.utilitiesView) {
       state.utilitiesView = true;
     }
   }
@@ -1037,47 +1025,87 @@ function setCategory(cat) {
 function renderSubbar() {
   const bar = $('paSubbar');
   if (!bar) return;
-  const tools = SUBTOOLS_BY_CAT[state.activeCategory] || [];
-  if (tools.length === 0) {
+  const cat = getCategoryDef(state.activeCategory);
+  if (!cat || cat.subcategories.length === 0) {
     bar.classList.remove('open');
     bar.innerHTML = '';
     return;
   }
+  const activeSub = getSubcategoryDef(cat.id, state.activeSubcategoryByCat[cat.id]);
+  const tools = getToolsForSubcategory(cat.id, activeSub?.id);
+  if (!activeSub || tools.length === 0) {
+    bar.classList.remove('open');
+    bar.innerHTML = '';
+    return;
+  }
+
   bar.classList.add('open');
-  bar.innerHTML = tools
-    .map((t) => {
-      const invCount = t.isInv === 'egos'
-        ? state.inventory.egos.length
-        : t.isInv
-          ? (state.inventory[t.isInv] || 0)
-          : 0;
-      const techOk = !t.reqTech || state.unlockedTechs.has(t.reqTech) || invCount > 0;
-      const active = state.activeTool === t.id;
-      const costText = invCount > 0
-        ? `库存 ×${invCount}`
-        : !techOk
-          ? `锁 ${t.reqTech}`
+  const subTabsHtml = cat.subcategories.length > 1
+    ? `<div class="pa-subcat-bar" role="tablist" aria-label="${cat.label}子类">${cat.subcategories.map((sub) => {
+      const isAct = sub.id === activeSub.id;
+      return `<button class="pa-subcat-btn ${isAct ? 'active' : ''}" data-subcat="${sub.id}" role="tab" aria-selected="${isAct ? 'true' : 'false'}" type="button">${sub.label}<span>${sub.tools.length}</span></button>`;
+    }).join('')}</div>`
+    : '';
+
+  const toolsHtml = tools.map((t) => {
+    const invCount = t.isInv === 'egos'
+      ? state.inventory.egos.length
+      : t.isInv
+        ? (state.inventory[t.isInv] || 0)
+        : 0;
+    const techOk = !t.reqTech || state.unlockedTechs.has(t.reqTech) || invCount > 0;
+    const isDeployToggle = t.action === 'deployment';
+    const active = isDeployToggle ? state.deploymentView : state.activeTool === t.id;
+    const costText = invCount > 0
+      ? `库存 ×${invCount}`
+      : !techOk
+        ? `锁 ${t.reqTech}`
+        : isDeployToggle
+          ? (state.deploymentView ? '开启中' : '切换')
           : t.cost > 0
             ? `₵${t.cost}`
             : '免费';
-      return `
-        <button class="pa-tool-btn ${active ? 'active' : ''}" data-tool="${t.id}" title="${t.desc}" ${!techOk ? 'disabled' : ''}>
-          <span>${t.label}</span>
-          <span class="pa-tool-cost">${costText}</span>
-        </button>
-      `;
-    })
-    .join('');
+    const dotHtml = t.dot ? `<i class="pa-tool-dot" style="background:${t.dot}" aria-hidden="true"></i>` : '';
+    return `
+      <button class="pa-tool-btn ${active ? 'active' : ''}" data-tool="${t.id}" title="${t.desc}" type="button" ${!techOk ? 'disabled' : ''}>
+        ${dotHtml}<span>${t.label}</span>
+        <span class="pa-tool-cost">${costText}</span>
+      </button>
+    `;
+  }).join('');
+
+  const selectedTool = tools.find((t) => t.id === state.activeTool) || tools[0];
+  const hintHtml = selectedTool
+    ? `<div class="pa-tool-hint"><strong>${selectedTool.label}</strong><span>${selectedTool.desc}</span></div>`
+    : '';
+
+  bar.innerHTML = `${subTabsHtml}<div class="pa-tool-row">${toolsHtml}</div>${hintHtml}`;
+
+  bar.querySelectorAll('[data-subcat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playClick();
+      setSubcategory(cat.id, btn.dataset.subcat);
+    });
+  });
 
   bar.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tid = btn.dataset.tool;
-      if (tid.startsWith('hire_')) {
+      const toolDef = tools.find((t) => t.id === tid);
+      if (toolDef?.action === 'hire' || tid.startsWith('hire_')) {
         hirePersonnelFromEntrance(tid);
         return;
       }
+      if (toolDef?.action === 'deployment') {
+        state.deploymentView = !state.deploymentView;
+        if (state.deploymentView) state.activeTool = 'select';
+        sound.playClick();
+        updateHUD();
+        return;
+      }
+      state.deploymentView = false;
       state.activeTool = tid;
-      if (tid === 'obj_camera' || tid === 'obj_security') state.surveillanceView = true;
+      if (toolDef?.autoSurveillance) state.surveillanceView = true;
       $('siteCanvas')?.classList.toggle('is-tool', state.activeTool !== 'select');
       sound.playClick();
       updateHUD();
@@ -4264,10 +4292,10 @@ function hydrateIcons() {
   if ($('btnOpenCodex')) $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆 <strong id="codexCount">${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}</strong>`;
   if ($('btnNextCycleNow')) $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算`;
   if ($('catSelect')) $('catSelect').innerHTML = `${sigil('center')} 选择`;
-  if ($('catBuild')) $('catBuild').innerHTML = `${sigil('bulkhead')} 建造墙门`;
-  if ($('catObjects')) $('catObjects').innerHTML = `${sigil('energy')} 设施管网`;
-  if ($('catStaff')) $('catStaff').innerHTML = `${sigil('personnel')} 编制征召`;
-  if ($('catProtocols')) $('catProtocols').innerHTML = `${sigil('protocol')} 战术协议`;
+  if ($('catBuild')) $('catBuild').innerHTML = `${sigil('bulkhead')} 建造`;
+  if ($('catObjects')) $('catObjects').innerHTML = `${sigil('energy')} 设施`;
+  if ($('catStaff')) $('catStaff').innerHTML = `${sigil('personnel')} 编制`;
+  if ($('catProtocols')) $('catProtocols').innerHTML = `${sigil('protocol')} 协议`;
   if ($('btnUtilities')) $('btnUtilities').innerHTML = `${sigil('energy')} 管网 [U]`;
   if ($('btnSurveillance')) $('btnSurveillance').innerHTML = `${sigil('center')} 监控 [V]`;
   if ($('btnDeployment')) $('btnDeployment').innerHTML = `${sigil('personnel')} 部署 [D]`;
@@ -4366,9 +4394,12 @@ function bindEvents() {
   $('btnZoomOut')?.addEventListener('click', () => { zoomCamera(0.87); sound.playClick(); });
   $('btnZoomCenter')?.addEventListener('click', () => { fitCameraToSite(); sound.playClick(); });
 
-  // Category Tabs
+  // Category Tabs (clicking active category again collapses back to Select)
   document.querySelectorAll('.pa-cat-btn').forEach((btn) => {
-    btn.addEventListener('click', () => { sound.playClick(); setCategory(btn.dataset.cat); });
+    btn.addEventListener('click', () => {
+      sound.playClick();
+      setCategory(btn.dataset.cat, null, { toggleCollapse: true });
+    });
   });
 
   // Utilities & Master Lockdown Switches
