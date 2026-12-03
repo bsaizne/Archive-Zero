@@ -105,10 +105,10 @@ function makeChamber(floorCode, idx, doorX, wingSide, doorMaxHp = 100) {
 function createInitialFloors() {
   const firstAnom = structuredClone(INITIAL_ANOMALIES[0]);
   const b1Chambers = [
-    makeChamber('B1', 0, 11, 'left', 100),
-    makeChamber('B1', 1, 30, 'left', 100),
-    makeChamber('B1', 2, 70, 'right', 100),
-    makeChamber('B1', 3, 89, 'right', 100),
+    makeChamber('B1', 0, 12, 'left', 100),
+    makeChamber('B1', 1, 35, 'left', 100),
+    makeChamber('B1', 2, 65, 'right', 100),
+    makeChamber('B1', 3, 88, 'right', 100),
   ];
   b1Chambers[0].anomaly = {
     code: firstAnom.code,
@@ -173,10 +173,10 @@ function createInitialFloors() {
         right: null,
       },
       chambers: [
-        makeChamber('B2', 0, 11, 'left', 120),
-        makeChamber('B2', 1, 30, 'left', 120),
-        makeChamber('B2', 2, 70, 'right', 120),
-        makeChamber('B2', 3, 89, 'right', 120),
+        makeChamber('B2', 0, 12, 'left', 120),
+        makeChamber('B2', 1, 35, 'left', 120),
+        makeChamber('B2', 2, 65, 'right', 120),
+        makeChamber('B2', 3, 88, 'right', 120),
       ],
     },
     {
@@ -198,10 +198,10 @@ function createInitialFloors() {
         right: null,
       },
       chambers: [
-        makeChamber('B3', 0, 11, 'left', 160),
-        makeChamber('B3', 1, 30, 'left', 160),
-        makeChamber('B3', 2, 70, 'right', 160),
-        makeChamber('B3', 3, 89, 'right', 160),
+        makeChamber('B3', 0, 12, 'left', 160),
+        makeChamber('B3', 1, 35, 'left', 160),
+        makeChamber('B3', 2, 65, 'right', 160),
+        makeChamber('B3', 3, 88, 'right', 160),
       ],
     },
   ];
@@ -591,6 +591,14 @@ function tryRestoreSiteSave() {
     state.breachesSuppressedThisRun = Number(saved.breachesSuppressedThisRun || 0);
     state.shelfStock = saved.shelfStock && typeof saved.shelfStock === 'object' ? saved.shelfStock : {};
     state.floors = saved.floors;
+    const alignedDoors = [12, 35, 65, 88];
+    state.floors.forEach((f) => {
+      if (Array.isArray(f.chambers)) {
+        f.chambers.forEach((ch, idx) => {
+          if (alignedDoors[idx] !== undefined) ch.doorX = alignedDoors[idx];
+        });
+      }
+    });
     state.staff = Array.isArray(saved.staff) ? saved.staff : createInitialStaff();
     state.hand = Array.isArray(saved.hand) ? saved.hand : [];
     state.breaches = Array.isArray(saved.breaches) ? saved.breaches : [];
@@ -1390,8 +1398,8 @@ function isPathBlockedByBulkhead(floor, x1, x2) {
   if (!floor?.bulkheads) return false;
   const lo = Math.min(x1, x2);
   const hi = Math.max(x1, x2);
-  if (floor.bulkheads.left.closed && !floor.bulkheads.left.broken && lo < 41 && hi > 41) return 'left';
-  if (floor.bulkheads.right.closed && !floor.bulkheads.right.broken && lo < 59 && hi > 59) return 'right';
+  if (floor.bulkheads.left.closed && !floor.bulkheads.left.broken && lo < 43.5 && hi > 43.5) return 'left';
+  if (floor.bulkheads.right.closed && !floor.bulkheads.right.broken && lo < 56.5 && hi > 56.5) return 'right';
   return false;
 }
 
@@ -1882,7 +1890,7 @@ function stepBreaches(simDt) {
       gate.hp = Math.max(0, gate.hp - gateDps * simDt);
       if (b.bashSparkCd <= 0) {
         b.bashSparkCd = 0.55;
-        pushCorridorFx(floor.code, { type: 'sparks', x: hitGateKey === 'left' ? 41 : 59, duration: 380 });
+        pushCorridorFx(floor.code, { type: 'sparks', x: hitGateKey === 'left' ? 43.5 : 56.5, duration: 380 });
       }
       if (gate.hp <= 0) {
         gate.broken = true;
@@ -2306,6 +2314,7 @@ function renderBuilding() {
         (state.selectedStaffId && !ad.breached),
       );
 
+      cell.dataset.tier = ad.tier || 'ZAYIN';
       cell.className = [
         'chamber-cell',
         ad.breached ? 'is-breached' : '',
@@ -2430,11 +2439,11 @@ function renderBuilding() {
       }
 
       // Click near Left/Right Bulkhead Gate -> direct physical toggle!
-      if (Math.abs(pctX - 41) < 3.5) {
+      if (Math.abs(pctX - 43.5) < 3.5) {
         toggleBulkheadGate(floor.code, 'left');
         return;
       }
-      if (Math.abs(pctX - 59) < 3.5) {
+      if (Math.abs(pctX - 56.5) < 3.5) {
         toggleBulkheadGate(floor.code, 'right');
         return;
       }

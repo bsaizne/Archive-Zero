@@ -207,11 +207,11 @@ function drawCorridorArchitecture(ctx, W, H, floor, elevatorState, tick, hasFloo
     ctx.fillText(`SEALED ${Math.ceil(floor.elevatorLockLeft)}s`, shaftX, H / 2 + 3);
   }
 
-  // Corridor Bulkhead Blast Gates (Level 2 Lockdown: x=41% left, x=59% right)
+  // Corridor Bulkhead Blast Gates (Level 2 Lockdown: x=43.5% left, x=56.5% right)
   if (floor.bulkheads) {
     [
-      { key: 'left', pct: 41 },
-      { key: 'right', pct: 59 },
+      { key: 'left', pct: 43.5 },
+      { key: 'right', pct: 56.5 },
     ].forEach(({ key, pct }) => {
       const gate = floor.bulkheads[key];
       if (!gate) return;

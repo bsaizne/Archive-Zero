@@ -65,26 +65,27 @@ body.site-mode .hud-bar {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 12px 10px;
+  padding: 4px 14px 8px;
   -webkit-overflow-scrolling: touch;
 }
 
 .site-building {
   position: relative;
-  max-width: 1244px;
+  max-width: 1200px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-/* Floor Container — Risograph Blueprint Section */
+/* Floor Container — Lobotomy-Style Spacious Underground Department Section */
 .site-floor {
   position: relative;
-  border-radius: 12px;
-  border: 1.5px solid rgba(47, 90, 140, 0.34);
-  background: rgba(251, 249, 244, 0.88);
-  box-shadow: 0 5px 16px rgba(34, 27, 37, 0.08);
+  border-radius: 10px;
+  border: 1.5px solid rgba(47, 90, 140, 0.36);
+  background:
+    linear-gradient(180deg, rgba(244, 240, 231, 0.92) 0%, rgba(235, 230, 219, 0.92) 100%);
+  box-shadow: 0 4px 14px rgba(34, 27, 37, 0.08);
   overflow: hidden;
   transition: border-color 0.25s, box-shadow 0.25s;
 }
@@ -97,18 +98,20 @@ body.site-mode .hud-bar {
 .site-floor.floor-isolated {
   border-style: double;
   border-width: 3px;
-  border-color: rgba(47, 90, 140, 0.48);
-  background: rgba(245, 248, 253, 0.9);
+  border-color: rgba(47, 90, 140, 0.5);
+  background:
+    linear-gradient(180deg, rgba(238, 243, 249, 0.94) 0%, rgba(228, 235, 245, 0.94) 100%);
 }
 
 .site-floor.floor-abyss {
-  border-color: rgba(107, 63, 192, 0.42);
-  background: rgba(246, 244, 252, 0.9);
+  border-color: rgba(107, 63, 192, 0.44);
+  background:
+    linear-gradient(180deg, rgba(241, 238, 248, 0.94) 0%, rgba(231, 226, 243, 0.94) 100%);
 }
 
 .site-floor.floor-alarm {
-  border-color: rgba(181, 50, 46, 0.82) !important;
-  box-shadow: 0 0 0 2px rgba(181, 50, 46, 0.22), 0 8px 22px rgba(181, 50, 46, 0.16);
+  border-color: rgba(181, 50, 46, 0.85) !important;
+  box-shadow: 0 0 0 2px rgba(181, 50, 46, 0.22), 0 6px 20px rgba(181, 50, 46, 0.16);
 }
 
 .site-floor.floor-elevator-locked {
@@ -117,24 +120,24 @@ body.site-mode .hud-bar {
 
 .site-floor.floor-locked-blueprint {
   border-style: dashed;
-  background: rgba(249, 246, 238, 0.62);
-  padding: 12px 16px;
+  background: rgba(249, 246, 238, 0.65);
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-/* Floor Header Strip */
+/* Floor Header Strip — Crisp & Compact */
 .floor-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px;
-  background: rgba(47, 90, 140, 0.065);
-  border-bottom: 1px dashed rgba(47, 90, 140, 0.24);
+  padding: 4px 10px;
+  background: rgba(34, 42, 56, 0.065);
+  border-bottom: 1px solid rgba(47, 90, 140, 0.2);
   flex-wrap: wrap;
 }
 
@@ -267,24 +270,24 @@ body.site-mode .hud-bar {
 }
 
 /* =========================================================
-   G0 SURFACE COMMAND & LOGISTICS DECK
+   G0 SURFACE COMMAND & LOGISTICS DECK (Sleek Compact Strip)
    ========================================================= */
 .g0-deck-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) 74px minmax(0, 1.45fr);
+  grid-template-columns: minmax(0, 1.25fr) 74px minmax(0, 1.55fr);
   gap: 8px;
-  padding: 7px 10px 6px;
+  padding: 5px 10px;
   align-items: stretch;
 }
 
 .g0-panel {
-  border-radius: 9px;
-  border: 1px solid rgba(34, 27, 37, 0.14);
+  border-radius: 8px;
+  border: 1px solid rgba(34, 27, 37, 0.13);
   background: rgba(255, 255, 255, 0.72);
-  padding: 6px 8px;
+  padding: 4px 7px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -293,7 +296,7 @@ body.site-mode .hud-bar {
   align-items: center;
   justify-content: space-between;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   color: var(--bronze);
   letter-spacing: 0.04em;
@@ -302,18 +305,18 @@ body.site-mode .hud-bar {
 .g0-pack-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 
 .g0-pack-btn {
   appearance: none;
   border: 1px solid rgba(34, 27, 37, 0.18);
-  border-radius: 7px;
+  border-radius: 6px;
   background: #fffdf8;
-  padding: 4px 5px;
+  padding: 3px 4px;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
   text-align: left;
   min-width: 0;
@@ -333,8 +336,8 @@ body.site-mode .hud-bar {
 }
 
 .g0-pack-btn canvas {
-  width: 26px;
-  height: 38px;
+  width: 22px;
+  height: 32px;
   flex-shrink: 0;
   border-radius: 2px;
 }
@@ -342,13 +345,13 @@ body.site-mode .hud-bar {
 .g0-pack-meta {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0px;
   min-width: 0;
   flex: 1;
 }
 
 .g0-pack-name {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   color: var(--ink);
   white-space: nowrap;
@@ -365,26 +368,26 @@ body.site-mode .hud-bar {
 
 .g0-pack-stock {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 7.5px;
   color: var(--blueprint-blue);
 }
 
 .g0-right-split {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  gap: 6px;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 5px;
   flex: 1;
 }
 
 .g0-rest-box {
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1.5px dashed rgba(47, 125, 100, 0.42);
   background: rgba(47, 125, 100, 0.06);
-  padding: 5px 6px;
+  padding: 4px 5px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
   text-align: center;
 }
@@ -403,24 +406,24 @@ body.site-mode .hud-bar {
 .g0-proc-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 3px;
 }
 
 .g0-proc-btn {
   appearance: none;
   border: 1px solid rgba(34, 27, 37, 0.18);
-  border-radius: 6px;
+  border-radius: 5px;
   background: #fffdf8;
   color: var(--ink);
-  padding: 3px 5px;
-  font-size: 9px;
+  padding: 2px 4px;
+  font-size: 8.5px;
   font-weight: 800;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 1px;
+  gap: 0px;
   min-width: 0;
   transition: border-color 0.14s, background 0.14s;
 }
@@ -493,42 +496,88 @@ body.site-mode .hud-bar {
 }
 
 /* =========================================================
-   CONTAINMENT CHAMBERS ROW (4 Cells + Central Elevator Shaft)
+   LOBOTOMY-STYLE COMPACT CONTAINMENT UNITS + SPACIOUS WALLS
    ========================================================= */
 .chambers-row {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 74px minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  padding: 7px 10px 6px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 82px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 12px 7px;
+  align-items: center;
+  background-image:
+    linear-gradient(to bottom, rgba(47, 90, 140, 0.065) 1px, transparent 1px),
+    linear-gradient(to right, rgba(47, 90, 140, 0.065) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Subtle architectural horizontal utility pipe running behind the compact containment units */
+.chambers-row::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(47, 90, 140, 0.18) 0 18px,
+    rgba(167, 119, 47, 0.18) 18px 26px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.chambers-row > * {
+  position: relative;
+  z-index: 1;
+}
+
+.chambers-row .shaft-pillar {
+  height: 100%;
+  min-height: 112px;
 }
 
 .chamber-cell {
   position: relative;
-  border-radius: 9px;
-  border: 1.5px solid rgba(47, 90, 140, 0.3);
-  background: var(--paper-pure);
-  padding: 5px;
+  justify-self: center;
+  width: 100%;
+  max-width: 196px;
+  border-radius: 7px;
+  border: 1.5px solid #2b3442;
+  border-top: 3.5px solid #486485;
+  background: #f8f5ec;
+  padding: 4px 5px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  box-shadow: 0 3px 10px rgba(34, 27, 37, 0.07);
+  gap: 3px;
+  box-shadow: 0 4px 10px rgba(24, 17, 34, 0.13);
   transition: transform 0.14s var(--ease), border-color 0.16s, box-shadow 0.16s;
   min-width: 0;
 }
 
+/* Lobotomy Risk-Level Top Accent Strips */
+.chamber-cell[data-tier="ZAYIN"] { border-top-color: #3d8c6e; }
+.chamber-cell[data-tier="TETH"]  { border-top-color: #2f6db8; }
+.chamber-cell[data-tier="HE"]    { border-top-color: #7d4cc9; }
+.chamber-cell[data-tier="WAW"]   { border-top-color: #cf8a1d; }
+.chamber-cell[data-tier="ALEPH"] { border-top-color: #b52b2b; }
+
 .chamber-cell:hover {
-  border-color: var(--gold);
-  box-shadow: 0 6px 14px rgba(34, 27, 37, 0.12);
+  transform: translateY(-1px);
+  box-shadow: 0 7px 15px rgba(24, 17, 34, 0.18);
 }
 
 .chamber-cell.is-empty {
-  border-style: dashed;
-  background: rgba(249, 246, 238, 0.56);
+  border: 1.5px dashed rgba(47, 90, 140, 0.32);
+  border-top: 1.5px dashed rgba(47, 90, 140, 0.32);
+  background: rgba(244, 240, 232, 0.62);
+  box-shadow: none;
   align-items: center;
   justify-content: center;
   text-align: center;
-  min-height: 126px;
+  min-height: 108px;
   color: var(--muted);
   cursor: default;
 }
@@ -537,19 +586,19 @@ body.site-mode .hud-bar {
   border-style: solid !important;
   border-color: var(--gold) !important;
   background: #fff9e8 !important;
-  box-shadow: 0 0 0 3px rgba(214, 164, 71, 0.45), 0 8px 18px rgba(167, 119, 47, 0.22) !important;
+  box-shadow: 0 0 0 3px rgba(214, 164, 71, 0.45), 0 6px 14px rgba(167, 119, 47, 0.22) !important;
   cursor: pointer !important;
 }
 
 .chamber-cell.is-low-stability {
-  border-color: rgba(181, 50, 46, 0.78);
-  box-shadow: 0 0 0 2px rgba(181, 50, 46, 0.2);
+  border-color: rgba(181, 50, 46, 0.85);
+  box-shadow: 0 0 0 2px rgba(181, 50, 46, 0.22);
 }
 
 .chamber-cell.is-breached {
   border-color: var(--stamp-red) !important;
   background: linear-gradient(180deg, #fff1f0, #f9dfdf);
-  box-shadow: 0 0 0 2.5px rgba(181, 50, 46, 0.36);
+  box-shadow: 0 0 0 2.5px rgba(181, 50, 46, 0.38);
 }
 
 .chamber-cell.is-memetic-glitch .ch-name {
@@ -567,14 +616,14 @@ body.site-mode .hud-bar {
   filter: grayscale(0.9);
 }
 
-/* Concrete Pixel Containment Monitor inside Chamber */
+/* Compact Crisp Concrete Pixel Monitor (Lobotomy Unit Proportion) */
 .ch-monitor {
   position: relative;
   width: 100%;
-  aspect-ratio: 96 / 46;
-  border-radius: 6px;
+  height: 62px;
+  border-radius: 4px;
   overflow: hidden;
-  border: 1.5px solid #1e1924;
+  border: 1.5px solid #1b1721;
   background: #1a1520;
   cursor: pointer;
 }
@@ -691,7 +740,7 @@ body.site-mode .hud-bar {
 }
 
 .ch-name {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   color: var(--ink);
   white-space: nowrap;
@@ -702,7 +751,7 @@ body.site-mode .hud-bar {
 
 .ch-obs-dots {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
   color: var(--bronze);
   flex-shrink: 0;
@@ -711,19 +760,19 @@ body.site-mode .hud-bar {
 .ch-fw-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
   color: #1f5e47;
   background: rgba(47, 125, 100, 0.11);
-  border-radius: 5px;
-  padding: 2px 5px;
+  border-radius: 4px;
+  padding: 1.5px 4px;
 }
 
 .ch-fw-track {
   flex: 1;
-  height: 4px;
+  height: 3.5px;
   border-radius: 99px;
   background: rgba(34, 27, 37, 0.16);
   overflow: hidden;
@@ -746,15 +795,15 @@ body.site-mode .hud-bar {
   border: 1px solid rgba(34, 27, 37, 0.18);
   background: #fffdf8;
   color: var(--ink);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
-  padding: 3px 5px;
-  border-radius: 5px;
+  padding: 2px 4.5px;
+  border-radius: 4px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2.5px;
   white-space: nowrap;
   transition: border-color 0.13s, background 0.13s;
 }
@@ -793,7 +842,7 @@ body.site-mode .hud-bar {
 .floor-corridor-wrap {
   position: relative;
   width: 100%;
-  height: 58px;
+  height: 50px;
   background: #1e222a;
   border-top: 2px solid #353c48;
   cursor: pointer;
@@ -801,7 +850,7 @@ body.site-mode .hud-bar {
 }
 
 .site-floor.floor-surface .floor-corridor-wrap {
-  height: 44px;
+  height: 36px;
 }
 
 .floor-corridor-canvas {
@@ -1085,7 +1134,8 @@ body.site-mode .desk-ticker {
 }
 
 body.site-mode .paused-indicator {
-  bottom: 92px;
+  top: 50px;
+  bottom: auto;
 }
 
 /* =========================================================
@@ -1107,7 +1157,13 @@ body.site-mode .paused-indicator {
   }
   .chambers-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: 8px;
+  }
+  .chambers-row::before {
+    display: none;
+  }
+  .chamber-cell {
+    max-width: none;
   }
   .chambers-row .shaft-pillar {
     display: none;
@@ -1156,6 +1212,7 @@ body.site-mode .paused-indicator {
     max-width: none;
   }
   body.site-mode .paused-indicator {
-    bottom: 132px;
+    top: 136px;
+    bottom: auto;
   }
 }
