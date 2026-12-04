@@ -1784,6 +1784,50 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 
 .hud-status > *:first-child { border-left: 0; }
 
+/* M0: status strip grouping — 状态 / 资源 groups with thicker separators and the floor indicator slot */
+.hud-status > .hud-group {
+  padding: 0;
+  gap: 0;
+  border-left: 2px solid var(--chrome-mute);
+}
+
+.hud-group > * {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  border-left: 1px solid var(--chrome-line);
+}
+
+.hud-group > *:first-child { border-left: 0; }
+
+.hud-floor {
+  background: var(--chrome-btn);
+  color: var(--chrome-mute);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.hud-floor b {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--chrome-ink);
+}
+
+.hud-floor-btn {
+  margin-left: 6px;
+  font-family: var(--mono);
+}
+
+.hud-floor-btn b { font-size: 11px; font-weight: 700; }
+.hud-floor-btn.active .hud-ico { color: #111; }
+
+.hud-evac-btn { border-color: var(--amber); color: var(--amber); }
+.hud-evac-btn.is-armed { background: var(--danger); color: #fff; }
+
 .hud-brand { background: #000; }
 .hud-brand b { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; color: var(--chrome-ink); }
 .hud-brand span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em; color: var(--chrome-mute); }
@@ -1855,6 +1899,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 @media (max-width: 1040px) {
   .hud-brand { display: none !important; }
   .hud-status > * { padding: 0 8px; }
+  .hud-group > * { padding: 0 8px; }
+  .hud-floor-name { display: none; }
 }
 
 @media (max-width: 760px) {

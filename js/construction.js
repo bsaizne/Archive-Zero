@@ -12,6 +12,7 @@ import {
   findPath,
   recomputePowerGrid,
   refreshCellIsolation,
+  isDclassBlockTile,
 } from './pa-world.js';
 
 const BASE_JOB_SPECS = {
@@ -70,6 +71,7 @@ export function validateConstructionJob(world, job) {
   if (!spec) return { ok: false, reason: '未知施工类型。' };
   const { tx, ty, tool } = job;
   if (!inBounds(tx, ty)) return { ok: false, reason: '超出建筑边界。' };
+  if (isDclassBlockTile(tx, ty)) return { ok: false, reason: 'D 级监舍是预置监管设施，不可改造。' };
   const tile = world.tiles[ty][tx];
 
   if (tool === 'wall') {
@@ -119,7 +121,7 @@ export function createConstructionJob({ id, seq, tool, tx, ty, cost, world }) {
   };
 }
 
-export function findConstructionPath(world, staff, job) {
+export function findConstructionPath(world, staff, job, options = {}) {
   const targetTile = world.tiles[job.ty]?.[job.tx];
   const needsAdjacent = job.tool === 'wall' || job.tool === 'demolish' || targetTile === T_WALL || targetTile === T_BEDROCK;
   const targets = needsAdjacent
@@ -130,7 +132,7 @@ export function findConstructionPath(world, staff, job) {
 
   let best = null;
   targets.forEach(({ tx, ty }) => {
-    const path = findPath(world, staff.x, staff.y, tx, ty, { actorKind: 'staff' });
+    const path = findPath(world, staff.x, staff.y, tx, ty, { actorKind: 'staff', ...options });
     if (path && (!best || path.length < best.length)) best = path;
   });
   return best;

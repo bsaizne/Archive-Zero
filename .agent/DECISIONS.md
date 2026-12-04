@@ -193,4 +193,53 @@
 - **Reason**: The user wants the underground fiction to be playable, the surrounding art to read as underground, and future expansion to stay open. Additive layering protects the 80 permanent tests, the v9 save schema and the single-floor assumptions inside `pa-world.js`, `topology-cache.js`, `construction.js` and `pa-renderer.js` (132 `state.world` references in `pa-app.js` alone).
 - **Alternatives**: Restructure the world into a floors map (breaks tests and v9); a non-playable surface band (rejected — the user asked for a playable level); a buildable surface (deferred — cross-floor zoning, construction and power would double M1).
 - **Rejected**: Single-floor was chosen in #26 for situational awareness; this decision supersedes #26 because the user explicitly wants two playable floors and a floor switch is cheap next to the fiction value.
-- **Status**: Approved by the user on 2026-12-04; M0–M5 planned in `.agent/TODO.md`, no code written yet.
+- **Status**: Approved by the user on 2026-12-04; M0–M5 are implemented (uncommitted), so the two-floor plan is complete and still needs a browser pass and a commit.
+
+## 33. Procedural Base Materials in the Prison Architect Tradition (M6)
+- **Decision**: Replace the flat per-tile fills with a procedural material painter (`drawMaterialTile` in `js/pa-renderer.js`): one readable material per tile type, four deterministic tone variants per tile, asphalt curbs and lane dashes derived from neighbouring tiles, formwork detail on wall tops and a steel frame on doorways. Details stay inside Style A (paper tones plus ink hatching, zero external images).
+- **Reason**: The user asked to finish the base materials first and to use Prison Architect as the reference; its readability comes from distinct, slightly varied materials rather than flat colour. A deterministic hash keeps the terrain cache stable and rebuilds cheap.
+- **Alternatives**: Pre-rendered pattern canvases per material (rejected — direct drawing keeps the renderer testable in Node and avoids cache invalidation); richer textures with noise images (rejected — zero external images and the Risograph palette).
+- **Rejected**: Per-frame material redraw (the terrain layer is still cached per floor); random variation (a hash keeps the same tile identical across rebuilds).
+- **Status**: Implemented and verified (104/104 checks, uncommitted) on 2026-12-04; needs a browser pass.
+
+## 34. Outdoor Surface Palette Modelled on Prison Architect (M7)
+- **Decision**: Give the surface its own saturated outdoor palette instead of the underground paper tones: grass, bare soil, paving stone, dark asphalt with a sidewalk band and lane dashes, and water; add a pond (impassable) and decorative trees, bushes and rocks. The Risograph technique stays (flat inks plus hatching, zero external images); only the colour separation changes.
+- **Reason**: The user found the pale sage surface ugly and pointed at Prison Architect, whose outdoor readability comes from clearly separated materials (grass, dirt, paving, road, sand, water) and from vegetation with shadows.
+- **Alternatives**: Keep the paper palette and only add detail (rejected — the user judged the surface ugly); import textures (rejected — zero external images).
+- **Rejected**: Trees that block routing (decor only for now, so pathing and saves stay simple); water as walkable decoration (it blocks, as in Prison Architect).
+- **Status**: Implemented and verified (105/105 checks, uncommitted) on 2026-12-04; needs a browser pass.
+
+## 35. Terrain Cache Repaints Only Dirty Tiles
+- **Decision**: The per-floor terrain layer keeps a typed copy of the tiles; each frame compares it with the live grid and repaints only the changed tile plus its two-tile neighbourhood, instead of rebuilding the whole layer whenever a signature string changes. Static painting is split into `paintStaticTile()` so every tile fully covers its own cell and a partial repaint equals a full pass.
+- **Reason**: After the base materials landed, every construction edit repainted all 8000 tiles, which risks a visible hitch while painting walls or cables.
+- **Alternatives**: Chunked layers per floor region (rejected — more canvases and seams); a coarser change signature (rejected — it still repaints the whole layer).
+- **Rejected**: Rebuilding the layer on a timer; repainting only the changed tile without a margin (wall shadows, road dashes and water banks depend on neighbours).
+- **Status**: Implemented and verified (107/107 checks, uncommitted) on 2026-12-04.
+
+## 36. D-Class Personnel Are Confined and Escorted (M9, Tier A)
+- **Decision**: D-class personnel are death-row inmates: they live in a pre-placed, non-buildable cell block in B1, stay confined by default (no wandering, no autonomy, no manual moves, no psych ward), and only leave under auto-assigned escort — two guards for intake and ordinary tasks, three staff for inspections and suppression. Tasks are refused when the site cannot spare the escorts, and inmates are walked back to their cell when a task ends or a lockdown starts.
+- **Reason**: The user pointed out that D-class are death-row prisoners and asked to follow the SCP documents, which require single cells, two guards for ordinary tasks, at least three staff for special tasks, and an immediate return to cells during lockdown.
+- **Alternatives**: Buildable cell block (rejected — the user chose a pre-placed read-only block); manual escort selection (rejected — the user chose auto-assignment); keeping D-class out of suppression (rejected — the documents list them as expendable manpower for special containment, and the user allowed it as a special task).
+- **Rejected**: Contract termination, sub-grades and roll-call quarantine for now (tiers B and C, still pending).
+- **Status**: Tier A implemented and verified (109/109 checks, uncommitted) on 2026-12-04; tiers B and C remain in the TODO.
+
+## 31. Single-Agent Delivery Workflow (Orca / DSH Coder Delegation Removed)
+- **Decision**: All feature and milestone work is planned, implemented, verified and reviewed by this agent alone. The Orca-based multi-agent route is removed: the untracked `.agents/skills/dsh-coder-workflow/` skill (SKILL.md, spec template, review checklist, pre-flight script) is deleted and the `AGENTS.md` workflow section now reads Plan -> Implement -> Verify -> Review.
+- **Reason**: The user asked on 2026-12-04 to delete the Orca contamination first and to have this agent do all the work and the review. The Orca CLI is also absent on this machine (`ORCA_CLI_COMMAND` unset, no `orca` executable on PATH or in the npm global directory), so the mandated `--worktree new-child` dispatch could not run; the pre-flight script failed its Orca gate.
+- **Alternatives**: Keep the skill file for a future Orca install (rejected by the user); install Orca and dispatch to `dsh` (rejected by the user); use the agent's own subagent plus `create_worktree` (not requested).
+- **Rejected**: Delegating milestones to an external coder in a child worktree; the review checklist and spec template that only existed for that route were deleted with it.
+
+## 32. Map Enlarged to Prison Architect's Small Map (100×80)
+- **Decision**: Grow the grid from 56×36 to 100×80 (Prison Architect's small map; medium is 150×120 and large is 200×160). The pre-placed facility keeps its original coordinates in the north-west corner and everything else is bedrock (B1) or open ground (G0). Legacy 56×36 v9 saves are padded into the current grid on load (bedrock for B1, open ground for G0) and stay version 9. The default camera still frames the original 56×36 facility region, and the minimum zoom is derived from the viewport so the whole map can always be seen.
+- **Reason**: The user judged the 56×36 map too small and asked for Prison Architect as the reference; 56×36 is only a quarter of PA's smallest map. Keeping the facility in place avoids rewriting absolute coordinates, deployment sectors, raid airlocks and the existing tests, and the padding step is generic so a later move to 150×120 only needs another legacy size.
+- **Alternatives**: 150×120 or 200×160 right away (rejected for now — each floor's terrain cache would be about 93 MB or larger and chunked caching would be needed); re-centering the facility in the new grid (rejected — it would move every absolute coordinate, sector and save position).
+- **Rejected**: A recentered facility; a version bump for the grid change (padding keeps v9 saves loadable); a buildable surface (still deferred to M4/M5).
+- **Status**: Implemented and verified (94/94 checks, uncommitted) on 2026-12-04; the user chose to grow to 100×80 first and possibly enlarge later.
+
+## 37. Underground Expansion Rolls Outward From the Reached Frontier
+- **Decision**: Engineer job assignment is now reachable-first. An idle engineer scans the queue and only claims a `queued` job it can actually path to right now (`tryAssignReachableJob` in `js/pa-app.js`); a job that is currently unreachable (bedrock with no walkable neighbour yet) gets a short strand cooldown and is skipped, and an already-claimed job that becomes unreachable is released back to the shared queue with a cooldown instead of being retried forever. A per-tick scan cap (24) keeps a large drag-painted queue from triggering a pathfind storm.
+- **Reason**: The user reported they could not expand outside the base building. The validation layer already allowed building anywhere in the 100×80 grid; the real blocker was dispatch reachability — excavation (`demolish`) is the only way to turn bedrock into floor, but the old picker grabbed the first `queued` job even when unreachable, throttled and retried that same stranded job forever (and locked it as `assigned` against other engineers). This makes a multi-tile excavation roll outward from the edge as neighbours are dug, instead of leaving far jobs stalled.
+- **Alternatives**: Allow excavating any bedrock cell without adjacency (rejected — an engineer must physically reach the tile; keeps pathing and animation honest); special-case a rectangle batch job type (rejected — per-tile jobs plus a reachable-first picker already give the rolling behaviour and keep save/cancel semantics unchanged); surface a per-job "unreachable" warning instead of fixing dispatch (rejected — the user asked for auto-advance, plan A).
+- **Rejected**: Auto-excavating rock the player has not queued; letting non-adjacent jobs "teleport" a worker.
+- **Status**: Implemented and verified (109/109 checks, uncommitted) on 2026-12-04; the browser pass for the expansion feel is still pending.
+

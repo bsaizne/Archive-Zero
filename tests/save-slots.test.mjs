@@ -17,6 +17,7 @@ import {
   summarizeRunSnapshot,
   writeSlot,
 } from '../js/save-slots.js';
+import { GRID_W, GRID_H } from '../js/pa-world.js';
 
 function createStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -87,7 +88,8 @@ test('manual slot round-trips a validated snapshot with its summary', () => {
   assert.equal(read.summary.staffTotal, 2);
   assert.equal(read.summary.raiders, 1);
   assert.equal(read.summary.difficulty, 'hardened');
-  assert.equal(read.snapshot.world.tiles.length, 36);
+  assert.equal(read.snapshot.world.tiles.length, GRID_H);
+  assert.equal(read.snapshot.world.tiles[0].length, GRID_W);
 });
 
 test('slot listing reports empty and corrupt slots without throwing', () => {

@@ -1,19 +1,21 @@
 # PROJECT INDEX
 
-> Synced to v0.21.0. Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
+> Synced to v0.21.0 plus the uncommitted M0–M9 work (see `.agent/STATE.md`). Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
 
 ## Active Entry & Runtime
 
 - **Main chain**: `index.html` → `js/pa-app.js` → `js/pa-world.js` / `js/pa-renderer.js` → `css/pa.css`.
-- `index.html` — Current `56×36` top-down SITE-09 shell loading `pa-app.js` and active stylesheets (`tokens.css`, `card.css`, `pa-shared.css`, `pa.css`, `themes.css`). Dormant foil-pack modals removed in v0.18.0.
+- `index.html` — Current `100×80` top-down SITE-09 shell loading `pa-app.js` and active stylesheets (`tokens.css`, `card.css`, `pa-shared.css`, `pa.css`, `themes.css`). Dormant foil-pack modals removed in v0.18.0.
 - `server.mjs` — Zero-dependency Node ESM static server (`127.0.0.1:5178`, `PORT` override); allows only `index.html`, `css/`, and `js/`, with path/Host/method checks, CSP/nosniff headers, and ETag/304.
 - `PRD.md` — Product and architecture summary.
 
 ## Active Core (`js/`)
 
 - `pa-app.js` — UI/input and simulation orchestration: 3-tab Command Desk (Dispatch / Grants / Intake), Deployment `[D]`, staff/construction scheduling, multi-airlock raids, containment research, economy/tech, `eventBus`, fixed-step loop and persistence.
-- `pa-world.js` — `56×36` tiles, `SITE_ANCHORS` (South/West/East GoI raid airlocks & entrance), doors/objects, exact cell & functional room zoning (`tryZoneContainmentCell`, `tryZoneFunctionalRoom`), heap A*, weak spatial indexes and lockdown/path rules.
-- `pa-renderer.js` — Canvas renderer; offscreen tile-keyed static terrain cache plus dynamic functional rooms, Deployment `[D]` sectors, Utilities `[U]` load/overload gauges, breach/raider/Blood Moon/light/cell state, exact concave overlays and construction previews.
+- `pa-world.js` — `100×80` tiles, `SITE_ANCHORS` (South/West/East GoI raid airlocks & entrance), doors/objects, exact cell & functional room zoning (`tryZoneContainmentCell`, `tryZoneFunctionalRoom`), heap A*, weak spatial indexes, lockdown/path rules, shaft portals, the pre-placed D-class cell block (`DCLASS_CELLS`) and the surface tile types.
+- `pa-renderer.js` — Canvas renderer; offscreen tile-keyed static terrain cache plus dynamic functional rooms, Deployment `[D]` sectors, Utilities `[U]` load/overload gauges, breach/raider/Blood Moon/light/cell state, exact concave overlays, construction previews, a dirty-rectangle terrain cache, procedural base materials and surface features/decor.
+
+- `floors.js`, `pa-surface.js`, `surface-rules.js`, `dclass-rules.js` — Two-floor and rule modules: floor ids and membership, the pre-placed G0 layout (gates, features, decor) with snapshot conversion, convoy/exposure/zone helpers, and D-class escort and cell rules.
 
 ## Simulation & Core Framework Modules
 
@@ -27,14 +29,14 @@
 | Containment | `containment-rules.js`, `registries/containment-registry.js` | DOM-free resolver for declared traits, facilities, interactions and run mutations. |
 | Research | `anomaly-research.js` | Idempotent partial-save migration, pure Inspector/card selectors, unknown-first disclosure and persistent evidence logs. |
 | Economy | `economy-transactions.js`, `registries/facility-registry.js` | Deterministic insight spending, settlement guards, upkeep/stipend parameters. |
-| Saves | `save-game.js` | Defensive `56×36` run/meta normalization (`rooms`, `deployment`, `grants`, `raiders`, `goiState`, `difficulty`) and schema checks (`archive_zero_pa_v9`, `archive_zero_pa_meta_v1`). |
+| Saves | `save-game.js` | Defensive `100×80` run/meta normalization (legacy `56×36` saves are padded) (`rooms`, `deployment`, `grants`, `raiders`, `goiState`, `difficulty`, `surface`, `portals`, `features`, `decor`, `convoy`) and schema checks (`archive_zero_pa_v9`, `archive_zero_pa_meta_v1`). |
 | Save Slots & JSON | `save-slots.js` | 4 manual slots (`archive_zero_pa_slot_1..4`), slot/export envelopes, import validation, quota-safe writes and export filenames. |
 | Difficulty | `difficulty-registry.js` | 4 declarative run presets (`intern` / `standard` / `hardened` / `apocalypse`) with multiplier helpers for funds, stipend, upkeep, pressure, SAN drain and raids. |
 | Clock | `simulation-clock.js` | Fixed 1/60 simulation steps with backlog cap and rate-based probability. |
 | Topology cache | `topology-cache.js` | Structural FNV signatures and WeakMap containment A* cache keyed against `SITE_ANCHORS.entranceTiles`. |
 | Staff | `staff-rules.js` | Shared SAN-zero death/withdrawal/collapse outcomes and order cleanup (including raider & station orders). |
 | GoI & Raids | `goi-events.js`, `registries/events-registry.js` | Pure GoI consequence state machine (GOC standing/ultimatum, MC&D heat/fallout, Blood Moon modifiers, multi-airlock CI raid squads) wired via `eventBus`. |
-| Tests | `tests/*.test.mjs` | 80 permanent zero-dependency `node:test` checks across 18 files; run `node --test tests/*.test.mjs`. |
+| Tests | `tests/*.test.mjs` | 109 permanent zero-dependency `node:test` checks across 19 files; run `node --test tests/*.test.mjs` (add `--experimental-test-isolation=none` when the sandbox blocks child processes). |
 
 ## Content, Registries & Shared Presentation
 
@@ -54,7 +56,8 @@
 - `anomaly-research.test.mjs` (5), `economy-transactions.test.mjs` (4), `goi-events.test.mjs` (7), `grants-intake.test.mjs` (2), `meta-store.test.mjs` (2), `power-grid.test.mjs` (3), `recipes-registry.test.mjs` (4).
 - `rooms-deployment.test.mjs` (3), `save-game.test.mjs` (3), `server.test.mjs` (5), `simulation-clock.test.mjs` (3), `staff-rules.test.mjs` (3), `toolbar-registry.test.mjs` (2), `topology-cache.test.mjs` (5), `world-topology.test.mjs` (7).
 - Phase C: `difficulty-registry.test.mjs` (5), `save-slots.test.mjs` (8).
-- Total: **80 checks / 18 files**.
+- Two-floor, materials and D-class: `two-floor-data.test.mjs` (29).
+- Total: **109 checks / 19 files**.
 
 ## Agent Context
 

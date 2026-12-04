@@ -2,6 +2,88 @@
 
 ## 2026-12-04
 
+### 地下扩建 — 施工队列支持「从边缘自动推进」（未发版）
+- **问题**：玩家反馈「无法在基础建筑外扩建」。核查后并非校验层禁止——`validateConstructionJob` 只查 `inBounds`（0..99 / 0..79）与 D 级监舍区，从不限制到原 56×36 外壳；真正的阻塞在**派工可达性**：开挖（`demolish`）是唯一能把基岩变地板的扩建起手式，但工程师需要一个可通行的相邻格才能动工，整片外围都是基岩；旧逻辑里空闲工程师只取「队列中第一个 queued 任务」，若它不可达就给自己设 `retryAt` 后**反复重试同一格**，同时该任务被标成 `assigned` 后别的工程师无法接手 —— 于是远处的开挖任务永远卡死，看起来就是「点了没反应」。
+- **修复（`js/pa-app.js`）**：新增 `tryAssignReachableJob()`，空闲工程师改为**扫描队列、只认领当前真的能寻路到达的 queued 任务**；不可达的任务打上 0.9s 冷却后跳过（每帧最多探测 24 项，避免拖动刷一大片时每帧寻路风暴）。已认领任务若中途变得不可达，则**退回队列**（清 `assignedStaffId`、给短冷却）并立即改认领一个可达任务，而不是死磕岩层。这样随着前沿逐格挖通，更深的开挖任务会自动变为可达并被接手 —— 拖一大片开挖会从边缘向内「自动推进」。
+- **验证**：`node --check js/pa-app.js` 通过；`node --test --experimental-test-isolation=none tests/*.test.mjs` **109/109** 通过；另用真实模块做逻辑探针：把开挖队列故意排成「远→近」(60,58,55,59,56,57)，工程师仍按 55→60 逐格挖通全部 6 格（PASS）。浏览器目视验证待做。
+
+## 2026-12-04
+
+### M9 D 级人员监管 — 监舍、押解、封锁回收（未发版）
+- **依据**：SCP 维基《D级人员的雇佣、利用以及管理方法》《D级人员的职务分配及职务后续处理基准书》《伦理委员会D级人员住宿规则》——D 级主要来自死刑犯，默认关押在单人牢房，外出必须有人监视。
+- **监舍（`js/pa-world.js`、`js/construction.js`）**：B1 南侧预置 D 级监舍（19..36 × 31..38：食堂带 + 5 间单人牢房 + 电子门），`DCLASS_CELLS` 导出牢房位；监舍范围禁止施工、拆除与划区。
+- **规则（`js/dclass-rules.js`、`js/pa-app.js`）**：D 级默认 `confined` 关押（缓慢恢复、不游荡、不被自主 AI 派遣、不能手动移动、不能去休养室）；入职与普通任务需 2 名押解员，巡检 / 镇压等特殊任务需 3 名监视人员，人数不足直接拒绝任务；押解员自动指派并全程跟随；任务结束或封锁时 D 级被押回牢房。
+- **界面**：人员卡显示「监舍关押 / 押解执勤」并禁用撤退休养；征召按钮说明押解要求。
+- **验证**：`node --check` 59/59 通过；`node --test tests/*.test.mjs` **109/109** 通过（新增监舍可达与保护、押解规则 2 项）；浏览器目视验证待做。
+
+### 地形缓存局部重绘 — 施工改一格只重画 5×5（未发版）
+- **局部重绘（`js/pa-renderer.js`）**：地形缓存不再每帧拼整表签名字符串，也不再在变化时重画整层；改为每帧用类型化数组比对瓦片，只重画变化格及其两格邻域（墙影、路面标线、水岸都依赖邻居）。静态绘制拆成 `paintStaticTile()`，每格都完整覆盖自己的格子，所以局部重绘与整层重绘结果一致。
+- **验证**：`node --check` 58/58 通过；`node --test tests/*.test.mjs` **107/107** 通过（新增单格重绘覆盖与脏区标记 2 项）；浏览器目视验证待做。
+
+### M7 地表材质重做 — 参照监狱建筑师的户外材质分离（未发版）
+- **户外调色板（`js/pa-world.js`、`js/pa-renderer.js`）**：新增 `T_PAVING` / `T_DIRT` / `T_WATER` 三种地表瓦片；草地改为饱和绿 + 草叶簇（不再画网格），泥土＝卵石 + 暗斑，铺石＝错缝石板，沥青＝深灰 + 人行道带 + 白色中线，水面＝波纹 + 暗岸。
+- **布局（`js/pa-surface.js`）**：直升机坪、撤离点与车库地面改用铺石；新增泥土场与一口池塘；新增 `decor`（24 棵树、6 丛灌木、3 块岩石），纯装饰、不影响寻路。
+- **规则（`js/pa-world.js`、`js/save-game.js`）**：水面不可通行（单层与跨层寻路都绕行）；地表瓦片上限放宽到 `T_WATER`，`decor` 随存档保存并校验，旧存档读档恢复默认装饰。
+- **验证**：`node --check` 58/58 通过；`node --test tests/*.test.mjs` **105/105** 通过（新增池塘绕行与装饰校验）；浏览器目视验证待做。
+
+### M6 基础材质 — 参照监狱建筑师的程序化瓦片材质（未发版）
+- **材质系统（`js/pa-renderer.js`）**：新增 `drawMaterialTile()` 与 `MATERIAL_TONES`，每种瓦片一套可读材质，并用确定性哈希给每格 4 档色差，大面积地板不再是一片平涂；细节只用色调与墨线，仍是 Style A 的纸本语言、零外部图片。
+- **地下**：基岩＝地层斜线 + 砂粒；混凝土＝伸缩缝 + 骨料点 + 偶发发丝裂纹；收容室＝内嵌边框；铅壁＝交叉排线 + 四角铆钉；工业＝琥珀封层 + 花纹钢板钉；医疗＝四分缝 + 十字标。
+- **地表**：空地＝点彩 + 草丛；路面＝砂粒 + 路缘石 + 直道中线虚线（按相邻瓦片判断走向，路口不画）。
+- **墙体与门**：墙顶双色浇筑 + 模板缝 + 对拉孔；门洞加钢框。
+- **验证**：`node --check` 58/58 通过；`node --test tests/*.test.mjs` **104/104** 通过（新增材质绘制与路面标线 2 项）；浏览器目视验证待做。
+
+### M5 双层站点规则与平衡 — 地表暴露、车队补给、撤离点撤退、GoI 从地表进入（未发版）
+- **地表暴露（`js/pa-app.js`、`js/surface-rules.js`）**：突破异常到达地表后强制显形，并在每次能力脉冲额外流失休谟 0.08、预算 ₵35；非实体类异常在地表改为游荡开阔地。
+- **车队补给（`js/surface-rules.js`、`js/pa-app.js`）**：每 3 个班次一支补给车队自车库出发，送达 ₵60 + 周期 ×6（上限 +120）与记忆删除剂 ×1；地表有分裂者或突破异常时车队被拦截，本轮补给全损。车队状态随存档保存。
+- **撤离点撤退（`js/pa-app.js`、`index.html`、`css/pa.css`）**：右上角新增【撤离】按钮（4 秒内二次点击确认），全员经主竖井前往地表撤离点；抵达后员工离场（`evacuated`），全部在编人员离场即触发「全员撤离 — 站点封存」结案。
+- **GoI 突袭改为地表进入（`js/pa-surface.js`、`js/pa-app.js`）**：突袭改从南 / 西 / 东三处地表大门攻入，再经主竖井下潜；B1 气闸保留为结构但不再作为入口。
+- **验证**：`node --check` 58/58 通过；`node --test tests/*.test.mjs` **102/102** 通过（新增车队结算、撤离点与大门位置 2 项）；浏览器目视验证待做。
+
+### M4 双层站点地表预置内容 — 行政区、岗哨、直升机坪、车队、撤离点（未发版）
+- **布局（`js/pa-surface.js`）**：`createInitialSurfaceWorld()` 预置主竖井所在的行政区（22..34 × 14..26，含三道门、两台摄像头与安保台）、南 / 西 / 东三处岗哨、三车位车队车库、直升机坪、撤离点以及连接它们的路面；全部为只读内容，地表仍不可建造。
+- **新瓦片与渲染（`js/pa-world.js`、`js/pa-renderer.js`）**：新增 `T_ROAD = 8` 路面瓦片；地表按 `surface.features` 绘制直升机坪 H 标、车队车位、撤离点虚线框与各区标签。
+- **存档（`js/save-game.js`、`js/pa-surface.js`）**：地表瓦片上限放宽到 `T_ROAD`，`features` 随存档保存并校验；M4 之前的存档没有 `features` 时读档恢复默认预置内容。
+- **验证**：`node --check` 57/57 通过；`node --test tests/*.test.mjs` **100/100** 通过（新增地表预置布局、竖井到直升机坪 / 撤离点可达 2 项）；浏览器目视验证待做。
+
+### M3 双层站点跨层移动 — 主竖井 portal、员工/突破/分裂者跨层、战斗/视野/CCTV/收容的楼层过滤（未发版）
+- **主竖井（`js/pa-world.js`、`js/pa-surface.js`）**：新增 `SHAFT_PORTALS` 与 `getPortalsForFloor()`，B1 与 G0 在 (28,20) 互设竖井；两层 `portals` 随存档保存，`save-game.js` 按 portal 规则校验 world 与 surface。
+- **跨层寻路与移动（`js/pa-app.js`）**：新增 `findFloorPath()` / `getPortalContext()` / `onSameFloor()`；同层仍走单层 A*，跨层目标经 portal 多层搜索；员工、分裂者、突破异常与押运四条移动循环在 portal 步骤切换楼层并落在对侧格；选中员工后点击竖井可派往另一层。
+- **楼层过滤**：交战、开火视线、模因脉冲、设备破坏、收容撬门、门禁抢修、摄像头加成与封锁判定都要求同层或 B1；B1 专属工作状态（休养 / 值守 / 巡检 / 施工）在地表自动解除；地表点击只做选中、派遣与移动，建造工具仍只在 B1。
+- **渲染（`js/pa-renderer.js`）**：两层各绘制本层竖井舱口；突破异常改为按 breach 楼层绘制（`breachSprites`），监控叠层不再锁死在 B1。
+- **文字基线修复（`js/pa-renderer.js`）**：收容室模板绘制不再把 `textBaseline='top'` 泄漏给后续绘制；每帧开头重置文字状态，门禁悬停卡片、异常名牌、分裂者标签与事件标记都显式使用 `alphabetic` 基线，文字不再溢出卡片。
+- **验证**：`node --check` 57/57 通过；`node --test tests/*.test.mjs` **98/98** 通过（新增竖井预置、B1↔G0 往返路径、world portal 校验、悬停卡片文字回归 4 项）；浏览器目视验证待做。
+
+### 地图扩容 — 100×80（监狱建筑师小型地图），旧 56×36 存档自动补齐（未发版）
+- **规格参考**：监狱建筑师小型 100×80、中型 150×120、大型 200×160；本次先扩到小型，后续加大时复用同一套补齐逻辑。
+- **网格（`js/pa-world.js`）**：`GRID_W` / `GRID_H` 改为 100 / 80，新增 `LEGACY_GRID`（56×36）与 `SITE_FOCUS`；设施坐标、3 个突袭气闸、部署扇区与房间全部保持原位，新增区域是基岩（地下）与空地（地表）。
+- **存档迁移（`js/save-game.js`）**：`normalizeRunSnapshot()` 默认尺寸改为当前网格；检测到 56×36 旧网格时自动补齐（地下补基岩、地表补空地），版本号仍为 9，畸形网格照旧拒绝。
+- **镜头（`js/pa-app.js`）**：`fitCameraToSite()` 改为框住 `SITE_FOCUS`；最小缩放按视口动态计算，保证永远能缩到看见整张地图。
+- **验证**：`node --check` 57/57 通过；`node --test tests/*.test.mjs` **94/94** 通过（新增旧网格补齐与地表补齐 2 项）；浏览器目视验证待做。
+
+### M2 双层站点渲染与楼层切换 — 两层地形缓存、楼层按钮 / F 键、地下外围地层纹理（未发版）
+- **两层地形（`js/pa-renderer.js`）**：地形缓存按楼层对象各存一层（`WeakMap`），B1 与 G0 互不驱逐；新增 `T_GROUND` 地表瓦片配色，地表层不再绘制 B1 模板文字（`isSurfaceWorld()`）。
+- **外围纹理**：地下层四周绘制按世界坐标锚定的水平岩层带与地图描边（只画可见范围），地表层四周绘制开阔地形与虚线勘界。
+- **楼层切换（`js/pa-app.js`、`index.html`、`css/pa.css`）**：新增 `state.viewFloor`（不写入存档）、左上角 `#btnFloorToggle` 楼层按钮与快捷键 `F`，状态栏楼层指示位同步显示 `B1 地下` / `G0 地表`。
+- **按楼层过滤**：渲染只画当前楼层的员工、突破、分裂者与押运；电网 / 监控 / 部署叠层与建造工具在地表层停用，画布点击在地表层不触发任何 B1 操作。
+- **验证**：`node --check` 57/57 通过；`node --test tests/*.test.mjs` **92/92** 通过（新增楼层归属与渲染冒烟 2 项）；浏览器目视验证待做。
+
+### M1 双层站点数据层 — `state.surface`、实体 `floor`、v9 迁移与 `findPath` portal 上下文（未发版）
+- **楼层 id（`js/floors.js`）**：新增无依赖叶子模块，导出 `FLOOR_B1` / `FLOOR_G0` / `FLOOR_IDS` / `DEFAULT_FLOOR`、`isFloorId()` 与 `ensureEntityFloor()`。
+- **地表 G0（`js/pa-surface.js`、`js/pa-world.js`）**：新增 `createInitialSurfaceWorld()` / `serializeSurface()` / `deserializeSurface()` 与瓦片常量 `T_GROUND = 7`；`state.surface` 是 56×36 全空地、不可建造、集合为空的预置楼层（内容在 M4 预置）。
+- **实体 `floor`（`js/pa-app.js`）**：初始员工、新聘员工、突破、分裂者小队与三处押运创建点写入 `floor: 'b1'`，`buildRunSnapshot()` 与读档路径再统一兜底。
+- **存档 additive 字段与 v9 迁移（`js/save-game.js`）**：`normalizeRunSnapshot()` 为 staff / raiders / breaches / transfer / deferred 补默认 `floor: 'b1'`（未知楼层判为损坏存档），并在 `surface` 存在时按 world 同规则校验瓦片、集合与 portal。
+- **`findPath` portal 上下文（`js/pa-world.js`）**：原单层搜索改名 `findPathOnFloor`，逻辑不变（门禁代价抽成 `doorStepCost`）；新增 `portalContext: { floors, startFloor, goalFloor, portals }` 的多层 Dijkstra，步骤带 `floor`，经 portal 落地的步骤带 `viaPortal: true`，上下文不可用时回退单层搜索。
+- **验证**：`node --check` 57/57 通过；`node --test tests/*.test.mjs` **90/90** 通过（新增 `tests/two-floor-data.test.mjs` 共 10 项）。
+
+### M0 双层站点第一步 — 状态栏分组、加粗分隔线与楼层指示位（未发版）
+- **状态栏分组（`index.html`、`css/pa.css`）**：`.hud-status` 的直接子元素改为 品牌 | 楼层指示位 | 状态组（危险度、班次） | 资源组（预算、收支账本、电网负荷、休谟、洞察）；两个组用 `.hud-group` 包裹并带 `role="group"` 与 `aria-label`。
+- **加粗分隔线**：组与组之间使用 `2px` 的 `--chrome-mute` 竖线，组内条目仍是 `1px` 的 `--chrome-line`。
+- **楼层指示位**：新增只读占位 `#floorIndicator.hud-floor`（`elevator` 象形图标 + `B1` + `地下`），楼层切换按钮与快捷键留到 M2；窄屏（≤1040px）隐藏“地下”文字。
+- **兼容性**：所有既有 id 与 `.hud-ico[data-ico]` 水合路径不变，`updateHUD()` 中 `dangerEl.parentElement` 仍指向 `.hud-danger`，无测试依赖状态栏结构。
+- **验证**：`node --check` 54/54 通过；`node --test tests/*.test.mjs` 80/80 通过（沙箱内默认并行模式会 `spawn EPERM`，改用 `--experimental-test-isolation=none` 单进程运行）。
+- **流程变更**：按用户要求删除 Orca / DSH 派发流程（整个 `.agents/` 目录与 `AGENTS.md` 多代理章节），改为单代理 Plan → Implement → Verify → Review，记录于 `DECISIONS.md` #31。
+
 ### v0.21.0 UI Shell Overhaul — Prison-Architect Chrome, Catalog-Paper Tips & System Fonts
 - **Market Research**: Studied Lobotomy Corporation, Prison Architect (classic + 2), SCP: Site Director, SCP: New Management, SCP Architect X, Papers Please, Citizen Sleeper, Control and Obra Dinn, plus two live browser screenshot rounds and three style demos; three earlier directions (archival print, terminal, brutalist) were rejected by the user.
 - **Tokens & Components (`css/tokens.css`, `css/pa-shared.css`)**: Added chrome/card palettes and system-only font stacks; buttons, backdrops, close buttons and window shells lost their radius, blur, gradients and hover lift.
@@ -205,6 +287,10 @@
 ### Notes
 
 - Created `checkpoint-2026-12-03-201613.md` checkpoint (35 modified/untracked file(s)).
+
+### Notes
+
+- Handover 2026-12-04 18:25: M0–M7, M9 tier A, the 100×80 map expansion, the dirty-rectangle terrain cache and the outdoor surface palette are implemented and verified (109/109 `node:test` checks) but **uncommitted**, and no browser pass has been done. `agent-context checkpoint` could not run because the CLI is not installed in this environment.
 
 ### Notes
 

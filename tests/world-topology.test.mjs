@@ -76,10 +76,12 @@ test('doors cannot overlap equipment and lock visuals follow actual blocking', (
   assert.equal(getDoorVisualState(world, blast).locked, true);
 });
 
-test('56x36 map pre-places south, west and east GoI raid airlocks with powered gates and valid A* routes', () => {
+test('100x80 map pre-places south, west and east GoI raid airlocks with powered gates and valid A* routes', () => {
   const world = createInitialSiteWorld(null);
-  assert.equal(world.width, 56);
-  assert.equal(world.height, 36);
+  assert.equal(GRID_W, 100);
+  assert.equal(GRID_H, 80);
+  assert.equal(world.width, GRID_W);
+  assert.equal(world.height, GRID_H);
   assert.equal(SITE_ANCHORS.raidAirlocks.length, 3);
   for (const airlock of SITE_ANCHORS.raidAirlocks) {
     for (const [tx, ty] of airlock.doorTiles) {

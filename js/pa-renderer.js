@@ -12,6 +12,11 @@ import {
   T_CELL_FLOOR,
   T_UTILITY,
   T_MEDICAL,
+  T_GROUND,
+  T_ROAD,
+  T_PAVING,
+  T_DIRT,
+  T_WATER,
   DOOR_SPECS,
   OBJECT_SPECS,
   inBounds,
@@ -21,6 +26,7 @@ import {
 } from './pa-world.js';
 import { getAnomalyPalette } from './registries/anomaly-art-registry.js';
 import { getRoomTypeDef, getRoomTiles } from './registries/rooms-registry.js';
+import { FLOOR_G0 } from './floors.js';
 
 const TIER_COLORS = {
   ZAYIN: '#3d8c6e',
@@ -31,8 +37,14 @@ const TIER_COLORS = {
 
 };
 
+/* The underground site carries the B1 stencil labels; the surface floor has none until M4. */
+export function isSurfaceWorld(world) {
+  return Boolean(world) && world.floor === FLOOR_G0;
+}
+
 function drawFloorLabels(ctx) {
   const labels = [
+    { x: 27.5, y: 32.6, text: 'D-CLASS BLOCK // D 级监舍' },
     { x: 11.5, y: 3.6,  text: 'POWER STATION // 发电室' },
     { x: 27.5, y: 3.6,  text: 'SECURITY HUB // 整备大厅' },
     { x: 43.5, y: 3.6,  text: 'PSYCH WARD // 心理休养室' },
@@ -55,57 +67,290 @@ function drawFloorLabels(ctx) {
   ctx.restore();
 }
 
-function drawTilesAndWalls(ctx, world, tick, { staticOnly = false, dynamicOnly = false } = {}) {
+/* M6: base materials in the Prison Architect tradition — one readable material per tile type with
+   deterministic per-tile variation, so large floors never look flat. Style A keeps the paper palette:
+   every detail is a tone shift or ink hatching, never an image. */
+const MATERIAL_TONES = {
+  [T_BEDROCK]: ['#d8d2c3', '#d4cebf', '#dad5c7', '#d1cbbb'],
+  [T_FLOOR]: ['#e5e0d4', '#e3ded1', '#e7e2d7', '#e1dccd'],
+  [T_CELL_FLOOR]: ['#d8d3c5', '#d6d1c2', '#dad5c8', '#d4cfc0'],
+  [T_ISOLATION]: ['#cfd9e3', '#ccd7e1', '#d2dce6', '#c9d4de'],
+  [T_UTILITY]: ['#dad4c2', '#d8d2bf', '#dcd6c5', '#d5cfbc'],
+  [T_MEDICAL]: ['#e2efe9', '#dfede6', '#e4f0eb', '#ddebe4'],
+  // Surface palette follows Prison Architect's outdoor separation: grass, soil, paving, asphalt, water.
+  [T_GROUND]: ['#a9b97f', '#a3b478', '#aebd85', '#9eb071'],
+  [T_DIRT]: ['#c9b48e', '#c4ae87', '#cdb993', '#c0aa82'],
+  [T_PAVING]: ['#d2cec3', '#cdc9be', '#d5d1c7', '#cac6ba'],
+  [T_ROAD]: ['#5d5f63', '#595b5f', '#616367', '#56585c'],
+  [T_WATER]: ['#8fb3c4', '#8aafc0', '#94b8c9', '#86abbd'],
+};
+
+function tileHash(x, y) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) ^ 0x5bf03635;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function drawSpeckles(ctx, px, py, S, hash, count, color, size) {
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i += 1) {
+    const sx = px + 3 + ((hash >>> (i * 3)) % (S - 8));
+    const sy = py + 3 + ((hash >>> (i * 3 + 2)) % (S - 8));
+    ctx.fillRect(sx, sy, size, size);
+  }
+}
+
+/* Paints one tile of the given material; walls are left to the wall pass. */
+export function drawMaterialTile(ctx, tiles, x, y, S) {
+  const type = tiles[y][x];
+  if (type === T_WALL) return;
+  const tones = MATERIAL_TONES[type];
+  if (!tones) return;
+  const px = x * S;
+  const py = y * S;
+  const hash = tileHash(x, y);
+  const variant = hash & 3;
+  ctx.fillStyle = tones[variant];
+  ctx.fillRect(px, py, S, S);
+
+  if (type === T_BEDROCK) {
+    // Unexcavated rock: strata hatching and grit.
+    ctx.strokeStyle = 'rgba(54, 72, 96, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i += 1) {
+      const oy = py + 7 + i * 10 + variant * 2;
+      const ox = px + 4 + ((hash >>> (i * 4)) % 10);
+      ctx.moveTo(ox, oy + 6);
+      ctx.lineTo(ox + 12, oy);
+    }
+    ctx.stroke();
+    drawSpeckles(ctx, px, py, S, hash, 3, 'rgba(54, 72, 96, 0.09)', 2);
+    ctx.strokeStyle = 'rgba(54, 72, 96, 0.07)';
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    return;
+  }
+  if (type === T_FLOOR) {
+    // Poured concrete: expansion joints, aggregate speckle and the odd hairline crack.
+    ctx.strokeStyle = 'rgba(34, 27, 37, 0.065)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    drawSpeckles(ctx, px, py, S, hash, 3, 'rgba(34, 27, 37, 0.05)', 2);
+    if (variant === 0) {
+      ctx.strokeStyle = 'rgba(34, 27, 37, 0.11)';
+      ctx.beginPath();
+      ctx.moveTo(px + 6 + (hash % 6), py + 8);
+      ctx.lineTo(px + 14 + (hash % 5), py + 17);
+      ctx.lineTo(px + 11 + (hash % 7), py + 27);
+      ctx.stroke();
+    }
+    return;
+  }
+  if (type === T_CELL_FLOOR) {
+    // Painted containment slab: inset border and stencil ticks.
+    ctx.strokeStyle = 'rgba(34, 27, 37, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    ctx.strokeStyle = 'rgba(34, 27, 37, 0.11)';
+    ctx.strokeRect(px + 4.5, py + 4.5, S - 9, S - 9);
+    drawSpeckles(ctx, px, py, S, hash, 2, 'rgba(34, 27, 37, 0.05)', 2);
+    return;
+  }
+  if (type === T_ISOLATION) {
+    // Lead-shielded plate: crosshatch and corner rivets.
+    ctx.strokeStyle = 'rgba(47, 90, 140, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px + 4, py + S - 4); ctx.lineTo(px + S - 4, py + 4);
+    ctx.moveTo(px + 4, py + 14); ctx.lineTo(px + 14, py + 4);
+    ctx.moveTo(px + S - 14, py + S - 4); ctx.lineTo(px + S - 4, py + S - 14);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(47, 90, 140, 0.32)';
+    ctx.fillRect(px + 4, py + 4, 2, 2);
+    ctx.fillRect(px + S - 6, py + 4, 2, 2);
+    ctx.fillRect(px + 4, py + S - 6, 2, 2);
+    ctx.fillRect(px + S - 6, py + S - 6, 2, 2);
+    ctx.strokeStyle = 'rgba(47, 90, 140, 0.14)';
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    return;
+  }
+  if (type === T_UTILITY) {
+    // Industrial floor: amber seal coat and diamond-plate studs.
+    ctx.fillStyle = 'rgba(167, 119, 47, 0.06)';
+    ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
+    ctx.fillStyle = 'rgba(167, 119, 47, 0.2)';
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillRect(px + 8 + (i % 2) * 18, py + 8 + Math.floor(i / 2) * 18, 2, 2);
+    }
+    return;
+  }
+  if (type === T_MEDICAL) {
+    // Clean ward tile: quarter joints and a faint cross on every fourth tile.
+    ctx.strokeStyle = 'rgba(47, 125, 100, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    ctx.beginPath();
+    ctx.moveTo(px + S / 2, py + 1); ctx.lineTo(px + S / 2, py + S - 1);
+    ctx.moveTo(px + 1, py + S / 2); ctx.lineTo(px + S - 1, py + S / 2);
+    ctx.stroke();
+    if (variant === 0) {
+      ctx.fillStyle = 'rgba(47, 125, 100, 0.2)';
+      ctx.fillRect(px + S / 2 - 5, py + S / 2 - 1, 10, 2);
+      ctx.fillRect(px + S / 2 - 1, py + S / 2 - 5, 2, 10);
+    }
+    return;
+  }
+  if (type === T_GROUND) {
+    // Grass: no grid at all, just blade clusters so the lawn reads as one continuous field.
+    ctx.strokeStyle = 'rgba(52, 74, 44, 0.34)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i += 1) {
+      const gx = px + 5 + ((hash >>> (i * 4)) % (S - 12));
+      const gy = py + 9 + ((hash >>> (i * 4 + 2)) % (S - 16));
+      ctx.moveTo(gx, gy + 5); ctx.lineTo(gx - 2, gy);
+      ctx.moveTo(gx + 3, gy + 5); ctx.lineTo(gx + 3, gy - 1);
+      ctx.moveTo(gx + 6, gy + 5); ctx.lineTo(gx + 8, gy);
+    }
+    ctx.stroke();
+    drawSpeckles(ctx, px, py, S, hash, 3, 'rgba(52, 74, 44, 0.14)', 2);
+    return;
+  }
+  if (type === T_DIRT) {
+    // Bare soil: pebbles and a darker blotch.
+    drawSpeckles(ctx, px, py, S, hash, 5, 'rgba(92, 70, 44, 0.28)', 2);
+    ctx.fillStyle = 'rgba(92, 70, 44, 0.12)';
+    ctx.fillRect(px + 4 + (hash % 8), py + 6 + ((hash >>> 3) % 8), 14, 9);
+    return;
+  }
+  if (type === T_PAVING) {
+    // Paving stone: two courses of offset slabs with inked joints.
+    ctx.strokeStyle = 'rgba(34, 27, 37, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+    const seam = px + ((variant % 2) ? S * 0.25 : S * 0.75);
+    const seam2 = seam + S / 2 > px + S - 1 ? seam - S / 2 : seam + S / 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py + S / 2); ctx.lineTo(px + S, py + S / 2);
+    ctx.moveTo(seam, py); ctx.lineTo(seam, py + S / 2);
+    ctx.moveTo(seam2, py + S / 2); ctx.lineTo(seam2, py + S);
+    ctx.stroke();
+    return;
+  }
+  if (type === T_WATER) {
+    // Water: ripple arcs and a darker bank against anything that is not water.
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 2; i += 1) {
+      const wx = px + 7 + ((hash >>> (i * 5)) % 12);
+      const wy = py + 11 + i * 12;
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + 6, wy - 4, wx + 12, wy);
+    }
+    ctx.stroke();
+    const isWater = (tx, ty) => tx >= 0 && ty >= 0 && tx < GRID_W && ty < GRID_H && tiles[ty][tx] === T_WATER;
+    ctx.fillStyle = 'rgba(40, 70, 86, 0.3)';
+    if (!isWater(x - 1, y)) ctx.fillRect(px, py, 2, S);
+    if (!isWater(x + 1, y)) ctx.fillRect(px + S - 2, py, 2, S);
+    if (!isWater(x, y - 1)) ctx.fillRect(px, py, S, 2);
+    if (!isWater(x, y + 1)) ctx.fillRect(px, py + S - 2, S, 2);
+    return;
+  }
+  // Asphalt: grit, a paving-stone sidewalk band against anything that is not road, and lane dashes on straight runs.
+  drawSpeckles(ctx, px, py, S, hash, 4, 'rgba(255, 255, 255, 0.06)', 2);
+  const isRoad = (tx, ty) => tx >= 0 && ty >= 0 && tx < GRID_W && ty < GRID_H && tiles[ty][tx] === T_ROAD;
+  const left = isRoad(x - 1, y);
+  const right = isRoad(x + 1, y);
+  const up = isRoad(x, y - 1);
+  const down = isRoad(x, y + 1);
+  ctx.fillStyle = '#cfcbc0';
+  if (!left) ctx.fillRect(px, py, 7, S);
+  if (!right) ctx.fillRect(px + S - 7, py, 7, S);
+  if (!up) ctx.fillRect(px, py, S, 7);
+  if (!down) ctx.fillRect(px, py + S - 7, S, 7);
+  ctx.fillStyle = 'rgba(34, 27, 37, 0.3)';
+  if (!left) ctx.fillRect(px + 6, py, 1, S);
+  if (!right) ctx.fillRect(px + S - 7, py, 1, S);
+  if (!up) ctx.fillRect(px, py + 6, S, 1);
+  if (!down) ctx.fillRect(px, py + S - 7, S, 1);
+  let dash = null;
+  if (left && right && !up && !down) dash = 'h';
+  else if (up && down && !left && !right) dash = 'v';
+  else if (left && right && up && down) {
+    const wide = isRoad(x - 2, y) && isRoad(x + 2, y);
+    const tall = isRoad(x, y - 2) && isRoad(x, y + 2);
+    if (wide && !tall) dash = 'h';
+    else if (tall && !wide) dash = 'v';
+  }
+  if (dash === 'h') {
+    ctx.fillStyle = 'rgba(244, 240, 228, 0.9)';
+    ctx.fillRect(px + S * 0.25, py + S / 2 - 1, S * 0.5, 2);
+  } else if (dash === 'v') {
+    ctx.fillStyle = 'rgba(244, 240, 228, 0.9)';
+    ctx.fillRect(px + S / 2 - 1, py + S * 0.25, 2, S * 0.5);
+  }
+}
+
+/* Static terrain for one tile: its material, its wall, or the shadow a wall above casts onto it.
+   Every tile fully covers its own cell, so repainting a subset is identical to a full pass. */
+function paintWallShadow(ctx, x, y, S) {
+  const px = x * S;
+  const py = y * S;
+  const grad = ctx.createLinearGradient(px, py, px, py + 9);
+  grad.addColorStop(0, 'rgba(20, 18, 28, 0.28)');
+  grad.addColorStop(1, 'rgba(20, 18, 28, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(px, py, S, 9);
+}
+
+function paintWall(ctx, tiles, x, y, S) {
+  const px = x * S;
+  const py = y * S;
+  const southIsWall = inBounds(x, y + 1) && tiles[y + 1][x] === T_WALL;
+  ctx.fillStyle = (tileHash(x, y) & 1) ? '#3b424d' : '#3e4551';
+  ctx.fillRect(px, py, S, S);
+  ctx.fillStyle = '#4e5766';
+  ctx.fillRect(px + 2, py + 2, S - 4, southIsWall ? S - 2 : S - 8);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+  ctx.fillRect(px + 2, py + S / 2, S - 4, 1);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(px + 7, py + 7, 2, 2);
+  ctx.fillRect(px + S - 9, py + 7, 2, 2);
+  if (!southIsWall) {
+    ctx.fillStyle = '#252a33';
+    ctx.fillRect(px, py + S - 6, S, 6);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillRect(px, py + S - 7, S, 1);
+  }
+}
+
+export function paintStaticTile(ctx, tiles, x, y, S) {
+  drawMaterialTile(ctx, tiles, x, y, S);
+  if (tiles[y][x] === T_WALL) paintWall(ctx, tiles, x, y, S);
+  else if (y > 0 && tiles[y - 1][x] === T_WALL) paintWallShadow(ctx, x, y, S);
+}
+
+/* A changed tile can alter its neighbours' look (wall shadows, road dashes, water banks),
+   so the two-tile neighbourhood around it is marked for repaint. */
+export function markDirtyAround(dirty, x, y) {
+  for (let yy = Math.max(0, y - 2); yy <= Math.min(GRID_H - 1, y + 2); yy += 1) {
+    for (let xx = Math.max(0, x - 2); xx <= Math.min(GRID_W - 1, x + 2); xx += 1) dirty[yy * GRID_W + xx] = 1;
+  }
+}
+
+export function drawTilesAndWalls(ctx, world, tick, { staticOnly = false, dynamicOnly = false } = {}) {
   const S = TILE_SIZE;
   const { tiles } = world;
 
-  // 1. Floor Tiles Pass
-  if (!dynamicOnly) for (let y = 0; y < GRID_H; y++) {
-    for (let x = 0; x < GRID_W; x++) {
-      const t = tiles[y][x];
-      const px = x * S;
-      const py = y * S;
-
-      if (t === T_BEDROCK) {
-        ctx.fillStyle = (x + y) % 2 === 0 ? '#d8d2c3' : '#d4cebf';
-        ctx.fillRect(px, py, S, S);
-        ctx.strokeStyle = 'rgba(54, 72, 96, 0.07)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
-      } else if (t === T_FLOOR) {
-        ctx.fillStyle = '#e5e0d4';
-        ctx.fillRect(px, py, S, S);
-        ctx.strokeStyle = 'rgba(34, 27, 37, 0.065)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
-      } else if (t === T_CELL_FLOOR) {
-        ctx.fillStyle = '#d8d3c5';
-        ctx.fillRect(px, py, S, S);
-        ctx.strokeStyle = 'rgba(34, 27, 37, 0.08)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
-      } else if (t === T_ISOLATION) {
-        ctx.fillStyle = '#cfd9e3';
-        ctx.fillRect(px, py, S, S);
-        ctx.strokeStyle = 'rgba(47, 90, 140, 0.14)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
-      } else if (t === T_UTILITY) {
-        ctx.fillStyle = '#dad4c2';
-        ctx.fillRect(px, py, S, S);
-        ctx.fillStyle = 'rgba(167, 119, 47, 0.06)';
-        ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
-      } else if (t === T_MEDICAL) {
-        ctx.fillStyle = '#e2efe9';
-        ctx.fillRect(px, py, S, S);
-        ctx.strokeStyle = 'rgba(47, 125, 100, 0.1)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
-      }
-    }
+  // 1. Static terrain pass, one tile at a time
+  if (!dynamicOnly) for (let y = 0; y < GRID_H; y += 1) {
+    for (let x = 0; x < GRID_W; x += 1) paintStaticTile(ctx, tiles, x, y, S);
   }
 
   // 2. Containment Cell Stencil Framing & Hazard Corner Brackets
+  const prevTextAlign = ctx.textAlign;
+  const prevTextBaseline = ctx.textBaseline;
   if (!staticOnly) world.cells.forEach((cell) => {
     const roomTiles = getCellTiles(cell);
     const roomKeys = new Set(roomTiles.map(([x, y]) => x + ',' + y));
@@ -151,65 +396,61 @@ function drawTilesAndWalls(ctx, world, tick, { staticOnly = false, dynamicOnly =
     ctx.textBaseline = 'top';
     ctx.fillText(cell.id, x + 7, y + 6);
   });
+  ctx.textAlign = prevTextAlign;
+  ctx.textBaseline = prevTextBaseline;
 
-  if (!staticOnly) drawFloorLabels(ctx);
+  if (!staticOnly && !isSurfaceWorld(world)) drawFloorLabels(ctx);
 
-  // 3. Prison Architect Signature Southern Wall Drop-Shadows onto Floor!
-  if (!dynamicOnly) for (let y = 0; y < GRID_H - 1; y++) {
-    for (let x = 0; x < GRID_W; x++) {
-      if (tiles[y][x] === T_WALL && tiles[y + 1][x] !== T_WALL) {
-        const px = x * S;
-        const py = (y + 1) * S;
-        const grad = ctx.createLinearGradient(px, py, px, py + 9);
-        grad.addColorStop(0, 'rgba(20, 18, 28, 0.28)');
-        grad.addColorStop(1, 'rgba(20, 18, 28, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(px, py, S, 9);
-      }
-    }
-  }
-
-  // 4. Thick 3D-Extruded Concrete Structural Walls
-  if (!dynamicOnly) for (let y = 0; y < GRID_H; y++) {
-    for (let x = 0; x < GRID_W; x++) {
-      if (tiles[y][x] !== T_WALL) continue;
-      const px = x * S;
-      const py = y * S;
-      const southIsWall = inBounds(x, y + 1) && tiles[y + 1][x] === T_WALL;
-
-      // Wall top cap
-      ctx.fillStyle = '#3b424d';
-      ctx.fillRect(px, py, S, S);
-
-      // Subtle architectural concrete inner bevel
-      ctx.fillStyle = '#4e5766';
-      ctx.fillRect(px + 2, py + 2, S - 4, southIsWall ? S - 2 : S - 8);
-
-      // South vertical facade strip when exposed to a room/corridor below
-      if (!southIsWall) {
-        ctx.fillStyle = '#252a33';
-        ctx.fillRect(px, py + S - 6, S, 6);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-        ctx.fillRect(px, py + S - 7, S, 1);
-      }
-    }
-  }
 }
 
 
+/* One cached terrain layer per floor object, so B1 and G0 never evict each other.
+   The layer is repainted per dirty tile instead of per frame: a wall edit repaints a 5×5 patch,
+   not all 8000 tiles, and the per-frame cost is one typed-array comparison pass. */
 const terrainCache = new WeakMap();
 function drawCachedTerrain(ctx, world, tick) {
-  const signature = world.tiles.map((row) => row.join('')).join('|');
+  const S = TILE_SIZE;
+  const total = GRID_W * GRID_H;
+  const { tiles } = world;
   let cached = terrainCache.get(world);
-  if (!cached || cached.signature !== signature) {
+  if (!cached) {
     const layer = document.createElement('canvas');
-    layer.width = GRID_W * TILE_SIZE;
-    layer.height = GRID_H * TILE_SIZE;
-    const layerCtx = layer.getContext('2d');
-    if (layerCtx) drawTilesAndWalls(layerCtx, world, 0, { staticOnly: true });
-    cached = { signature, layer };
+    layer.width = GRID_W * S;
+    layer.height = GRID_H * S;
+    cached = { layer, layerCtx: layer.getContext('2d'), tiles: new Uint8Array(total), dirty: new Uint8Array(total), primed: false };
     terrainCache.set(world, cached);
   }
+
+  let changed = 0;
+  for (let y = 0; y < GRID_H; y += 1) {
+    const row = tiles[y];
+    const base = y * GRID_W;
+    for (let x = 0; x < GRID_W; x += 1) {
+      if (cached.tiles[base + x] === row[x]) continue;
+      cached.tiles[base + x] = row[x];
+      markDirtyAround(cached.dirty, x, y);
+      changed += 1;
+    }
+  }
+
+  if (cached.layerCtx && (!cached.primed || changed > 0)) {
+    const layerCtx = cached.layerCtx;
+    if (!cached.primed) {
+      for (let y = 0; y < GRID_H; y += 1) {
+        for (let x = 0; x < GRID_W; x += 1) paintStaticTile(layerCtx, tiles, x, y, S);
+      }
+      cached.primed = true;
+    } else {
+      for (let y = 0; y < GRID_H; y += 1) {
+        const base = y * GRID_W;
+        for (let x = 0; x < GRID_W; x += 1) {
+          if (cached.dirty[base + x]) paintStaticTile(layerCtx, tiles, x, y, S);
+        }
+      }
+    }
+    cached.dirty.fill(0);
+  }
+
   if (cached.layer) ctx.drawImage(cached.layer, 0, 0);
   drawTilesAndWalls(ctx, world, tick, { dynamicOnly: true });
 }
@@ -222,9 +463,12 @@ function drawDoors(ctx, world, tick) {
     const spec = DOOR_SPECS[door.type] || DOOR_SPECS.std;
     const isLocked = getDoorVisualState(world, door).locked;
 
-    // Door floor threshold plate
+    // Door floor threshold plate inside a steel frame
     ctx.fillStyle = '#9aa0a8';
     ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
+    ctx.strokeStyle = '#252a33';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px + 1.75, py + 1.75, S - 3.5, S - 3.5);
 
     if (door.broken) {
       // Smashed jagged door frame
@@ -808,6 +1052,7 @@ function drawDeploymentOverlay(ctx, world, deployment, deploymentSectors, tick) 
 
 function drawUtilitiesOverlay(ctx, world, tick) {
   const S = TILE_SIZE;
+  if (!Array.isArray(world.cables) || !Array.isArray(world.powered)) return;
   // Crisp Prison-Architect indigo blueprint wash
   ctx.fillStyle = 'rgba(20, 34, 56, 0.56)';
   ctx.fillRect(0, 0, GRID_W * S, GRID_H * S);
@@ -1252,6 +1497,7 @@ function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
   ctx.save();
   ctx.font = 'bold 9.5px "JetBrains Mono", sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
   const label = cloaked ? '??? [隐身]' : ad.name;
   const tw = ctx.measureText(label).width + 8;
   ctx.fillStyle = breached ? 'rgba(168, 28, 28, 0.9)' : 'rgba(24, 22, 30, 0.78)';
@@ -1384,6 +1630,7 @@ function drawTopDownRaider(ctx, raider, tick) {
   ctx.fillRect(px - bw / 2, py - 20, bw * hpRatio, 3);
   ctx.font = 'bold 8.5px "JetBrains Mono", sans-serif';
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
   const tag = raider.role === 'breacher' ? 'CI 破门' : raider.role === 'saboteur' ? 'CI 破坏' : 'CI 突袭';
   const tw = ctx.measureText(tag).width + 8;
   ctx.fillStyle = 'rgba(34, 18, 18, 0.9)';
@@ -1420,6 +1667,7 @@ function drawEventMarkers(ctx, markers, tick) {
     ctx.stroke();
     ctx.font = 'bold 9px "JetBrains Mono", sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     const width = ctx.measureText(marker.label).width + 10;
     ctx.fillStyle = 'rgba(38, 31, 45, 0.9)';
     ctx.fillRect(px - width / 2, py - 34, width, 14);
@@ -1429,7 +1677,7 @@ function drawEventMarkers(ctx, markers, tick) {
   });
 }
 
-function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult = 1, world = null) {
+export function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult = 1, world = null) {
   if (!hoverTile || !inBounds(hoverTile.tx, hoverTile.ty)) return;
   const S = TILE_SIZE;
   const px = hoverTile.tx * S;
@@ -1457,16 +1705,17 @@ function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMul
       const tip = `${hoverDoor.label || '安保门'} · ${Math.ceil(hoverDoor.hp)}/${hoverDoor.maxHp} · ${stateLabel}`;
       ctx.save();
       ctx.font = 'bold 9.5px "JetBrains Mono", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
       const tw = ctx.measureText(tip).width + 14;
       const bx = px + S / 2 - tw / 2;
-      const by = py - 22;
+      const by = py - 22 < 0 ? py + S + 5 : py - 22;
       ctx.fillStyle = 'rgba(28, 24, 34, 0.92)';
       ctx.fillRect(bx, by, tw, 17);
       ctx.strokeStyle = 'rgba(231, 201, 139, 0.72)';
       ctx.lineWidth = 1;
       ctx.strokeRect(bx, by, tw, 17);
       ctx.fillStyle = '#f8f2e4';
-      ctx.textAlign = 'center';
       ctx.fillText(tip, px + S / 2, by + 11.5);
       ctx.restore();
     }
@@ -1500,8 +1749,178 @@ function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMul
   ctx.restore();
 }
 
+/* M2: layered rock strata around the excavated underground site so the void reads as geology.
+   Only the visible band range is painted, and band positions stay anchored to world space. */
+const STRATA_ORIGIN_Y = -200 * TILE_SIZE;
+function drawStrataSurround(ctx, camera, cw, ch) {
+  const S = TILE_SIZE;
+  const mapW = GRID_W * S;
+  const mapH = GRID_H * S;
+  const x0 = Math.floor(-camera.x / camera.scale) - S;
+  const y0 = Math.floor(-camera.y / camera.scale) - S;
+  const x1 = Math.ceil((cw - camera.x) / camera.scale) + S;
+  const y1 = Math.ceil((ch - camera.y) / camera.scale) + S;
+  ctx.fillStyle = '#bdb6a6';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const tones = ['rgba(92, 84, 70, 0.10)', 'rgba(58, 70, 88, 0.07)', 'rgba(124, 98, 60, 0.08)', 'rgba(38, 42, 50, 0.10)'];
+  let y = STRATA_ORIGIN_Y;
+  let index = 0;
+  while (y < y1) {
+    const bandH = (2 + ((index * 7) % 5)) * S;
+    if (y + bandH > y0) {
+      ctx.fillStyle = tones[index % tones.length];
+      ctx.fillRect(x0, y, x1 - x0, bandH);
+      ctx.fillStyle = 'rgba(34, 27, 37, 0.12)';
+      ctx.fillRect(x0, y, x1 - x0, 1);
+    }
+    y += bandH;
+    index += 1;
+  }
+  ctx.strokeStyle = 'rgba(34, 27, 37, 0.3)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-1.5, -1.5, mapW + 3, mapH + 3);
+}
+
+/* M2: open terrain beyond the surveyed surface grid. */
+function drawSurfaceSurround(ctx, camera, cw, ch) {
+  const S = TILE_SIZE;
+  const x0 = Math.floor(-camera.x / camera.scale) - S;
+  const y0 = Math.floor(-camera.y / camera.scale) - S;
+  const x1 = Math.ceil((cw - camera.x) / camera.scale) + S;
+  const y1 = Math.ceil((ch - camera.y) / camera.scale) + S;
+  ctx.fillStyle = '#cdd2bd';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeStyle = 'rgba(58, 78, 58, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(-1, -1, GRID_W * S + 2, GRID_H * S + 2);
+  ctx.setLineDash([]);
+}
+
+/* M7: decorative trees, bushes and rocks; purely visual, so they never affect routing. */
+function drawSurfaceDecor(ctx, surface) {
+  const decor = Array.isArray(surface.decor) ? surface.decor : [];
+  if (!decor.length) return;
+  const S = TILE_SIZE;
+  for (const item of decor) {
+    const cx = (item.tx + 0.5) * S;
+    const cy = (item.ty + 0.5) * S;
+    if (item.kind === 'tree') {
+      ctx.fillStyle = 'rgba(20, 28, 18, 0.22)';
+      ctx.beginPath(); ctx.arc(cx + 4, cy + 5, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5f7f4a';
+      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(34, 52, 28, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#7a9a5e';
+      ctx.beginPath(); ctx.arc(cx - 4, cy - 4, 7, 0, Math.PI * 2); ctx.fill();
+    } else if (item.kind === 'bush') {
+      ctx.fillStyle = 'rgba(20, 28, 18, 0.2)';
+      ctx.beginPath(); ctx.arc(cx + 3, cy + 4, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6d8a52';
+      ctx.beginPath();
+      ctx.arc(cx - 4, cy, 7, 0, Math.PI * 2);
+      ctx.arc(cx + 4, cy + 1, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(34, 52, 28, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (item.kind === 'rock') {
+      ctx.fillStyle = 'rgba(20, 28, 18, 0.2)';
+      ctx.fillRect(cx - 6, cy + 4, 16, 6);
+      ctx.fillStyle = '#9a978c';
+      ctx.beginPath();
+      ctx.moveTo(cx - 9, cy + 6); ctx.lineTo(cx - 5, cy - 6); ctx.lineTo(cx + 4, cy - 8); ctx.lineTo(cx + 10, cy + 2); ctx.lineTo(cx + 6, cy + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(34, 27, 37, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+}
+
+/* M4: glyphs and labels for the pre-placed surface zones. */
+function drawSurfaceFeatures(ctx, surface) {
+  const features = Array.isArray(surface.features) ? surface.features : [];
+  if (!features.length) return;
+  const S = TILE_SIZE;
+  ctx.save();
+  for (const feature of features) {
+    const x = feature.x * S;
+    const y = feature.y * S;
+    const w = feature.w * S;
+    const h = feature.h * S;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    if (feature.kind === 'helipad') {
+      ctx.strokeStyle = 'rgba(34, 42, 56, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(w, h) / 2 - 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(34, 42, 56, 0.55)';
+      ctx.font = `bold ${Math.round(Math.min(w, h) * 0.4)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('H', cx, cy + 2);
+    } else if (feature.kind === 'motorpool') {
+      ctx.fillStyle = 'rgba(47, 90, 140, 0.22)';
+      ctx.strokeStyle = 'rgba(34, 42, 56, 0.5)';
+      ctx.lineWidth = 1.5;
+      for (let bay = 0; bay < 3; bay += 1) {
+        const vx = x + (2 + bay * 4.4) * S;
+        const vy = y + 3 * S;
+        ctx.fillRect(vx, vy, 2.6 * S, 5 * S);
+        ctx.strokeRect(vx, vy, 2.6 * S, 5 * S);
+      }
+    } else if (feature.kind === 'evac') {
+      ctx.strokeStyle = 'rgba(207, 138, 29, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 14, cy + 8); ctx.lineTo(cx, cy - 8); ctx.lineTo(cx + 14, cy + 8);
+      ctx.stroke();
+    }
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(38, 50, 68, 0.72)';
+    ctx.fillText(feature.label, cx, y - 6 < 12 ? y + h + 16 : y - 6);
+  }
+  ctx.restore();
+}
+
+/* M3: shaft hatches that link B1 and G0; each floor draws the hops that start on it. */
+function drawPortals(ctx, world, activeFloor) {
+  const portals = Array.isArray(world.portals) ? world.portals : [];
+  if (!portals.length) return;
+  const S = TILE_SIZE;
+  for (const portal of portals) {
+    if (activeFloor && portal.floor !== activeFloor) continue;
+    const px = portal.tx * S;
+    const py = portal.ty * S;
+    ctx.fillStyle = '#2b313b';
+    ctx.fillRect(px + 3, py + 3, S - 6, S - 6);
+    ctx.strokeStyle = '#c48f32';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 4, py + 4, S - 8, S - 8);
+    const cx = px + S / 2;
+    const cy = py + S / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy - 2); ctx.lineTo(cx, cy - 8); ctx.lineTo(cx + 6, cy - 2);
+    ctx.moveTo(cx - 6, cy + 2); ctx.lineTo(cx, cy + 8); ctx.lineTo(cx + 6, cy + 2);
+    ctx.stroke();
+  }
+}
+
 export function renderSiteCanvas(canvas, {
   world,
+  activeFloor = null,
+  breachSprites = [],
   camera,
   staff,
   breaches,
@@ -1540,6 +1959,9 @@ export function renderSiteCanvas(canvas, {
 
   ctx.save();
   ctx.scale(dpr, dpr);
+  // Label cards below assume the canvas defaults; reset them so no earlier pass can leak a baseline.
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 
   // Outer blueprint parchment void
   ctx.fillStyle = '#cbc5b6';
@@ -1548,6 +1970,10 @@ export function renderSiteCanvas(canvas, {
   // Apply Camera Transform
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.scale, camera.scale);
+
+  // 0. Surround: rock strata around the underground site, open terrain around the surface grid
+  if (isSurfaceWorld(world)) drawSurfaceSurround(ctx, camera, cw, ch);
+  else drawStrataSurround(ctx, camera, cw, ch);
 
   // 1. Tiles, Containment Cell Stencils & 3D Extruded Concrete Walls
   drawCachedTerrain(ctx, world, tick);
@@ -1571,6 +1997,11 @@ export function renderSiteCanvas(canvas, {
   // 3. Doors & Functional Objects
   drawDoors(ctx, world, tick);
   drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult);
+  drawPortals(ctx, world, activeFloor);
+  if (isSurfaceWorld(world)) {
+    drawSurfaceFeatures(ctx, world);
+    drawSurfaceDecor(ctx, world);
+  }
   drawConstructionJobs(ctx, constructionJobs, tick);
 
   // 4. Utilities Power Grid Overlay (if toggled via U or button!)
@@ -1594,7 +2025,11 @@ export function renderSiteCanvas(canvas, {
   world.cells.forEach((cell) => {
     if (!cell.anomaly) return;
     const br = breaches.find((b) => b.anomalyId === cell.anomaly.id) || null;
-    drawTopDownAnomaly(ctx, cell.anomaly, br, tick, cell.id === selectedCellId);
+    if (br) return; // breached anomalies follow their breach floor and are drawn by the sprite pass
+    drawTopDownAnomaly(ctx, cell.anomaly, null, tick, cell.id === selectedCellId);
+  });
+  breachSprites.forEach(({ anomaly, breach }) => {
+    drawTopDownAnomaly(ctx, anomaly, breach, tick, breach.originCellId === selectedCellId);
   });
   transfers.forEach((transfer) => drawTopDownAnomaly(ctx, transfer.anomaly, null, tick, false));
   raiders.forEach((raider) => drawTopDownRaider(ctx, raider, tick));

@@ -2,6 +2,10 @@
    Full-Viewport 2D Top-Down Canvas Simulation | A* Pathfinding | Power Grid | Lockdown | Foil Packs | 13-Node Tech Tree */
 
 import { INITIAL_ANOMALIES, PROTOCOLS } from './data.js';
+import { DEFAULT_FLOOR, FLOOR_B1, FLOOR_G0, ensureEntityFloor, isFloorId, isOnFloor, nextFloorId } from './floors.js';
+import { createInitialSurfaceWorld, serializeSurface, deserializeSurface, getSurfaceGate } from './pa-surface.js';
+import { resolveConvoyRun, findSurfaceFeature, isTileInsideFeature, featureCenterTile, SURFACE_EXPOSURE } from './surface-rules.js';
+import { isDclass, escortNeedFor, pickEscorts, nextFreeCellIndex, DCLASS_CELL_RECOVERY } from './dclass-rules.js';
 import { ALL_ANOMALIES } from './registries/packs-registry.js';
 import { matchAndExecuteRecipe, getTotalRecipeCount, getRecipeDiscoveryIds, getRandomProtocol, diagnoseStudyAttempt, RECIPE_REGISTRY } from './registries/recipes-registry.js';
 import {
@@ -96,6 +100,9 @@ import {
   findBlockingLockedDoors,
   tryZoneContainmentCell,
   tryZoneFunctionalRoom,
+  SITE_FOCUS,
+  getPortalsForFloor,
+  DCLASS_CELLS,
 } from './pa-world.js';
 import { renderSiteCanvas } from './pa-renderer.js';
 import {
@@ -220,6 +227,7 @@ function createInitialStaff() {
       id: 'st-lin', name: '特工 · 林恪', kind: 'agent', tier: 'TETH',
       hp: STAFF_BASE_HP.agent, maxHp: STAFF_BASE_HP.agent,
       san: 100, maxSan: 100, equippedEgo: null,
+      floor: DEFAULT_FLOOR,
       x: 24.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
@@ -228,6 +236,7 @@ function createInitialStaff() {
       id: 'st-eng-1', name: '工程师 · 韩榫', kind: 'engineer', tier: 'TETH',
       hp: STAFF_BASE_HP.engineer, maxHp: STAFF_BASE_HP.engineer,
       san: 100, maxSan: 100, equippedEgo: null,
+      floor: DEFAULT_FLOOR,
       x: 31.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
@@ -236,7 +245,8 @@ function createInitialStaff() {
       id: 'st-d1', name: 'D 级人员 #1', kind: 'dclass', tier: 'ZAYIN',
       hp: STAFF_BASE_HP.dclass, maxHp: STAFF_BASE_HP.dclass,
       san: 60, maxSan: 60, equippedEgo: null,
-      x: 26.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      floor: DEFAULT_FLOOR,
+      x: 20.5, y: 36.5, angle: 0, state: 'confined', path: [], cellIndex: 0, escortTargetId: null, escortedBy: null, returning: false,
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
@@ -244,7 +254,8 @@ function createInitialStaff() {
       id: 'st-d2', name: 'D 级人员 #2', kind: 'dclass', tier: 'ZAYIN',
       hp: STAFF_BASE_HP.dclass, maxHp: STAFF_BASE_HP.dclass,
       san: 60, maxSan: 60, equippedEgo: null,
-      x: 29.5, y: 5.5, angle: 0, state: 'idle', path: [],
+      floor: DEFAULT_FLOOR,
+      x: 23.5, y: 36.5, angle: 0, state: 'confined', path: [], cellIndex: 1, escortTargetId: null, escortedBy: null, returning: false,
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
       workElapsed: 0, workDuration: 5, attackCd: 0,
     },
@@ -256,6 +267,9 @@ const state = {
   difficulty: initialSettings.difficulty,
   meta: loadMeta(),
   world: createInitialSiteWorld(INITIAL_ANOMALIES[0]),
+  surface: createInitialSurfaceWorld(),
+  viewFloor: FLOOR_B1,
+  convoy: { nextCycle: 3, delivered: 0, ambushed: 0 },
   staff: createInitialStaff(),
   constructionJobs: [],
   constructionSeq: 0,
@@ -358,8 +372,29 @@ function escapeSaveText(value) {
   }[ch]));
 }
 
+function isActiveStaff(member) {
+  return Boolean(member) && member.state !== 'dead' && member.state !== 'evacuated';
+}
+
 function getLivingStaff() {
-  return state.staff.filter((s) => s.state !== 'dead');
+  return state.staff.filter(isActiveStaff);
+}
+
+/* M5: every third cycle a convoy leaves the motor pool; anything hostile on the surface ambushes it. */
+function runConvoySupply() {
+  const surfaceThreat = state.raiders.some((r) => isOnFloor(r, FLOOR_G0)) || state.breaches.some((b) => isOnFloor(b, FLOOR_G0));
+  const run = resolveConvoyRun({ cycle: state.cycle, nextCycle: state.convoy.nextCycle, surfaceThreat });
+  if (!run) return;
+  state.convoy.nextCycle = run.nextCycle;
+  if (run.delivered) {
+    state.convoy.delivered += 1;
+    state.funds += run.supply;
+    state.inventory.amnestics = (state.inventory.amnestics || 0) + run.amnestics;
+    pushTicker(`[车队补给 +₵${run.supply}] 补给车队自车库经南侧入口送达，另附记忆删除剂 ×${run.amnestics}。`, 'good');
+  } else {
+    state.convoy.ambushed += 1;
+    pushTicker('[车队遭袭] 补给车队在地表被拦截，本轮补给全部损失！', 'warn');
+  }
 }
 
 function getOccupiedCells() {
@@ -408,10 +443,10 @@ function hasBreachLineOfSight(world, sx, sy, tx, ty) {
 function isRepairContested(tx, ty) {
   const breachNear = state.breaches.some((br) => {
     const anom = findAnomalyById(br.anomalyId);
-    return anom && Math.hypot(anom.x - (tx + 0.5), anom.y - (ty + 0.5)) <= 4.5;
+    return isOnFloor(br, FLOOR_B1) && anom && Math.hypot(anom.x - (tx + 0.5), anom.y - (ty + 0.5)) <= 4.5;
   });
   if (breachNear) return true;
-  return state.raiders.some((raider) => Math.hypot(raider.x - (tx + 0.5), raider.y - (ty + 0.5)) <= 4.5);
+  return state.raiders.some((raider) => isOnFloor(raider, FLOOR_B1) && Math.hypot(raider.x - (tx + 0.5), raider.y - (ty + 0.5)) <= 4.5);
 }
 
 function warnContainmentAccessLostAt(tx, ty) {
@@ -423,7 +458,8 @@ function warnContainmentAccessLostAt(tx, ty) {
   });
 }
 
-function isTileUnderCCTV(x, y) {
+function isTileUnderCCTV(x, y, floorId = FLOOR_B1) {
+  if (floorId !== FLOOR_B1) return false;
   const securityOnline = state.world.objects.some((o) => o.type === 'security' && o.powered && !o.damaged);
   const manned = isSecurityManned(state.world, state.staff);
   const radius = (OBJECT_SPECS.camera?.radius || 6) + (manned ? 2.5 : securityOnline ? 1.5 : 0);
@@ -545,15 +581,20 @@ function pushFx(fx) {
 /* =========================================================
    CAMERA (AUTO-FIT, PAN & ZOOM)
    ========================================================= */
+/* Zooming out must always be able to show the whole 100×80 map, whatever the viewport is. */
 function getMinCameraScale() {
-  return window.innerWidth <= 520 ? 0.18 : 0.26;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const fitAll = Math.min((vw - 16) / (GRID_W * TILE_SIZE), (vh - 120) / (GRID_H * TILE_SIZE));
+  return Math.max(0.1, Math.min(vw <= 520 ? 0.18 : 0.26, fitAll));
 }
 
+/* The default framing stays on the pre-placed facility; the rest of the map is reached by panning or zooming out. */
 function fitCameraToSite() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const worldPxW = GRID_W * TILE_SIZE;
-  const worldPxH = GRID_H * TILE_SIZE;
+  const worldPxW = SITE_FOCUS.width * TILE_SIZE;
+  const worldPxH = SITE_FOCUS.height * TILE_SIZE;
   const padTop = vw <= 600 ? 132 : 56;
   const padBot = vw <= 600 ? 112 : 68;
   const availW = Math.max(200, vw - 16);
@@ -561,8 +602,8 @@ function fitCameraToSite() {
   const minS = getMinCameraScale();
   const scale = Math.max(minS, Math.min(1.05, Math.min(availW / worldPxW, availH / worldPxH)));
   state.camera.scale = scale;
-  state.camera.x = Math.round((vw - worldPxW * scale) / 2);
-  state.camera.y = Math.round(padTop + (availH - worldPxH * scale) / 2);
+  state.camera.x = Math.round((vw - worldPxW * scale) / 2 - SITE_FOCUS.x * TILE_SIZE * scale);
+  state.camera.y = Math.round(padTop + (availH - worldPxH * scale) / 2 - SITE_FOCUS.y * TILE_SIZE * scale);
 }
 
 function screenToWorldTile(clientX, clientY) {
@@ -693,9 +734,24 @@ function buildRunSnapshot() {
       cells: state.world.cells,
       rooms: state.world.rooms || [],
       objects: state.world.objects,
+      portals: state.world.portals || [],
       lockdown: state.world.lockdown,
     },
+    surface: serializeSurface(state.surface),
+    convoy: state.convoy,
   };
+  /* M1: every persisted mover carries an explicit floor so M3 can filter by floor. */
+  snap.staff.forEach(ensureEntityFloor);
+  snap.breaches.forEach(ensureEntityFloor);
+  snap.raiders.forEach(ensureEntityFloor);
+  if (snap.transfer) {
+    ensureEntityFloor(snap.transfer);
+    ensureEntityFloor(snap.transfer.anomaly);
+  }
+  if (snap.deferredAnomaly) {
+    ensureEntityFloor(snap.deferredAnomaly.transfer);
+    ensureEntityFloor(snap.deferredAnomaly.transfer?.anomaly);
+  }
   return snap;
 }
 
@@ -777,6 +833,11 @@ function tryRestoreSave() {
       intakeCycle: Number(s.intakeCycle || 0),
       requestEventCycle: Number(s.requestEventCycle || 0),
       patrolDraft: Array.isArray(s.patrolDraft) ? s.patrolDraft : [],
+      convoy: {
+        nextCycle: Math.max(1, Number(s.convoy?.nextCycle || 3)),
+        delivered: Math.max(0, Number(s.convoy?.delivered || 0)),
+        ambushed: Math.max(0, Number(s.convoy?.ambushed || 0)),
+      },
     };
     const world = {
       width: GRID_W,
@@ -794,9 +855,11 @@ function tryRestoreSave() {
           { id: 'MED-01', type: 'medical', x1: 38, y1: 3, x2: 49, y2: 7 },
         ],
       objects: s.world.objects,
+      portals: Array.isArray(s.world.portals) ? s.world.portals : getPortalsForFloor(FLOOR_B1),
       powerSummary: null,
       lockdown: Boolean(s.world.lockdown),
     };
+    const surface = s.surface ? deserializeSurface(s.surface) : createInitialSurfaceWorld();
     recomputePowerGrid(world);
     const staff = s.staff.map((member) => ensureStaffVitals(member));
     const constructionJobs = (Array.isArray(s.constructionJobs) ? s.constructionJobs : [])
@@ -826,12 +889,12 @@ function tryRestoreSave() {
       let path = null;
       if (st.targetBedId) {
         const bed = world.objects.find((object) => object.id === st.targetBedId && object.type === 'bed' && !object.damaged);
-        if (bed) path = findPath(world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
+        if (bed) path = findFloorPath(st, bed.tx, bed.ty, { actorKind: 'staff' });
       } else if (st.targetCellId) {
         const cell = world.cells.find((candidate) => candidate.id === st.targetCellId && candidate.anomaly);
         if (cell) {
           const center = cellCenter(cell);
-          path = findPath(world, st.x, st.y, Math.floor(center.x), Math.floor(center.y), { actorKind: 'staff' });
+          path = findFloorPath(st, Math.floor(center.x), Math.floor(center.y), { actorKind: 'staff' });
         }
       }
       if (path) st.path = path;
@@ -846,6 +909,7 @@ function tryRestoreSave() {
     });
     Object.assign(state, restored, {
       world,
+      surface,
       staff,
       constructionJobs,
       constructionSeq,
@@ -882,7 +946,310 @@ function recordDiscovery(recipeKey, label) {
   }
 }
 
+/* M2: floor switch — the status strip shows the active floor, the corner button and F toggle it. */
+function setTipText(el, text) {
+  if (!el) return;
+  if (el.dataset.tipText !== undefined) { el.dataset.tipText = text; return; }
+  if (el.title !== text) el.title = text;
+}
+
+function getFloorMeta(floorId) {
+  return floorId === FLOOR_G0 ? { code: 'G0', name: '地表' } : { code: 'B1', name: '地下' };
+}
+
+function updateFloorHUD() {
+  const meta = getFloorMeta(state.viewFloor);
+  const strip = $('floorIndicator');
+  const codeEl = strip?.querySelector('b');
+  if (codeEl) codeEl.textContent = meta.code;
+  const nameEl = strip?.querySelector('.hud-floor-name');
+  if (nameEl) nameEl.textContent = meta.name;
+  if (strip) {
+    setTipText(strip, `当前楼层：${meta.code} ${meta.name}（按 F 或点击左上角楼层按钮切换）`);
+    strip.setAttribute('aria-label', `当前楼层 ${meta.code} ${meta.name}`);
+  }
+  const btn = $('btnFloorToggle');
+  if (btn) {
+    const code = btn.querySelector('b');
+    if (code) code.textContent = meta.code;
+    btn.classList.toggle('active', state.viewFloor === FLOOR_G0);
+    btn.setAttribute('aria-pressed', String(state.viewFloor === FLOOR_G0));
+    setTipText(btn, `切换楼层（当前 ${meta.code} ${meta.name}）· 快捷键 F`);
+  }
+}
+
+function setViewFloor(floorId) {
+  const next = floorId === FLOOR_G0 ? FLOOR_G0 : FLOOR_B1;
+  if (state.viewFloor === next) return;
+  state.viewFloor = next;
+  state.hoverTile = null;
+  updateFloorHUD();
+}
+
+function toggleViewFloor() {
+  setViewFloor(nextFloorId(state.viewFloor));
+  sound.playClick();
+}
+
+/* M3: floor-aware routing. Same-floor routes keep the cheap single-floor A*; a goal on the other
+   floor routes through the shaft portals. */
+function getFloorWorld(floorId) {
+  return floorId === FLOOR_G0 ? state.surface : state.world;
+}
+
+function getPortalContext(startFloor, goalFloor) {
+  return {
+    floors: { [FLOOR_B1]: state.world, [FLOOR_G0]: state.surface },
+    startFloor,
+    goalFloor,
+    portals: [...(state.world.portals || []), ...(state.surface.portals || [])],
+  };
+}
+
+function findFloorPath(from, tx, ty, { goalFloor = FLOOR_B1, ...options } = {}) {
+  const startFloor = isFloorId(from.floor) ? from.floor : FLOOR_B1;
+  const world = getFloorWorld(startFloor);
+  if (startFloor === goalFloor) return findPath(world, from.x, from.y, tx, ty, options);
+  return findPath(world, from.x, from.y, tx, ty, { ...options, portalContext: getPortalContext(startFloor, goalFloor) });
+}
+
+function onSameFloor(a, b) {
+  return (isFloorId(a?.floor) ? a.floor : DEFAULT_FLOOR) === (isFloorId(b?.floor) ? b.floor : DEFAULT_FLOOR);
+}
+
+/* M9: D-class handling — inmates live in the pre-placed cell block and only leave under escort. */
+function getDclassCell(st) {
+  return DCLASS_CELLS[st.cellIndex] || null;
+}
+
+function releaseEscortDuty(guard) {
+  const inmate = state.staff.find((s) => s.id === guard.escortTargetId);
+  guard.escortTargetId = null;
+  if (inmate?.escortedBy) inmate.escortedBy = inmate.escortedBy.filter((id) => id !== guard.id);
+}
+
+function releaseEscorts(st) {
+  state.staff.forEach((guard) => {
+    if (guard.escortTargetId !== st.id) return;
+    guard.escortTargetId = null;
+    if (guard.state === 'moving' || guard.state === 'escorting') {
+      guard.state = 'idle';
+      guard.path = [];
+    }
+  });
+  st.escortedBy = null;
+}
+
+/* Auto-assign guards for a D-class task; refuses and warns when the site cannot spare enough. */
+function assignEscorts(st, task) {
+  const need = escortNeedFor(task);
+  const guards = pickEscorts(state.staff, need, st);
+  if (guards.length < need) {
+    pushTicker(`[D 级监管] ${st.name} 的任务需要 ${need} 名押解员，当前只有 ${guards.length} 名可用，任务已拒绝。`, 'warn');
+    return false;
+  }
+  guards.forEach((guard) => {
+    releaseEscortDuty(guard);
+    guard.escortTargetId = st.id;
+    guard.state = 'escorting';
+    guard.path = [];
+    releaseStaffConstructionJob(guard);
+    guard.targetCellId = null;
+    guard.targetBreachId = null;
+    guard.targetRaiderId = null;
+    guard.targetBedId = null;
+  });
+  st.escortedBy = guards.map((guard) => guard.id);
+  return true;
+}
+
+/* Walk an inmate back to their cell; the escorts follow on their own escort logic. */
+function sendDclassToCell(st, reason = '') {
+  const cell = getDclassCell(st);
+  releaseStaffConstructionJob(st);
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetBedId = null;
+  st.targetRoomId = null;
+  st.targetStationId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  const path = cell ? findFloorPath(st, cell.tx, cell.ty, { goalFloor: FLOOR_B1, actorKind: 'staff' }) : null;
+  if (!path) {
+    st.state = 'confined';
+    st.path = [];
+    st.returning = false;
+    if (reason) pushTicker(`[D 级监管] ${st.name} 无法返回监舍（路线受阻），已就地看押。`, 'warn');
+    return false;
+  }
+  st.path = path;
+  st.state = 'moving';
+  st.returning = true;
+  return true;
+}
+
+/* A D-class with nothing left to do is walked back to the cell; everyone else just goes idle. */
+function finishStaffTask(st) {
+  if (!isDclass(st)) {
+    st.state = 'idle';
+    st.path = [];
+    return;
+  }
+  releaseEscorts(st);
+  sendDclassToCell(st);
+}
+
+/* Escorts shadow their inmate: they re-path whenever the inmate reaches a new tile or floor. */
+function stepEscort(guard) {
+  const inmate = state.staff.find((s) => s.id === guard.escortTargetId);
+  if (!inmate || !isActiveStaff(inmate) || !Array.isArray(inmate.escortedBy) || !inmate.escortedBy.includes(guard.id)) {
+    guard.escortTargetId = null;
+    if (guard.state === 'escorting' || guard.state === 'moving') {
+      guard.state = 'idle';
+      guard.path = [];
+    }
+    return;
+  }
+  const sameFloor = onSameFloor(guard, inmate);
+  if (sameFloor && Math.hypot(inmate.x - guard.x, inmate.y - guard.y) <= 1.6) {
+    guard.path = [];
+    guard.state = 'escorting';
+    return;
+  }
+  const goalTx = Math.floor(inmate.x);
+  const goalTy = Math.floor(inmate.y);
+  const end = guard.path && guard.path.length ? guard.path[guard.path.length - 1] : null;
+  if (!sameFloor || !end || end.tx !== goalTx || end.ty !== goalTy) {
+    guard.path = findFloorPath(guard, goalTx, goalTy, {
+      goalFloor: isFloorId(inmate.floor) ? inmate.floor : FLOOR_B1,
+      actorKind: 'staff',
+    }) || [];
+  }
+  guard.state = guard.path.length ? 'moving' : 'escorting';
+}
+
+/* M5: evacuation — every active staff member heads for the surface evacuation point. */
+let evacArmedUntil = 0;
+function updateEvacButton() {
+  const btn = $('btnEvacuate');
+  if (!btn) return;
+  const armed = performance.now() < evacArmedUntil;
+  btn.classList.toggle('is-armed', armed);
+  btn.textContent = armed ? '确认撤离' : '撤离';
+}
+
+function orderEvacuation() {
+  if (state.gameOver) return;
+  const target = featureCenterTile(findSurfaceFeature(state.surface, 'evac'));
+  if (!target) {
+    pushTicker('撤离点不可用。', 'warn');
+    return;
+  }
+  let ordered = 0;
+  getLivingStaff().forEach((st) => {
+    const path = findFloorPath(st, target.tx, target.ty, { goalFloor: FLOOR_G0, actorKind: 'staff' });
+    if (!path) return;
+    releaseStaffConstructionJob(st);
+    st.path = path;
+    st.state = 'moving';
+    st.evacuating = true;
+    st.targetCellId = null;
+    st.targetBreachId = null;
+    st.targetRaiderId = null;
+    st.targetBedId = null;
+    st.targetRoomId = null;
+    st.targetStationId = null;
+    st.patrol = null;
+    st.patrolMoving = false;
+    ordered += 1;
+  });
+  pushTicker(ordered > 0 ? `[撤离令] ${ordered} 名在编人员正经主竖井撤往地表撤离点。` : '无人可撤离或撤离路线不可达。', ordered > 0 ? 'warn' : 'info');
+  updateHUD();
+}
+
+function checkEvacuationEnd() {
+  if (state.gameOver) return;
+  const evacuated = state.staff.filter((s) => s.state === 'evacuated').length;
+  if (evacuated > 0 && getLivingStaff().length === 0) triggerGameOver('evacuated');
+}
+
+function orderStaffThroughShaft(st, portal) {
+  const path = findFloorPath(st, portal.toTx, portal.toTy, { goalFloor: portal.toFloor, actorKind: 'staff' });
+  if (!path) {
+    pushTicker(`${st.name} 无法经竖井抵达另一层（检查沿途门禁）。`, 'warn');
+    return false;
+  }
+  releaseStaffConstructionJob(st);
+  st.path = path;
+  st.state = 'moving';
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetBedId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  sound.playClick();
+  pushTicker(`[跨层调度] ${st.name} 正经主竖井前往 ${portal.toFloor === FLOOR_G0 ? 'G0 地表' : 'B1 地下'}。`, 'info');
+  return true;
+}
+
+/* M3: the surface has no build tools yet, so a click there only selects, dispatches or orders a move. */
+function handleSurfaceClick(tx, ty) {
+  const fx = tx + 0.5;
+  const fy = ty + 0.5;
+  const hitRaider = state.raiders.find((r) => isOnFloor(r, FLOOR_G0) && Math.hypot(r.x - fx, r.y - fy) < 1.25);
+  if (hitRaider) {
+    dispatchCombatToRaider(hitRaider.id, state.selectedStaffId);
+    state.selectedStaffId = null;
+    return;
+  }
+  const hitBreach = state.breaches.find((b) => {
+    const anom = findAnomalyById(b.anomalyId);
+    return isOnFloor(b, FLOOR_G0) && anom && Math.hypot(anom.x - fx, anom.y - fy) < 1.3;
+  });
+  if (hitBreach) {
+    dispatchCombatToBreach(hitBreach.id, state.selectedStaffId);
+    state.selectedStaffId = null;
+    return;
+  }
+  const hitStaff = getLivingStaff().find((s) => isOnFloor(s, FLOOR_G0) && Math.hypot(s.x - fx, s.y - fy) < 0.9);
+  if (hitStaff) {
+    state.selectedStaffId = hitStaff.id;
+    state.selectedCellId = null;
+    closeInspectorDrawer();
+    sound.playClick();
+    renderStaffCardPopover();
+    return;
+  }
+  const st = state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead');
+  if (!st) return;
+  const portal = (state.surface.portals || []).find((p) => p.tx === tx && p.ty === ty);
+  if (portal) {
+    orderStaffThroughShaft(st, portal);
+    state.selectedStaffId = null;
+    return;
+  }
+  const path = findFloorPath(st, tx, ty, { goalFloor: FLOOR_G0, actorKind: 'staff' });
+  if (!path) {
+    pushTicker(`${st.name} 无法到达该位置（需经主竖井往返）。`, 'warn');
+    return;
+  }
+  releaseStaffConstructionJob(st);
+  st.path = path;
+  st.state = 'moving';
+  st.targetCellId = null;
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetBedId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  sound.playClick();
+  state.selectedStaffId = null;
+}
+
 function updateHUD() {
+  updateEvacButton();
   if ($('fundsVal')) $('fundsVal').textContent = `₵${state.funds}`;
   const { stipend, upkeep } = computeExpectedNet();
   if ($('netInVal')) $('netInVal').textContent = `+${stipend}`;
@@ -1074,13 +1441,17 @@ function renderBriefingBanner() {
 }
 
 function sendStaffToRest(st) {
-  if (!st || st.state === 'dead') return false;
+  if (!isActiveStaff(st)) return false;
+  if (isDclass(st)) {
+    pushTicker('D 级人员的休整在监舍内进行，不能送往心理休养室。', 'info');
+    return false;
+  }
   const bed = state.world.objects.find((o) => o.type === 'bed' && !o.damaged);
   if (!bed) {
     pushTicker('暂无可用心理休养床，无法安排撤退休养！', 'warn');
     return false;
   }
-  const path = findPath(state.world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
+  const path = findFloorPath(st, bed.tx, bed.ty, { actorKind: 'staff' });
   if (!path) {
     pushTicker(`${st.name} 前往休养室的通道受阻，请检查沿途门禁！`, 'warn');
     return false;
@@ -1191,6 +1562,8 @@ function renderStaffCardPopover() {
     resting: '休养恢复',
     manning: '安保坐岗',
     researching: '研究坐岗',
+    confined: '监舍关押',
+    escorting: '押解执勤',
   };
   const orderText = st.targetRaiderId ? '交火迎击突袭' : st.targetBreachId ? '镇压收容突破' : (stateMap[st.state] || st.state);
   const roleLabel = st.kind === 'mtf' ? 'MTF 特遣' : st.kind === 'engineer' ? '站点工程师' : st.kind === 'agent' ? '外勤特工' : 'D 级人员';
@@ -1223,7 +1596,7 @@ function renderStaffCardPopover() {
       <span>战力系数：×${morale.dpsMult.toFixed(2)}</span>
     </div>
     <div style="display:flex;gap:5px;flex-wrap:wrap;">
-      <button class="btn" id="btnStaffRest" type="button">撤退休养</button>
+      <button class="btn" id="btnStaffRest" type="button" ${isDclass(st) ? 'disabled' : ''}>撤退休养</button>
       <button class="btn" id="btnStaffAmnestics" type="button" ${canAmn ? '' : 'disabled'}>记忆回满${hasAmn ? '(库存)' : ' ₵55'}</button>
       <button class="btn btn-danger" id="btnStaffDismiss" type="button" ${canDismiss ? '' : 'disabled'}>遣散</button>
     </div>
@@ -1270,9 +1643,9 @@ function addPatrolWaypoint(tx, ty) {
 }
 
 function issueNextPatrolWaypoint(st) {
-  if (!st.patrol?.waypoints?.length || st.state === 'dead') return false;
+  if (!st.patrol?.waypoints?.length || !isActiveStaff(st)) return false;
   const wp = st.patrol.waypoints[st.patrol.index % st.patrol.waypoints.length];
-  const path = findPath(state.world, st.x, st.y, wp.tx, wp.ty, { actorKind: 'staff' });
+  const path = findFloorPath(st, wp.tx, wp.ty, { actorKind: 'staff' });
   if (!path) { st.patrolMoving = false; return false; }
   st.path = path;
   st.state = 'moving';
@@ -1292,9 +1665,9 @@ function finishPatrolRoute() {
     pushTicker('路线终点无法返回起点，请调整路径点以形成可达闭环。', 'warn');
     return;
   }
-  const selected = state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf'));
-  const unit = selected || state.staff.find((s) => s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf') && s.state === 'idle') ||
-    state.staff.find((s) => s.state !== 'dead' && (s.kind === 'agent' || s.kind === 'mtf'));
+  const selected = state.staff.find((s) => s.id === state.selectedStaffId && isActiveStaff(s) && (s.kind === 'agent' || s.kind === 'mtf'));
+  const unit = selected || state.staff.find((s) => isActiveStaff(s) && (s.kind === 'agent' || s.kind === 'mtf') && s.state === 'idle') ||
+    state.staff.find((s) => isActiveStaff(s) && (s.kind === 'agent' || s.kind === 'mtf'));
   if (!unit) { pushTicker('巡逻需要至少一名存活特工或 MTF。', 'warn'); return; }
   unit.patrol = { waypoints: structuredClone(state.patrolDraft), index: 0 };
   unit.patrolMoving = false;
@@ -1651,6 +2024,16 @@ function hirePersonnelFromEntrance(toolId) {
     pushTicker(`预算不足：征召需要 ₵${cfg.cost}。`, 'warn');
     return;
   }
+  if (cfg.kind === 'dclass') {
+    if (nextFreeCellIndex(DCLASS_CELLS, state.staff) < 0) {
+      pushTicker('[D 级监管] 监舍已满，无法再接收 D 级人员。', 'warn');
+      return;
+    }
+    if (pickEscorts(state.staff, escortNeedFor('normal'), null).length < escortNeedFor('normal')) {
+      pushTicker(`[D 级监管] 接收 D 级人员需要 ${escortNeedFor('normal')} 名押解员，当前人数不足。`, 'warn');
+      return;
+    }
+  }
   state.funds -= cfg.cost;
   const st = spawnStaffAtEntrance(cfg.kind);
   sound.playStamp();
@@ -1683,11 +2066,23 @@ function spawnStaffAtEntrance(kind, customName = null) {
   }
   const maxHp = STAFF_BASE_HP[kind] || 100;
   const unit = {
-    id: uid('st'), name, kind, tier, hp: maxHp, maxHp, san: maxSan, maxSan, equippedEgo: null,
+    id: uid('st'), name, kind, tier, hp: maxHp, maxHp, san: maxSan, maxSan, equippedEgo: null, floor: DEFAULT_FLOOR,
     x: SITE_ANCHORS.entranceSpawn.x + (Math.random() - 0.5) * 1.4, y: SITE_ANCHORS.entranceSpawn.y, angle: -Math.PI / 2,
     state: 'moving', path: [], targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
     workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
   };
+  if (isDclass(unit)) {
+    // Death-row inmates are walked straight from the entrance to their cell under escort.
+    unit.cellIndex = nextFreeCellIndex(DCLASS_CELLS, state.staff);
+    unit.escortTargetId = null;
+    unit.escortedBy = null;
+    unit.returning = true;
+    const cell = getDclassCell(unit);
+    unit.path = cell ? findFloorPath(unit, cell.tx, cell.ty, { goalFloor: FLOOR_B1, actorKind: 'staff' }) || [] : [];
+    state.staff.push(unit);
+    assignEscorts(unit, 'normal');
+    return unit;
+  }
   unit.path = findPath(
     state.world,
     unit.x,
@@ -1970,8 +2365,18 @@ function handleSelectClick(tx, ty) {
   // 5. If a staff member is selected & player clicks a Medical Bed or Floor tile -> move/rest there!
   if (state.selectedStaffId) {
     const st = state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead');
+    if (st && isDclass(st)) {
+      pushTicker('D 级人员不能自由行动：请通过巡检或镇压任务派遣，系统会自动安排押解。', 'warn');
+      return;
+    }
+    const portal = (world.portals || []).find((p) => p.tx === tx && p.ty === ty);
+    if (st && portal) {
+      orderStaffThroughShaft(st, portal);
+      state.selectedStaffId = null;
+      return;
+    }
     if (st && world.tiles[ty][tx] !== T_WALL && world.tiles[ty][tx] !== T_BEDROCK) {
-      const path = findPath(world, st.x, st.y, tx, ty, { actorKind: 'staff' });
+      const path = findFloorPath(st, tx, ty, { actorKind: 'staff' });
       if (path) {
         releaseStaffConstructionJob(st);
         st.path = path;
@@ -2058,7 +2463,11 @@ function handleSecondaryCanvasClick(tx, ty) {
     pushTicker('无法向基岩或墙体内部下达移动命令。', 'warn');
     return;
   }
-  const path = findPath(world, st.x, st.y, tx, ty, { actorKind: 'staff' });
+  if (isDclass(st)) {
+    pushTicker('D 级人员不能自由行动：请通过巡检或镇压任务派遣，系统会自动安排押解。', 'warn');
+    return;
+  }
+  const path = findFloorPath(st, tx, ty, { actorKind: 'staff' });
   if (!path) {
     pushTicker(`${st.name} 无法到达该位置（检查门禁是否锁死或处于封锁状态）！`, 'warn');
     return;
@@ -2218,7 +2627,7 @@ function placePendingAnomalyInCell(cellId) {
   }
   if (state.transfer) {
     const cc = cellCenter(cell);
-    const path = findPath(state.world, state.transfer.anomaly.x, state.transfer.anomaly.y, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' });
+    const path = findFloorPath(state.transfer.anomaly, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' });
     if (!path) { pushTicker('押运路线被封锁，请检查沿途门禁。', 'warn'); return; }
     state.transfer.targetCellId = cellId;
     state.transfer.path = path;
@@ -2262,12 +2671,22 @@ function stepAnomalyTransfer(simDt) {
   const anom = transfer.anomaly;
   if (!transfer.path || transfer.path.length === 0) {
     const cc = cellCenter(cell);
-    transfer.path = findPath(state.world, anom.x, anom.y, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' }) || [];
+    transfer.path = findFloorPath(anom, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' }) || [];
     if (transfer.path.length === 0) return;
   }
   const wp = transfer.path[0];
-  const door = getDoorAt(state.world, wp.tx, wp.ty);
-  if (door && isDoorBlocking(state.world, door, 'staff')) { transfer.path = []; return; }
+  const anomFloor = isFloorId(anom.floor) ? anom.floor : FLOOR_B1;
+  if (wp.viaPortal || (wp.floor && wp.floor !== anomFloor)) {
+    // Shaft hop: the mover appears on the landing tile of the other floor.
+    anom.floor = wp.floor || anomFloor;
+    transfer.floor = anom.floor;
+    anom.x = wp.tx + 0.5;
+    anom.y = wp.ty + 0.5;
+    transfer.path.shift();
+    return;
+  }
+  const door = getDoorAt(getFloorWorld(anomFloor), wp.tx, wp.ty);
+  if (door && isDoorBlocking(getFloorWorld(anomFloor), door, 'staff')) { transfer.path = []; return; }
   const gx = wp.tx + 0.5;
   const gy = wp.ty + 0.5;
   const dx = gx - anom.x;
@@ -2317,7 +2736,7 @@ function resumeDeferredAnomaly() {
   state.deferredAnomaly = null;
   state.pendingAnomaly = deferred.anomaly;
   state.transfer = deferred.transfer
-    ? { id: uid('transfer'), targetCellId: null, originCellId: deferred.transfer.originCellId, path: [], anomaly: deferred.transfer.anomaly }
+    ? { id: uid('transfer'), floor: DEFAULT_FLOOR, targetCellId: null, originCellId: deferred.transfer.originCellId, path: [], anomaly: ensureEntityFloor(deferred.transfer.anomaly) }
     : null;
   pushTicker('[恢复押运] 异常已离开入口暂存区，请指定有效收容室。', 'info');
   updateHUD();
@@ -2487,6 +2906,8 @@ function chooseActiveEvent(choiceId) {
           id: uid('transfer'), targetCellId: null, path: [],
           anomaly: { id: uid('anom'), code: data.code, name: data.name, tier: data.tier, level: 1, cellId: null, x: SITE_ANCHORS.entranceSpawn.x, y: SITE_ANCHORS.entranceSpawn.y, anomalyData: data, antimemeState: null },
         };
+        ensureEntityFloor(state.transfer);
+        ensureEntityFloor(state.transfer.anomaly);
         result = `【${data.name}】已抵达南侧入口，请选择收容室安排押运。`;
       } else result = `重复项目【${anom.name}】已完成升阶交接。`;
     }
@@ -2800,10 +3221,20 @@ function spawnCiRaid({ strength = 'standard', hpRatio = 1, airlockId = null, rea
     extraRoles: raidMods.extraRoles,
     hpMult: raidMods.hpMult,
   });
+  // M5: raids breach the surface gates and have to come down the main shaft.
+  const gate = getSurfaceGate(airlock.id);
+  squad.forEach((raider, index) => {
+    ensureEntityFloor(raider);
+    raider.floor = FLOOR_G0;
+    raider.x = gate.x + ((index % 3) - 1) * 0.8;
+    raider.y = gate.y + Math.floor(index / 3) * 0.8;
+    raider.angle = gate.angle;
+    raider.airlockLabel = gate.label;
+  });
   state.raiders.push(...squad);
   sound.playAlarm();
-  pushFx({ type: 'shockwave', x: airlock.marker.x, y: airlock.marker.y, color: '#d9483b', maxRadius: 135, duration: 720 });
-  pushTicker(`[入侵警报 · ${reason}] ${squad.length} 名混沌分裂者已抵达【${airlock.label}】！点击敌军或拍下【紧急封锁】拦截！`, 'warn');
+  pushFx({ type: 'shockwave', x: gate.x, y: gate.y, color: '#d9483b', maxRadius: 135, duration: 720 });
+  pushTicker(`[入侵警报 · ${reason}] ${squad.length} 名混沌分裂者已从【${gate.label}】攻入地表，正经主竖井下潜！点击敌军或拍下【紧急封锁】拦截！`, 'warn');
   eventBus.emit('goiRaidStarted', { waveId, count: squad.length, strength, airlockId: airlock.id, reason });
   updateHUD();
   scheduleSave();
@@ -2820,8 +3251,8 @@ function dispatchCombatToRaider(raiderId, explicitStaffId = null) {
 
   const rank = (s) => (s.kind === 'mtf' ? 100 : s.equippedEgo ? 85 : s.kind === 'agent' ? 60 : 25);
   const units = explicitStaffId
-    ? state.staff.filter((s) => s.id === explicitStaffId && s.state !== 'dead')
-    : state.staff.filter((s) => s.state !== 'dead' && s.kind !== 'engineer' && !s.targetBreachId && !s.targetRaiderId)
+    ? state.staff.filter((s) => s.id === explicitStaffId && isActiveStaff(s))
+    : state.staff.filter((s) => isActiveStaff(s) && s.kind !== 'engineer' && !isDclass(s) && !s.targetBreachId && !s.targetRaiderId)
         .sort((a, b) => rank(b) - rank(a))
         .slice(0, 2);
 
@@ -2830,9 +3261,20 @@ function dispatchCombatToRaider(raiderId, explicitStaffId = null) {
     return;
   }
 
+  const dclassUnits = units.filter(isDclass);
+  if (dclassUnits.length > 0) {
+    const need = escortNeedFor('special') * dclassUnits.length;
+    if (pickEscorts(state.staff, need, null).length < need) {
+      pushTicker(`[D 级监管] 镇压任务需要为每名 D 级人员配备 ${escortNeedFor('special')} 名监视人员，当前人数不足，任务已拒绝。`, 'warn');
+      return;
+    }
+  }
+
   let dispatched = 0;
   units.forEach((u) => {
-    const p = findPath(state.world, u.x, u.y, Math.floor(raider.x), Math.floor(raider.y), { actorKind: 'staff' });
+    if (isDclass(u)) assignEscorts(u, 'special');
+    if (u.escortTargetId) releaseEscortDuty(u);
+    const p = findFloorPath(u, Math.floor(raider.x), Math.floor(raider.y), { goalFloor: isFloorId(raider.floor) ? raider.floor : FLOOR_B1, actorKind: 'staff' });
     if (p) {
       releaseStaffConstructionJob(u);
       u.path = p;
@@ -2855,7 +3297,7 @@ function dispatchCombatToRaider(raiderId, explicitStaffId = null) {
     const blockedDoors = [];
     const seenIds = new Set();
     units.forEach((u) => {
-      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(raider.x), Math.floor(raider.y)).forEach((d) => {
+      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(raider.x), Math.floor(raider.y), isOnFloor(u, FLOOR_B1) && isOnFloor(raider, FLOOR_B1) ? {} : { portalContext: getPortalContext(isFloorId(u.floor) ? u.floor : FLOOR_B1, isFloorId(raider.floor) ? raider.floor : FLOOR_B1) }).forEach((d) => {
         if (!seenIds.has(d.id)) { seenIds.add(d.id); blockedDoors.push(d); }
       });
     });
@@ -2955,6 +3397,7 @@ function stepRaidersAI(simDt) {
     if ((!raider.path || raider.path.length === 0) && raider.repathCd <= 0) {
       raider.repathCd = 2.0;
       let goal = { tx: Math.floor(SITE_ANCHORS.spineCenter.x), ty: Math.floor(SITE_ANCHORS.spineCenter.y) };
+      let goalFloor = FLOOR_B1;
       if (raider.role === 'saboteur') {
         const targetObj = world.objects.find((o) => o.type === 'generator' && !o.damaged)
           || world.objects.find((o) => (o.type === 'sra' || o.type === 'faraday') && !o.damaged);
@@ -2963,17 +3406,32 @@ function stepRaidersAI(simDt) {
         const targetCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
         if (targetCell) goal = { tx: targetCell.doorX, ty: targetCell.doorY };
       } else {
-        const defenders = getLivingStaff().filter((s) => s.kind !== 'engineer')
-          .sort((a, b) => Math.hypot(a.x - raider.x, a.y - raider.y) - Math.hypot(b.x - raider.x, b.y - raider.y));
-        if (defenders[0]) goal = { tx: Math.floor(defenders[0].x), ty: Math.floor(defenders[0].y) };
+        // Prefer defenders on this floor; otherwise chase the nearest one through the shaft.
+        const raiderFloor = isFloorId(raider.floor) ? raider.floor : FLOOR_B1;
+        const byDistance = (a, b) => Math.hypot(a.x - raider.x, a.y - raider.y) - Math.hypot(b.x - raider.x, b.y - raider.y);
+        const defenders = getLivingStaff().filter((s) => s.kind !== 'engineer').sort(byDistance);
+        const prey = defenders.find((s) => isOnFloor(s, raiderFloor)) || defenders[0];
+        if (prey) {
+          goal = { tx: Math.floor(prey.x), ty: Math.floor(prey.y) };
+          goalFloor = isFloorId(prey.floor) ? prey.floor : FLOOR_B1;
+        }
       }
-      raider.path = findPath(world, raider.x, raider.y, goal.tx, goal.ty, { actorKind: 'breach', allowBashDoors: true }) || [];
+      raider.path = findFloorPath(raider, goal.tx, goal.ty, { goalFloor, actorKind: 'breach', allowBashDoors: true }) || [];
     }
 
     if (raider.path && raider.path.length > 0) {
       const wp = raider.path[0];
-      const door = getDoorAt(world, wp.tx, wp.ty);
-      if (door && isDoorBlocking(world, door, 'breach')) {
+      const raiderFloor = isFloorId(raider.floor) ? raider.floor : FLOOR_B1;
+      if (wp.viaPortal || (wp.floor && wp.floor !== raiderFloor)) {
+        raider.floor = wp.floor || raiderFloor;
+        raider.x = wp.tx + 0.5;
+        raider.y = wp.ty + 0.5;
+        raider.path.shift();
+        continue;
+      }
+      const raiderWorld = getFloorWorld(raiderFloor);
+      const door = getDoorAt(raiderWorld, wp.tx, wp.ty);
+      if (door && isDoorBlocking(raiderWorld, door, 'breach')) {
         const dps = (raider.doorDps || 32) * bloodMoon.breachDoorDpsMult;
         door.hp = Math.max(0, door.hp - dps * simDt);
         if (raider.sparkCd <= 0) {
@@ -3010,8 +3468,10 @@ function stepRaidersAI(simDt) {
     if (raider.abilityCd <= 0) {
       raider.abilityCd = 3.6;
       if (raider.role === 'saboteur') {
-        const obj = world.objects.find((o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday')
-          && !o.damaged && Math.hypot(o.tx + 0.5 - raider.x, o.ty + 0.5 - raider.y) <= 2.2);
+        const obj = isOnFloor(raider, FLOOR_B1)
+          ? world.objects.find((o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday')
+            && !o.damaged && Math.hypot(o.tx + 0.5 - raider.x, o.ty + 0.5 - raider.y) <= 2.2)
+          : null;
         if (obj) {
           obj.hp = Math.max(0, (obj.hp ?? obj.maxHp) - 55);
           obj.damaged = obj.hp <= 0;
@@ -3030,9 +3490,9 @@ function stepRaidersAI(simDt) {
         }
       }
       if (raider.role === 'breacher') {
-        const nearCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached
+        const nearCell = isOnFloor(raider, FLOOR_B1) ? getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached
           && (c.chainCooldown || 0) <= 0
-          && Math.hypot(c.doorX + 0.5 - raider.x, c.doorY + 0.5 - raider.y) <= 1.8);
+          && Math.hypot(c.doorX + 0.5 - raider.x, c.doorY + 0.5 - raider.y) <= 1.8) : null;
         if (nearCell) {
           nearCell.chainCooldown = 14;
           pushFx({ type: 'sparks', x: nearCell.doorX + 0.5, y: nearCell.doorY + 0.5, duration: 460 });
@@ -3042,7 +3502,8 @@ function stepRaidersAI(simDt) {
         }
       }
       const nearStaff = getLivingStaff()
-        .filter((s) => Math.hypot(s.x - raider.x, s.y - raider.y) <= 2.8 && hasBreachLineOfSight(world, raider.x, raider.y, s.x, s.y))
+        .filter((s) => onSameFloor(s, raider) && Math.hypot(s.x - raider.x, s.y - raider.y) <= 2.8
+          && hasBreachLineOfSight(getFloorWorld(raider.floor), raider.x, raider.y, s.x, s.y))
         .sort((a, b) => Math.hypot(a.x - raider.x, a.y - raider.y) - Math.hypot(b.x - raider.x, b.y - raider.y))[0];
       if (nearStaff) {
         raider.angle = Math.atan2(nearStaff.y - raider.y, nearStaff.x - raider.x);
@@ -3086,7 +3547,7 @@ function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
     pushTicker('工程师负责施工队列，不能执行异常巡检。', 'info');
     return;
   }
-  if (state.staff.some((s) => s.targetCellId === cellId && s.state !== 'dead')) {
+  if (state.staff.some((s) => s.targetCellId === cellId && isActiveStaff(s))) {
     pushTicker(`已有外勤正在前往或巡检 ${cell.id}。`, 'info');
     return;
   }
@@ -3102,8 +3563,10 @@ function dispatchFieldworkToCell(cellId, explicitStaffId = null) {
     return;
   }
 
+  if (isDclass(worker) && !assignEscorts(worker, 'special')) return;
+  if (worker.escortTargetId) releaseEscortDuty(worker);
   const cc = cellCenter(cell);
-  const path = findPath(state.world, worker.x, worker.y, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' });
+  const path = findFloorPath(worker, Math.floor(cc.x), Math.floor(cc.y), { actorKind: 'staff' });
   if (!path) {
     pushTicker(`${worker.name} 无法进入 ${cell.id}（请检查沿途门禁或紧急封锁状态）！`, 'warn');
     return;
@@ -3137,17 +3600,28 @@ function dispatchCombatToBreach(breachId, explicitStaffId = null) {
 
   const rank = (s) => (s.kind === 'mtf' ? 100 : s.equippedEgo ? 85 : s.kind === 'agent' ? 60 : 25);
   const units = explicitStaffId
-    ? state.staff.filter((s) => s.id === explicitStaffId && s.state !== 'dead')
-    : state.staff.filter((s) => s.state !== 'dead' && s.kind !== 'engineer' && !s.targetBreachId).sort((a, b) => rank(b) - rank(a)).slice(0, 2);
+    ? state.staff.filter((s) => s.id === explicitStaffId && isActiveStaff(s))
+    : state.staff.filter((s) => isActiveStaff(s) && s.kind !== 'engineer' && !isDclass(s) && !s.targetBreachId).sort((a, b) => rank(b) - rank(a)).slice(0, 2);
 
   if (units.length === 0) {
     pushTicker('无可用作战人员！请在【编制征召】紧急增援！', 'warn');
     return;
   }
 
+  const dclassUnits = units.filter(isDclass);
+  if (dclassUnits.length > 0) {
+    const need = escortNeedFor('special') * dclassUnits.length;
+    if (pickEscorts(state.staff, need, null).length < need) {
+      pushTicker(`[D 级监管] 镇压任务需要为每名 D 级人员配备 ${escortNeedFor('special')} 名监视人员，当前人数不足，任务已拒绝。`, 'warn');
+      return;
+    }
+  }
+
   let dispatched = 0;
   units.forEach((u) => {
-    const p = findPath(state.world, u.x, u.y, Math.floor(anom.x), Math.floor(anom.y), { actorKind: 'staff' });
+    if (isDclass(u)) assignEscorts(u, 'special');
+    if (u.escortTargetId) releaseEscortDuty(u);
+    const p = findFloorPath(u, Math.floor(anom.x), Math.floor(anom.y), { goalFloor: isFloorId(br.floor) ? br.floor : FLOOR_B1, actorKind: 'staff' });
     if (p) {
       releaseStaffConstructionJob(u);
       u.path = p;
@@ -3170,7 +3644,7 @@ function dispatchCombatToBreach(breachId, explicitStaffId = null) {
     const blockedDoors = [];
     const seenIds = new Set();
     units.forEach((u) => {
-      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(anom.x), Math.floor(anom.y)).forEach((d) => {
+      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(anom.x), Math.floor(anom.y), isOnFloor(u, FLOOR_B1) && isOnFloor(br, FLOOR_B1) ? {} : { portalContext: getPortalContext(isFloorId(u.floor) ? u.floor : FLOOR_B1, isFloorId(br.floor) ? br.floor : FLOOR_B1) }).forEach((d) => {
         if (!seenIds.has(d.id)) { seenIds.add(d.id); blockedDoors.push(d); }
       });
     });
@@ -3222,6 +3696,7 @@ function triggerCellBreach(cell, reason = '') {
 
   state.breaches.push({
     id: uid('br'),
+    floor: DEFAULT_FLOOR,
     anomalyId: anom.id,
     originCellId: cell.id,
     domain,
@@ -3255,7 +3730,7 @@ function stepDoorsAnimation(simDt) {
     if (door.broken) { door.openAmt = 1; return; }
     const cx = door.tx + 0.5;
     const cy = door.ty + 0.5;
-    const staffNear = !isDoorBlocking(world, door, 'staff') && getLivingStaff().some((s) => Math.hypot(s.x - cx, s.y - cy) < 1.35);
+    const staffNear = !isDoorBlocking(world, door, 'staff') && getLivingStaff().some((s) => isOnFloor(s, FLOOR_B1) && Math.hypot(s.x - cx, s.y - cy) < 1.35);
     const desired = door.mode === 'open' || (door.type === 'remote' && !door.powered) || staffNear ? 1 : 0;
     const diff = desired - door.openAmt;
     if (Math.abs(diff) > 0.01) {
@@ -3265,29 +3740,72 @@ function stepDoorsAnimation(simDt) {
 }
 
 
+/* How many stranded/unreachable queued jobs one engineer probes per tick before giving up
+   (keeps a large drag-painted excavation queue from costing a pathfind storm every frame). */
+const CONSTRUCTION_SCAN_LIMIT = 24;
+/* Cooldown applied to a queued job that is currently unreachable, so the frontier can grow
+   (neighbouring tiles excavated) before we waste another pathfind on it. */
+const CONSTRUCTION_STRAND_COOLDOWN = 0.9;
+
+function tryAssignReachableJob(st) {
+  /* Pick the first queued job the engineer can actually path to right now. Jobs that are
+     currently unreachable (bedrock with no walkable neighbour yet) are skipped and cooldown-
+     flagged, so as the excavation frontier advances outward they get re-evaluated and picked
+     up automatically — this is what lets a multi-tile excavation 'roll' from the edge inward. */
+  const options = isOnFloor(st, FLOOR_B1) ? {} : { portalContext: getPortalContext(st.floor, FLOOR_B1) };
+  const now = state.simulationTime;
+  let scanned = 0;
+  for (const job of state.constructionJobs) {
+    if (job.status !== 'queued') continue;
+    if ((job.retryAt || 0) > now) continue;
+    if (scanned >= CONSTRUCTION_SCAN_LIMIT) break;
+    scanned += 1;
+    const path = findConstructionPath(state.world, st, job, options);
+    if (!path) {
+      job.retryAt = now + CONSTRUCTION_STRAND_COOLDOWN;
+      continue;
+    }
+    job.status = 'assigned';
+    job.assignedStaffId = st.id;
+    st.targetJobId = job.id;
+    st.path = path;
+    st.state = 'moving';
+    st.targetCellId = null;
+    st.targetBreachId = null;
+    st.targetRaiderId = null;
+    st.targetBedId = null;
+    st.patrol = null;
+    st.patrolMoving = false;
+    return true;
+  }
+  return false;
+}
+
 function assignEngineerConstruction(st) {
-  if (st.kind !== 'engineer' || st.state === 'dead') return false;
+  if (st.kind !== 'engineer' || !isActiveStaff(st)) return false;
   let job = st.targetJobId ? state.constructionJobs.find((j) => j.id === st.targetJobId) : null;
   if (st.targetJobId && !job) {
     st.targetJobId = null;
     if (st.state === 'building') st.state = 'idle';
   }
-  if (!job && st.state === 'idle') {
-    job = state.constructionJobs.find((j) => j.status === 'queued' && (j.retryAt || 0) <= state.simulationTime);
-    if (job) {
-      job.status = 'assigned';
-      job.assignedStaffId = st.id;
-      st.targetJobId = job.id;
-    }
+  if (!job) {
+    if (st.state !== 'idle') return false;
+    return tryAssignReachableJob(st);
   }
-  if (!job) return false;
   if (st.state !== 'idle') return true;
   if ((job.retryAt || 0) > state.simulationTime) return true;
 
-  const path = findConstructionPath(state.world, st, job);
+  const path = findConstructionPath(state.world, st, job, isOnFloor(st, FLOOR_B1) ? {} : { portalContext: getPortalContext(st.floor, FLOOR_B1) });
   if (!path) {
-    job.retryAt = state.simulationTime + 1.2;
-    return true;
+    /* This job went unreachable (e.g. its access corridor was walled off, or it was queued
+       ahead of the tiles that connect it). Release it back to the shared queue with a short
+       cooldown so another engineer / a later moment can retry, and immediately try a job that
+       is reachable right now instead of stubbornly re-pathing into rock. */
+    job.status = 'queued';
+    job.assignedStaffId = null;
+    job.retryAt = state.simulationTime + CONSTRUCTION_STRAND_COOLDOWN;
+    st.targetJobId = null;
+    return tryAssignReachableJob(st);
   }
   st.path = path;
   st.state = 'moving';
@@ -3347,8 +3865,39 @@ function stepStaffAI(simDt) {
   const techMods = getCurrentTechMods();
 
   state.staff.forEach((st) => {
-    if (st.state === 'dead') return;
+    if (!isActiveStaff(st)) return;
     if (st.attackCd > 0) st.attackCd = Math.max(0, st.attackCd - simDt);
+    if (st.escortTargetId) stepEscort(st);
+    if (isDclass(st)) {
+      // Lockdown: every inmate goes back to the cell, whatever they were doing.
+      if (state.world.lockdown && st.state !== 'confined' && !st.returning) {
+        releaseEscorts(st);
+        sendDclassToCell(st, 'lockdown');
+      }
+      if (st.state === 'resting' || st.state === 'manning' || st.state === 'researching' || st.state === 'building') {
+        // Inmates have no beds, stations or construction work: walk them back instead.
+        finishStaffTask(st);
+        return;
+      }
+      if (st.state === 'confined') {
+        // Cell time: slow recovery, no autonomy, no wandering.
+        const vital = ensureStaffVitals(st);
+        st.maxHp = vital.maxHp;
+        st.hp = Math.min(vital.maxHp, vital.hp + DCLASS_CELL_RECOVERY.hpPerSec * simDt);
+        st.san = Math.min(st.maxSan, st.san + DCLASS_CELL_RECOVERY.sanPerSec * simDt);
+        return;
+      }
+    }
+    if (st.escortTargetId && st.state !== 'moving') return; // standing guard: no autonomy, no wandering
+    // B1-only work states cannot run on the surface; drop them so the unit can be ordered again.
+    if (!isOnFloor(st, FLOOR_B1) && (st.state === 'resting' || st.state === 'manning' || st.state === 'researching' || st.state === 'fieldwork' || st.state === 'building')) {
+      if (st.targetJobId) releaseStaffConstructionJob(st);
+      st.state = 'idle';
+      st.targetBedId = null;
+      st.targetCellId = null;
+      st.targetRoomId = null;
+      st.targetStationId = null;
+    }
 
     // Resting in Psych Ward Bed (+30% speed inside an operational Medical room!)
     if (st.state === 'resting') {
@@ -3399,22 +3948,21 @@ function stepStaffAI(simDt) {
       const raider = state.raiders.find((r) => r.id === st.targetRaiderId);
       if (!raider) {
         st.targetRaiderId = null;
-        st.state = 'idle';
-        st.path = [];
+        finishStaffTask(st);
         return;
       }
       const dist = Math.hypot(raider.x - st.x, raider.y - st.y);
-      if (dist <= 2.5) {
+      if (onSameFloor(st, raider) && dist <= 2.5) {
         st.angle = Math.atan2(raider.y - st.y, raider.x - st.x);
         engageRaiderCombat(st, raider, simDt);
         return;
       }
       if (!st.path || st.path.length === 0) {
-        const path = findPath(world, st.x, st.y, Math.floor(raider.x), Math.floor(raider.y), { actorKind: 'staff' });
+        const path = findFloorPath(st, Math.floor(raider.x), Math.floor(raider.y), { goalFloor: isFloorId(raider.floor) ? raider.floor : FLOOR_B1, actorKind: 'staff' });
         st.path = path || [];
         if (path && path.length > 0) st.state = 'moving';
         else {
-          st.state = 'idle';
+          finishStaffTask(st);
           return;
         }
       }
@@ -3426,23 +3974,22 @@ function stepStaffAI(simDt) {
       const anom = br ? findAnomalyById(br.anomalyId) : null;
       if (!br || !anom || (br.domain === 'antimeme' && !br.revealed)) {
         st.targetBreachId = null;
-        st.state = 'idle';
-        st.path = [];
+        finishStaffTask(st);
         return;
       }
       const dist = Math.hypot(anom.x - st.x, anom.y - st.y);
-      if (dist <= 2.3) {
+      if (onSameFloor(st, br) && dist <= 2.3) {
         st.angle = Math.atan2(anom.y - st.y, anom.x - st.x);
         engageCombat(st, br, anom, simDt);
         return;
       }
       if (!st.path || st.path.length === 0) {
-        const path = findPath(world, st.x, st.y, Math.floor(anom.x), Math.floor(anom.y), { actorKind: 'staff' });
+        const path = findFloorPath(st, Math.floor(anom.x), Math.floor(anom.y), { goalFloor: isFloorId(br.floor) ? br.floor : FLOOR_B1, actorKind: 'staff' });
         st.path = path || [];
         // A moving target may have left the old endpoint; resume pursuit after every repath.
         if (path && path.length > 0) st.state = 'moving';
         else {
-          st.state = 'idle';
+          finishStaffTask(st);
           return;
         }
       }
@@ -3451,8 +3998,18 @@ function stepStaffAI(simDt) {
     // Follow A* Waypoints
     if (st.state === 'moving' && st.path && st.path.length > 0) {
       const wp = st.path[0];
-      const door = getDoorAt(world, wp.tx, wp.ty);
-      if (door && isDoorBlocking(world, door, 'staff')) {
+      const staffFloor = isFloorId(st.floor) ? st.floor : FLOOR_B1;
+      if (wp.viaPortal || (wp.floor && wp.floor !== staffFloor)) {
+        st.floor = wp.floor || staffFloor;
+        st.x = wp.tx + 0.5;
+        st.y = wp.ty + 0.5;
+        st.path.shift();
+        if (st.path.length === 0) onStaffArrived(st);
+        return;
+      }
+      const staffWorld = getFloorWorld(staffFloor);
+      const door = getDoorAt(staffWorld, wp.tx, wp.ty);
+      if (door && isDoorBlocking(staffWorld, door, 'staff')) {
         // Blocked by newly locked door / lockdown
         st.path = [];
         st.state = 'idle';
@@ -3480,11 +4037,17 @@ function stepStaffAI(simDt) {
       return;
     }
 
+    // D-class never idle outside the cell: an inmate with nothing to do is walked back.
+    if (isDclass(st) && (st.state === 'idle' || (st.state === 'moving' && (!st.path || st.path.length === 0)))) {
+      finishStaffTask(st);
+      return;
+    }
+
     // Auto-rest exhausted idle Agents at nearest Medical Bed!
-    if (st.state === 'idle' && (st.san <= st.maxSan * 0.35 || (st.hp ?? st.maxHp ?? 100) <= (st.maxHp || 100) * 0.35)) {
+    if (st.state === 'idle' && !isDclass(st) && (st.san <= st.maxSan * 0.35 || (st.hp ?? st.maxHp ?? 100) <= (st.maxHp || 100) * 0.35)) {
       const bed = world.objects.find((o) => o.type === 'bed' && !o.damaged);
       if (bed) {
-        const p = findPath(world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
+        const p = findFloorPath(st, bed.tx, bed.ty, { actorKind: 'staff' });
         if (p) {
           st.path = p;
           st.state = 'moving';
@@ -3503,11 +4066,12 @@ function stepStaffAI(simDt) {
     }
 
     // Gentle idle patrol around hub if totally free
-    if (st.state === 'idle' && Math.random() < probabilityForRate(0.48, simDt)) {
+    if (st.state === 'idle' && !isDclass(st) && Math.random() < probabilityForRate(0.48, simDt)) {
       const rx = Math.max(3, Math.min(GRID_W - 4, Math.floor(st.x + (Math.random() - 0.5) * 6)));
       const ry = Math.max(3, Math.min(GRID_H - 4, Math.floor(st.y + (Math.random() - 0.5) * 4)));
-      if (world.tiles[ry][rx] === T_FLOOR) {
-        const p = findPath(world, st.x, st.y, rx, ry, { actorKind: 'staff' });
+      const homeTile = getFloorWorld(st.floor).tiles[ry][rx];
+      if (homeTile !== T_WALL && homeTile !== T_BEDROCK) {
+        const p = findFloorPath(st, rx, ry, { goalFloor: isFloorId(st.floor) ? st.floor : FLOOR_B1, actorKind: 'staff' });
         if (p && p.length <= 8) {
           st.path = p;
           st.state = 'moving';
@@ -3518,6 +4082,31 @@ function stepStaffAI(simDt) {
 }
 
 function onStaffArrived(st) {
+  if (st.evacuating && isOnFloor(st, FLOOR_G0)) {
+    const evac = findSurfaceFeature(state.surface, 'evac');
+    if (isTileInsideFeature(evac, Math.floor(st.x), Math.floor(st.y))) {
+      st.state = 'evacuated';
+      st.evacuating = false;
+      st.path = [];
+      if (state.selectedStaffId === st.id) state.selectedStaffId = null;
+      pushTicker(`[撤离] ${st.name} 已抵达撤离点并登机离场。`, 'info');
+      checkEvacuationEnd();
+      return;
+    }
+  }
+  if (isDclass(st)) {
+    if (st.returning) {
+      st.returning = false;
+      st.state = 'confined';
+      st.path = [];
+      releaseEscorts(st);
+      return;
+    }
+    if (!st.targetCellId) {
+      st.state = 'idle';
+      return;
+    }
+  }
   if (st.targetJobId) {
     const job = state.constructionJobs.find((j) => j.id === st.targetJobId);
     if (job) {
@@ -3580,8 +4169,8 @@ function onStaffArrived(st) {
 
 function completeStaffFieldwork(st) {
   const cell = state.world.cells.find((c) => c.id === st.targetCellId);
-  st.state = 'idle';
   st.targetCellId = null;
+  finishStaffTask(st);
   if (!cell?.anomaly) return;
 
   const ad = cell.anomaly.anomalyData;
@@ -3699,7 +4288,7 @@ function engageCombat(st, br, anom, simDt) {
   else if (st.kind === 'dclass') { dps = (isHighRisk ? 4 : 13) * morale.dpsMult; sanDps = 14; br._pinned = true; }
   const tierDpsMult = br.tier === 'ALEPH' ? 0.55 : br.tier === 'WAW' ? 0.85 : 1.0;
   dps *= tierDpsMult;
-  if (isTileUnderCCTV(anom.x, anom.y)) dps *= isSecurityManned(state.world, state.staff) ? 1.3 : 1.2;
+  if (isTileUnderCCTV(anom.x, anom.y, br.floor)) dps *= isSecurityManned(state.world, state.staff) ? 1.3 : 1.2;
 
   const hpDps = br.domain === 'entity' ? sanDps * 0.75 : sanDps * 0.35;
   const effSanDps = br.domain === 'entity' ? sanDps * 0.65 : sanDps;
@@ -3722,14 +4311,14 @@ function completeBreachSuppression(br) {
     const cc = cellCenter(cell);
     cell.anomaly.x = cc.x;
     cell.anomaly.y = cc.y;
+    cell.anomaly.floor = FLOOR_B1;
     cell.anomaly.anomalyData.breached = false;
     cell.anomaly.anomalyData.stability = cell.anomaly.anomalyData.maxStability;
   }
   state.staff.forEach((s) => {
     if (s.targetBreachId === br.id) {
       s.targetBreachId = null;
-      s.path = [];
-      if (s.state === 'moving') s.state = 'idle';
+      finishStaffTask(s);
     }
   });
   const baseBonus = Math.round((SCP_ECONOMY.tierBreachFine[br.tier] || 45) * SCP_ECONOMY.breachSuppressRewardRatio);
@@ -3760,31 +4349,57 @@ function stepBreachRiotAI(simDt) {
     br.sparkCd = Math.max(0, br.sparkCd - simDt);
     br.abilityCd -= simDt;
     br.elapsed = (br.elapsed || 0) + simDt;
+    if (isOnFloor(br, FLOOR_G0)) {
+      br.revealed = true;
+      if (!br.surfaceWarned) {
+        br.surfaceWarned = true;
+        pushTicker(`[地表暴露!] ${br.shortName} 已冲出地表，休谟与预算将持续流失，立即派员经竖井镇压！`, 'warn');
+      }
+    }
 
     // Pick strategic Prison-Riot goal by domain!
     if ((!br.path || br.path.length === 0) && br.repathCd <= 0) {
       br.repathCd = 2.4;
       let goal = { tx: Math.floor(SITE_ANCHORS.spineCenter.x), ty: Math.floor(SITE_ANCHORS.spineCenter.y) };
-      if (br.domain === 'reality') {
+      let goalFloor = FLOOR_B1;
+      if (isOnFloor(br, FLOOR_G0) && br.domain !== 'entity') {
+        // Loose on the surface: roam the open ground instead of heading back underground.
+        goal = { tx: 10 + Math.floor(Math.random() * 80), ty: 30 + Math.floor(Math.random() * 45) };
+        goalFloor = FLOOR_G0;
+      } else if (br.domain === 'reality') {
         const gen = world.objects.find((o) => o.type === 'generator' && !o.damaged) ||
           world.objects.find((o) => o.type === 'sra' && !o.damaged);
         if (gen) goal = { tx: gen.tx, ty: gen.ty };
       } else if (br.domain === 'entity') {
-        const prey = getLivingStaff()[0];
+        const breachFloor = isFloorId(br.floor) ? br.floor : FLOOR_B1;
+        const prey = getLivingStaff().find((s) => isOnFloor(s, breachFloor)) || getLivingStaff()[0];
         const otherCell = getOccupiedCells().find((c) => c.id !== br.originCellId && !c.anomaly.anomalyData.breached);
         if (otherCell && Math.random() < 0.55) goal = { tx: otherCell.doorX, ty: otherCell.doorY };
-        else if (prey) goal = { tx: Math.floor(prey.x), ty: Math.floor(prey.y) };
+        else if (prey) {
+          goal = { tx: Math.floor(prey.x), ty: Math.floor(prey.y) };
+          goalFloor = isFloorId(prey.floor) ? prey.floor : FLOOR_B1;
+        }
       } else {
         goal = { tx: 14 + Math.floor(Math.random() * 28), ty: 9 + Math.floor(Math.random() * 4) };
       }
-      br.path = findPath(world, anom.x, anom.y, goal.tx, goal.ty, { actorKind: 'breach', allowBashDoors: true }) || [];
+      br.path = findFloorPath({ x: anom.x, y: anom.y, floor: br.floor }, goal.tx, goal.ty, { goalFloor, actorKind: 'breach', allowBashDoors: true }) || [];
     }
 
     // Move along A* path OR bash closed Door in front!
     if (br.path && br.path.length > 0) {
       const wp = br.path[0];
-      const door = getDoorAt(world, wp.tx, wp.ty);
-      if (door && isDoorBlocking(world, door, 'breach')) {
+      const breachFloor = isFloorId(br.floor) ? br.floor : FLOOR_B1;
+      if (wp.viaPortal || (wp.floor && wp.floor !== breachFloor)) {
+        br.floor = wp.floor || breachFloor;
+        anom.floor = br.floor;
+        anom.x = wp.tx + 0.5;
+        anom.y = wp.ty + 0.5;
+        br.path.shift();
+        continue;
+      }
+      const breachWorld = getFloorWorld(breachFloor);
+      const door = getDoorAt(breachWorld, wp.tx, wp.ty);
+      if (door && isDoorBlocking(breachWorld, door, 'breach')) {
         // Bashing door down!
         const bloodMoon = getBloodMoonModifiers(state.timedEvents);
         const dps = (br.domain === 'entity' ? 42 : 24) * (br.tier === 'ALEPH' ? 1.25 : br.tier === 'WAW' ? 1.2 : 1.0) * bloodMoon.breachDoorDpsMult;
@@ -3822,14 +4437,20 @@ function stepBreachRiotAI(simDt) {
     // Domain-Specific Sabotage Pulse (every ~5.5s)
     if (br.abilityCd <= 0) {
       br.abilityCd = 5.5;
+      if (isOnFloor(br, FLOOR_G0)) {
+        state.hume = Math.max(0.04, state.hume - SURFACE_EXPOSURE.humeLoss);
+        state.funds = Math.max(0, state.funds - SURFACE_EXPOSURE.fundsLoss);
+        pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#d9483b', maxRadius: 190, duration: 760 });
+        updateHUD();
+      }
       if (br.domain === 'reality') {
         state.hume = Math.max(0.04, state.hume - 0.06);
         pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#5da8ff', maxRadius: 160, duration: 700 });
-        const victimObj = world.objects.find(
+        const victimObj = isOnFloor(br, FLOOR_B1) ? world.objects.find(
           (o) => (o.type === 'generator' || o.type === 'sra' || o.type === 'faraday') && !o.damaged &&
             Math.hypot(o.tx + 0.5 - anom.x, o.ty + 0.5 - anom.y) <= 4.2 &&
             hasBreachLineOfSight(world, anom.x, anom.y, o.tx + 0.5, o.ty + 0.5),
-        );
+        ) : null;
         if (victimObj) {
           const pulseDamage = 60 * (br.tier === 'ALEPH' ? 1.25 : br.tier === 'WAW' ? 1.1 : 1.0);
           victimObj.hp = Math.max(0, (victimObj.hp ?? victimObj.maxHp) - pulseDamage);
@@ -3853,7 +4474,7 @@ function stepBreachRiotAI(simDt) {
         state.hume = Math.max(0.04, state.hume - 0.05);
         pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#b86bff', maxRadius: 180, duration: 720 });
         getLivingStaff().forEach((s) => {
-          if (Math.hypot(s.x - anom.x, s.y - anom.y) <= 6) commitStaffSanDamage(s, 14, { label: br.shortName + ' 模因脉冲' });
+          if (onSameFloor(s, br) && Math.hypot(s.x - anom.x, s.y - anom.y) <= 6) commitStaffSanDamage(s, 14, { label: br.shortName + ' 模因脉冲' });
         });
         updateHumeHUD();
       } else if (br.domain === 'antimeme') {
@@ -3862,14 +4483,14 @@ function stepBreachRiotAI(simDt) {
         updateHUD();
       } else if (br.domain === 'entity') {
         state.hume = Math.max(0.04, state.hume - 0.05);
-        const nearCell = getOccupiedCells().find((c) => {
+        const nearCell = isOnFloor(br, FLOOR_B1) ? getOccupiedCells().find((c) => {
           if (c.id === br.originCellId || c.anomaly.anomalyData.breached || (c.chainCooldown || 0) > 0) return false;
           const door = world.doors.find((d) => d.tx === c.doorX && d.ty === c.doorY && !d.broken && d.hp > 0);
           if (!door || Math.hypot(c.doorX + 0.5 - anom.x, c.doorY + 0.5 - anom.y) > 1.35) return false;
           const ax = Math.floor(anom.x);
           const ay = Math.floor(anom.y);
           return (ax === door.tx && ay === door.ty) || Math.abs(ax - door.tx) + Math.abs(ay - door.ty) === 1;
-        });
+        }) : null;
         if (nearCell) {
           nearCell.chainCooldown = 18;
           pushFx({ type: 'sparks', x: nearCell.doorX + 0.5, y: nearCell.doorY + 0.5, duration: 480 });
@@ -3990,6 +4611,8 @@ function handleVoluntaryIntake(tierId) {
         antimemeState: null,
       },
     };
+    ensureEntityFloor(state.transfer);
+    ensureEntityFloor(state.transfer.anomaly);
   }
   sound.playStamp();
   appendEventLog('自主收容接收', `已主动签收【${res.tier.label}】，获签收补贴 +₵${res.signingBonus}，异常已抵达南侧主气闸。`);
@@ -4005,7 +4628,7 @@ function stepStaffAutonomy() {
   const secManned = isSecurityManned(world, state.staff);
 
   state.staff.forEach((st) => {
-    if (st.state === 'dead' || st.kind === 'engineer') return;
+    if (!isActiveStaff(st) || st.kind === 'engineer' || isDclass(st) || st.escortTargetId) return;
     const sector = assignments.get(st.id) || null;
     st.deployedSectorId = sector?.id || null;
 
@@ -4038,7 +4661,7 @@ function stepStaffAutonomy() {
     } else if (order.kind === 'equip_ego') {
       const rack = world.objects.find((o) => o.type === 'armory_rack' && !o.damaged && o.tx === order.tx && o.ty === order.ty);
       if (!rack) return;
-      const path = findPath(world, st.x, st.y, order.tx, order.ty, { actorKind: 'staff' });
+      const path = findFloorPath(st, order.tx, order.ty, { actorKind: 'staff' });
       if (path) {
         st.path = path;
         st.state = 'moving';
@@ -4047,7 +4670,7 @@ function stepStaffAutonomy() {
       }
     } else if (order.kind === 'man_station') {
       if ((st.state === 'manning' || st.state === 'researching') && st.targetStationId === order.objectId) return;
-      const path = findPath(world, st.x, st.y, order.tx, order.ty, { actorKind: 'staff' });
+      const path = findFloorPath(st, order.tx, order.ty, { actorKind: 'staff' });
       if (path) {
         st.path = path;
         st.state = 'moving';
@@ -4055,7 +4678,7 @@ function stepStaffAutonomy() {
         st.targetStationId = order.objectId;
       }
     } else if (order.kind === 'guard_post') {
-      const path = findPath(world, st.x, st.y, order.tx, order.ty, { actorKind: 'staff' });
+      const path = findFloorPath(st, order.tx, order.ty, { actorKind: 'staff' });
       if (path && path.length > 0) {
         st.path = path;
         st.state = 'moving';
@@ -4087,6 +4710,7 @@ function resolveTimeCycle(manual = false) {
   if (state.cycle > state.meta.bestCycle) { state.meta.bestCycle = state.cycle; saveMeta(); }
 
   state.funds += net;
+  runConvoySupply();
   let hadDeficit = false;
   if (state.funds < 0) { state.funds = 0; hadDeficit = true; state.consecutiveDeficits += 1; }
   else state.consecutiveDeficits = 0;
@@ -4172,6 +4796,7 @@ function triggerGameOver(endingType = 'ck', reason = '') {
     ck: { k: 'CK-CLASS REALITY RESTRUCTURING', t: 'SITE-09 现实失稳结案报告', d: '站点休谟归零，地下建筑群已坍缩入高维裂隙。永久档案馆记录已保留。' },
     nuke: { k: 'O5 ALPHA WARHEAD DETONATION', t: '连锁越狱全面失守 — O5 启动原地核弹清洗', d: '同时爆发 3 处以上收容暴动，O5 议会引爆了站底核弹。' },
     terminated: { k: 'O5 COUNCIL TAKEOVER', t: reason === 'deficit' ? '连续预算赤字 — O5 财务接管结案' : '全员覆灭 / 连续赤字 — 主管权限已撤销', d: terminatedDesc },
+    evacuated: { k: 'SITE-09 EVACUATION ORDER', t: '全员撤离 — 站点封存结案', d: '在编人员已全部经地表撤离点离场，SITE-09 进入封存状态，等待 O5 议会后续处置。' },
   };
   const info = map[endingType] || map.ck;
   if ($('gameoverKicker')) $('gameoverKicker').textContent = info.k;
@@ -4405,7 +5030,8 @@ function beginAnomalyRelocation(cell) {
   cell.anomaly = null;
   anomaly.cellId = null;
   state.pendingAnomaly = anomaly.anomalyData;
-  state.transfer = { id: uid('transfer'), targetCellId: null, originCellId: cell.id, path: [], anomaly };
+  state.transfer = { id: uid('transfer'), floor: DEFAULT_FLOOR, targetCellId: null, originCellId: cell.id, path: [], anomaly };
+  ensureEntityFloor(anomaly);
   closeInspectorDrawer();
   setCategory('select');
   pushTicker(`[室内迁移] ${anomaly.name} 已离开 ${cell.id}，请选择新的收容室。`, 'info');
@@ -5293,28 +5919,36 @@ function gameLoop(now) {
 
   // Prune expired FX & render 60fps Top-Down Prison Architect World!
   state.fxList = state.fxList.filter((f) => now - f.startAt <= f.duration);
+  /* M2: draw the active floor only; movers, overlays and build tools stay on B1 until M3/M5. */
+  const viewFloor = state.viewFloor === FLOOR_G0 ? FLOOR_G0 : FLOOR_B1;
+  const onUnderground = viewFloor === FLOOR_B1;
   renderSiteCanvas($('siteCanvas'), {
-    world: state.world,
+    world: onUnderground ? state.world : state.surface,
+    activeFloor: viewFloor,
+    breachSprites: state.breaches
+      .filter((br) => isOnFloor(br, viewFloor))
+      .map((br) => ({ anomaly: findAnomalyById(br.anomalyId), breach: br }))
+      .filter((entry) => entry.anomaly),
     camera: state.camera,
-    staff: state.staff,
+    staff: state.staff.filter((st) => isActiveStaff(st) && isOnFloor(st, viewFloor)),
     breaches: state.breaches,
-    raiders: state.raiders,
+    raiders: state.raiders.filter((raider) => isOnFloor(raider, viewFloor)),
     bloodMoon: getBloodMoonModifiers(state.timedEvents),
-    fxList: reducedMotionQuery.matches ? [] : state.fxList,
-    utilitiesView: state.utilitiesView,
+    fxList: onUnderground && !reducedMotionQuery.matches ? state.fxList : [],
+    utilitiesView: onUnderground && state.utilitiesView,
     surveillanceView: state.surveillanceView,
-    deploymentView: state.deploymentView,
+    deploymentView: onUnderground && state.deploymentView,
     deployment: state.deployment,
-    deploymentSectors: state.deploymentView ? getDeploymentSectors(state.world) : [],
-    patrolDraft: state.patrolDraft,
-    constructionJobs: state.constructionJobs,
-    activeTool: state.activeTool,
-    hoverTile: state.hoverTile,
+    deploymentSectors: onUnderground && state.deploymentView ? getDeploymentSectors(state.world) : [],
+    patrolDraft: onUnderground ? state.patrolDraft : [],
+    constructionJobs: onUnderground ? state.constructionJobs : [],
+    activeTool: onUnderground ? state.activeTool : 'select',
+    hoverTile: onUnderground ? state.hoverTile : null,
     selectedStaffId: state.selectedStaffId,
     selectedCellId: state.selectedCellId,
-    pendingAnomaly: state.pendingAnomaly,
-    transfers: state.transfer ? [state.transfer] : [],
-    eventMarkers: getEventMarkers(),
+    pendingAnomaly: onUnderground ? state.pendingAnomaly : null,
+    transfers: state.transfer && isOnFloor(state.transfer, viewFloor) ? [state.transfer] : [],
+    eventMarkers: onUnderground ? getEventMarkers() : [],
     sraRadiusMult: getCurrentTechMods().sraRadiusMult || 1,
     tick: reducedMotionQuery.matches ? 0 : state.tick,
     now,
@@ -5327,6 +5961,7 @@ function hydrateIcons() {
   if ($('appVersionBadge')) $('appVersionBadge').textContent = APP_VERSION;
   /* Phase D: HUD icons are declared in markup via data-ico so badge elements stay intact. */
   document.querySelectorAll('.hud-ico[data-ico]').forEach((el) => { el.innerHTML = sigil(el.dataset.ico); });
+  updateFloorHUD();
   if ($('opsRecipeTotal')) $('opsRecipeTotal').textContent = String(getTotalRecipeCount('pa'));
   /* Phase D: bottom toolbar buttons are blueprint squares with a label underneath. */
   const bpButton = (id, icon, label) => {
@@ -5380,7 +6015,7 @@ function bindEvents() {
       return;
     }
 
-    const paintable = ['wall', 'demolish', 'isolation', 'cable'].includes(state.activeTool);
+    const paintable = state.viewFloor === FLOOR_B1 && ['wall', 'demolish', 'isolation', 'cable'].includes(state.activeTool);
     if (e.button === 1 || e.button === 2 || (e.button === 0 && !paintable)) {
       dragPan = { sx: e.clientX, sy: e.clientY, ox: state.camera.x, oy: state.camera.y, btn: e.button };
     } else if (e.button === 0 && paintable) {
@@ -5395,7 +6030,7 @@ function bindEvents() {
   cv.addEventListener('pointermove', (e) => {
     if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const t = screenToWorldTile(e.clientX, e.clientY);
-    state.hoverTile = { tx: t.tx, ty: t.ty };
+    state.hoverTile = state.viewFloor === FLOOR_B1 ? { tx: t.tx, ty: t.ty } : null;
 
     if (activePtrs.size >= 2 && pinch) {
       const pts = Array.from(activePtrs.values());
@@ -5430,7 +6065,9 @@ function bindEvents() {
     if (activePtrs.size < 2) pinch = null;
     if (e.type === 'pointerup' && dragPan && !downMoved && (dragPan.btn === 0 || dragPan.btn === 2)) {
       const t = screenToWorldTile(e.clientX, e.clientY);
-      if (dragPan.btn === 0) applyToolAtTile(t.tx, t.ty, false);
+      if (state.viewFloor !== FLOOR_B1) {
+        if (dragPan.btn === 0) handleSurfaceClick(t.tx, t.ty);
+      } else if (dragPan.btn === 0) applyToolAtTile(t.tx, t.ty, false);
       else handleSecondaryCanvasClick(t.tx, t.ty);
     }
     dragPan = null;
@@ -5494,6 +6131,19 @@ function bindEvents() {
   $('btnSpeed1')?.addEventListener('click', () => setSpeed(1));
   $('btnSpeed2')?.addEventListener('click', () => setSpeed(2));
   $('btnSpeed3')?.addEventListener('click', () => setSpeed(3));
+  $('btnFloorToggle')?.addEventListener('click', toggleViewFloor);
+  $('btnEvacuate')?.addEventListener('click', () => {
+    if (state.gameOver) return;
+    const now = performance.now();
+    if (now < evacArmedUntil) {
+      evacArmedUntil = 0;
+      orderEvacuation();
+    } else {
+      evacArmedUntil = now + 4000;
+      pushTicker('[撤离确认] 4 秒内再次点击【撤离】将下令全员撤往地表撤离点。', 'warn');
+    }
+    updateEvacButton();
+  });
 
   $('btnOpenLedger')?.addEventListener('click', () => {
     state.ledgerOpen = !state.ledgerOpen;
@@ -5656,13 +6306,14 @@ function bindEvents() {
 
   $('btnCloseInspect')?.addEventListener('click', closeInspectorDrawer);
 
-  // Keyboard shortcuts (Space pause, U utilities, V surveillance, D deployment, Escape cancel, WASD pan)
+  // Keyboard shortcuts (Space pause, U utilities, V surveillance, D deployment, F floor, Escape cancel, WASD pan)
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
     keysDown.add(e.code);
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); setSpeed(state.speed === 0 ? 1 : 0); }
     else if (e.code === 'KeyU' && !e.repeat) { state.utilitiesView = !state.utilitiesView; sound.playClick(); updateHUD(); }
     else if (e.code === 'KeyV' && !e.repeat) { state.surveillanceView = !state.surveillanceView; sound.playClick(); updateHUD(); }
+    else if (e.code === 'KeyF' && !e.repeat) { toggleViewFloor(); }
     else if (e.code === 'KeyD' && !e.repeat) {
       state.deploymentView = !state.deploymentView;
       if (state.deploymentView) setCategory('select');

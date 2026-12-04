@@ -1,11 +1,35 @@
-/* ARCHIVE ZERO v0.18.0 — Prison-Architect Style 2D Top-Down Tilemap (56×36), Multi-Room Zoning, Power Load Grid, GoI Raid Airlocks & A* Pathfinder */
+/* ARCHIVE ZERO v0.18.0 — Prison-Architect Style 2D Top-Down Tilemap (100×80), Multi-Room Zoning, Power Load Grid, GoI Raid Airlocks & A* Pathfinder */
 
 import { computePowerNetworks } from './power-grid.js';
 import { getRoomTypeDef, getRoomAt } from './registries/rooms-registry.js';
+import { FLOOR_B1, FLOOR_G0 } from './floors.js';
 
 export const TILE_SIZE = 36;
-export const GRID_W = 56;
-export const GRID_H = 36;
+/* Map size follows Prison Architect's small map (100×80). The pre-placed facility keeps its original
+   56×36 coordinates in the north-west corner; everything else is bedrock (B1) or open ground (G0). */
+export const GRID_W = 100;
+export const GRID_H = 80;
+export const LEGACY_GRID = { width: 56, height: 36 };
+export const SITE_FOCUS = { x: 0, y: 0, width: 56, height: 36 };
+
+/* M3: the main shaft links B1 and G0 at the same tile; each floor lists the hop that starts on it. */
+export const SHAFT_PORTALS = [
+  { id: 'shaft-main-down', floor: FLOOR_B1, tx: 28, ty: 20, toFloor: FLOOR_G0, toTx: 28, toTy: 20, cost: 2 },
+  { id: 'shaft-main-up', floor: FLOOR_G0, tx: 28, ty: 20, toFloor: FLOOR_B1, toTx: 28, toTy: 20, cost: 2 },
+];
+
+export function getPortalsForFloor(floorId) {
+  return SHAFT_PORTALS.filter((portal) => portal.floor === floorId).map((portal) => ({ ...portal }));
+}
+
+/* M9: pre-placed D-class cell block south of the entrance airlock. Inmates live in single cells,
+   only leave under escort, and the block cannot be remodelled by the player. */
+export const DCLASS_BLOCK = { x1: 19, y1: 31, x2: 36, y2: 38 };
+export const DCLASS_CELLS = Array.from({ length: 5 }, (_, index) => ({ index, tx: 20 + index * 3, ty: 36 }));
+
+export function isDclassBlockTile(tx, ty) {
+  return tx >= DCLASS_BLOCK.x1 && tx <= DCLASS_BLOCK.x2 && ty >= DCLASS_BLOCK.y1 && ty <= DCLASS_BLOCK.y2;
+}
 
 export const SITE_ANCHORS = {
   entranceTiles: [[27, 29], [28, 29]],
@@ -52,6 +76,12 @@ export const T_ISOLATION = 3; // Lead-shielded floor (blocks memetic spread & re
 export const T_CELL_FLOOR = 4;// Containment cell painted concrete slab
 export const T_UTILITY = 5;   // Power/Command industrial floor
 export const T_MEDICAL = 6;   // Rest & Psych ward clean tile
+export const T_GROUND = 7;    // Surface G0 open ground (state.surface only)
+export const T_ROAD = 8;      // Surface G0 asphalt service road (state.surface only)
+export const T_PAVING = 9;    // Surface G0 paving stone: sidewalks, pads and yards (state.surface only)
+export const T_DIRT = 10;     // Surface G0 bare soil (state.surface only)
+export const T_WATER = 11;    // Surface G0 water: decorative and impassable (state.surface only)
+export const SURFACE_TILE_MAX = T_WATER;
 
 export const DOOR_SPECS = {
   std:    { id: 'std',    name: '普通安保门', cost: 25, maxHp: 90,  powered: false, color: '#8a929e' },
@@ -201,6 +231,15 @@ export function createInitialSiteWorld(firstAnomaly) {
   addDoor(44, 15, 'blast', 'v', 'B2-03 舱门');
   addDoor(44, 20, 'blast', 'v', 'B2-04 舱门');
 
+  // M9: D-class cell block — canteen band in the north, five single cells in the south, electronic doors.
+  hollowBox(19, 31, 36, 38, T_FLOOR);
+  fillRect(20, 34, 35, 34, T_WALL);
+  for (let i = 0; i < 5; i += 1) fillRect(22 + i * 3, 35, 22 + i * 3, 37, T_WALL);
+  fillRect(35, 35, 35, 37, T_WALL);
+  addDoor(27, 31, 'std', 'h', 'D 级监舍门');
+  addDoor(28, 31, 'std', 'h', 'D 级监舍门');
+  for (let i = 0; i < 5; i += 1) addDoor(20 + i * 3, 34, 'std', 'h', `D 级牢房 ${i + 1}`);
+
   // 8. Designated Containment Cells (8 initial spacious 5×4 cells — huge South bedrock ready to excavate!)
   const cells = [
     { id: 'B1-01', wing: 'B1', isolated: false, x1: 6,  y1: 14, x2: 10, y2: 17, doorX: 11, doorY: 15, anomaly: null },
@@ -281,6 +320,7 @@ export function createInitialSiteWorld(firstAnomaly) {
     cells,
     rooms,
     objects,
+    portals: getPortalsForFloor(FLOOR_B1),
     powerSummary: null,
     lockdown: false,
   };
@@ -414,8 +454,17 @@ function heapPop(heap) {
   return root;
 }
 
+/* Door traversal cost for one entered tile; null means the tile cannot be entered at all. */
+function doorStepCost(world, door, actorKind, ignoreLockedDoors, allowBashDoors) {
+  if (!door) return 1;
+  if (!isDoorBlocking(world, door, actorKind)) return 1.4;
+  if (ignoreLockedDoors) return 2.0;
+  if (!allowBashDoors) return null;
+  return door.type === 'remote' ? 14 : door.type === 'blast' ? 9 : 4;
+}
+
 /* Grid A* with a true binary heap, door indexing and a map-wide safe search budget. */
-export function findPath(world, sx, sy, gx, gy, {
+function findPathOnFloor(world, sx, sy, gx, gy, {
   actorKind = 'staff',
   allowBashDoors = false,
   ignoreLockedDoors = false,
@@ -467,24 +516,10 @@ export function findPath(world, sx, sy, gx, gy, {
       const nIdx = ny * GRID_W + nx;
       if (closed[nIdx]) continue;
       const tile = world.tiles[ny][nx];
-      if (tile === T_WALL || tile === T_BEDROCK) continue;
+      if (tile === T_WALL || tile === T_BEDROCK || tile === T_WATER) continue;
 
-      let stepCost = 1;
-      const door = doorByTile.get(nIdx);
-      if (door) {
-        const blocked = isDoorBlocking(world, door, actorKind);
-        if (blocked) {
-          if (ignoreLockedDoors) {
-            stepCost = 2.0;
-          } else if (!allowBashDoors) {
-            continue;
-          } else {
-            stepCost = door.type === 'remote' ? 14 : door.type === 'blast' ? 9 : 4;
-          }
-        } else {
-          stepCost = 1.4;
-        }
-      }
+      const stepCost = doorStepCost(world, doorByTile.get(nIdx), actorKind, ignoreLockedDoors, allowBashDoors);
+      if (stepCost === null) continue;
       const candG = gScore[cur.idx] + stepCost;
       if (candG < gScore[nIdx]) {
         cameFrom[nIdx] = cur.idx;
@@ -497,13 +532,157 @@ export function findPath(world, sx, sy, gx, gy, {
   return null;
 }
 
-export function findBlockingLockedDoors(world, sx, sy, gx, gy) {
-  const path = findPath(world, sx, sy, gx, gy, { actorKind: 'staff', ignoreLockedDoors: true });
+/* Portal context for cross-floor travel (M1 data layer, consumed by M3 movement).
+   floors: { <floorId>: worldLike }, startFloor / goalFloor: ids inside `floors`,
+   portals: [{ floor, tx, ty, toFloor, toTx, toTy, cost? }] one-way hops between tiles.
+   An unusable context yields null so the caller can fall back to the single-floor search. */
+function normalizePortalContext(portalContext) {
+  if (!portalContext || typeof portalContext !== 'object') return null;
+  const floors = portalContext.floors;
+  if (!floors || typeof floors !== 'object') return null;
+  const floorIds = Object.keys(floors).filter((id) => floors[id] && Array.isArray(floors[id].tiles));
+  const startFloor = floorIds.indexOf(portalContext.startFloor);
+  if (startFloor < 0) return null;
+  const goalFloor = portalContext.goalFloor === undefined || portalContext.goalFloor === null
+    ? startFloor
+    : floorIds.indexOf(portalContext.goalFloor);
+  if (goalFloor < 0) return null;
+  const total = GRID_W * GRID_H;
+  const portals = [];
+  for (const portal of Array.isArray(portalContext.portals) ? portalContext.portals : []) {
+    if (!portal || typeof portal !== 'object') continue;
+    const fromFloor = floorIds.indexOf(portal.floor);
+    const toFloor = floorIds.indexOf(portal.toFloor);
+    if (fromFloor < 0 || toFloor < 0) continue;
+    if (![portal.tx, portal.ty, portal.toTx, portal.toTy].every(Number.isInteger)) continue;
+    if (!inBounds(portal.tx, portal.ty) || !inBounds(portal.toTx, portal.toTy)) continue;
+    const cost = Number.isFinite(portal.cost) ? Math.max(0, Number(portal.cost)) : 0;
+    portals.push({
+      from: fromFloor * total + portal.ty * GRID_W + portal.tx,
+      to: toFloor * total + portal.toTy * GRID_W + portal.toTx,
+      cost,
+    });
+  }
+  return { floorIds, grids: floorIds.map((id) => floors[id]), startFloor, goalFloor, portals };
+}
+
+/* Multi-floor A* over the portal graph: a node is (floor, tile) and each portal hop is one extra edge.
+   Steps carry `floor`, and a step reached through a portal also carries `viaPortal: true`.
+   Portal hops make the Manhattan heuristic inadmissible, so this search runs as Dijkstra (f = g). */
+function findPathAcrossFloors(ctx, sx, sy, gx, gy, {
+  actorKind = 'staff',
+  allowBashDoors = false,
+  ignoreLockedDoors = false,
+  maxSteps = GRID_W * GRID_H * 4,
+} = {}) {
+  const total = GRID_W * GRID_H;
+  const nodeCount = total * ctx.floorIds.length;
+  const gScore = new Float32Array(nodeCount);
+  gScore.fill(1e9);
+  const cameFrom = new Int32Array(nodeCount);
+  cameFrom.fill(-1);
+  const closed = new Uint8Array(nodeCount);
+  const viaPortal = new Uint8Array(nodeCount);
+  const doorMaps = ctx.grids.map((grid) => new Map((grid.doors || []).map((door) => [door.ty * GRID_W + door.tx, door])));
+  const portalEdges = new Map();
+  for (const portal of ctx.portals) {
+    const edges = portalEdges.get(portal.from) || [];
+    edges.push(portal);
+    portalEdges.set(portal.from, edges);
+  }
+  const startIdx = ctx.startFloor * total + sy * GRID_W + sx;
+  const goalIdx = ctx.goalFloor * total + gy * GRID_W + gx;
+  const stepOf = (idx) => {
+    const tile = idx % total;
+    const step = { tx: tile % GRID_W, ty: Math.floor(tile / GRID_W), floor: ctx.floorIds[Math.floor(idx / total)] };
+    if (viaPortal[idx]) step.viaPortal = true;
+    return step;
+  };
+  if (startIdx === goalIdx) return [stepOf(goalIdx)];
+  gScore[startIdx] = 0;
+  const open = [{ idx: startIdx, f: 0 }];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let expanded = 0;
+
+  while (open.length > 0 && expanded < maxSteps) {
+    const cur = heapPop(open);
+    if (closed[cur.idx]) continue;
+    closed[cur.idx] = 1;
+    expanded += 1;
+    if (cur.idx === goalIdx) {
+      const path = [];
+      let p = goalIdx;
+      while (p !== -1 && p !== startIdx) {
+        path.push(stepOf(p));
+        p = cameFrom[p];
+      }
+      path.reverse();
+      return path;
+    }
+
+    const floor = Math.floor(cur.idx / total);
+    const tile = cur.idx % total;
+    const cx = tile % GRID_W;
+    const cy = Math.floor(tile / GRID_W);
+    const grid = ctx.grids[floor];
+    const relax = (nIdx, stepCost, throughPortal) => {
+      if (closed[nIdx]) return;
+      const candG = gScore[cur.idx] + stepCost;
+      if (candG >= gScore[nIdx]) return;
+      cameFrom[nIdx] = cur.idx;
+      gScore[nIdx] = candG;
+      if (throughPortal) viaPortal[nIdx] = 1;
+      heapPush(open, { idx: nIdx, f: candG });
+    };
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!inBounds(nx, ny)) continue;
+      const nTile = ny * GRID_W + nx;
+      const type = grid.tiles[ny][nx];
+      if (type === T_WALL || type === T_BEDROCK || type === T_WATER) continue;
+      const stepCost = doorStepCost(grid, doorMaps[floor].get(nTile), actorKind, ignoreLockedDoors, allowBashDoors);
+      if (stepCost === null) continue;
+      relax(floor * total + nTile, stepCost, false);
+    }
+    for (const portal of portalEdges.get(cur.idx) || []) {
+      const toFloor = Math.floor(portal.to / total);
+      const toTile = portal.to % total;
+      const toGrid = ctx.grids[toFloor];
+      const type = toGrid.tiles[Math.floor(toTile / GRID_W)][toTile % GRID_W];
+      if (type === T_WALL || type === T_BEDROCK || type === T_WATER) continue;
+      const landingCost = doorStepCost(toGrid, doorMaps[toFloor].get(toTile), actorKind, ignoreLockedDoors, allowBashDoors);
+      if (landingCost === null) continue;
+      relax(portal.to, landingCost + portal.cost, true);
+    }
+  }
+  return null;
+}
+
+/* Public pathfinder: without a portal context this is the unchanged single-floor search. */
+export function findPath(world, sx, sy, gx, gy, options = {}) {
+  const startX = Math.floor(sx);
+  const startY = Math.floor(sy);
+  const goalX = Math.floor(gx);
+  const goalY = Math.floor(gy);
+  if (!inBounds(startX, startY) || !inBounds(goalX, goalY)) return null;
+  if (options && options.portalContext) {
+    const ctx = normalizePortalContext(options.portalContext);
+    // An unusable context falls back to the single-floor search instead of failing the caller's move.
+    if (ctx) return findPathAcrossFloors(ctx, startX, startY, goalX, goalY, options);
+  }
+  return findPathOnFloor(world, startX, startY, goalX, goalY, options);
+}
+
+export function findBlockingLockedDoors(world, sx, sy, gx, gy, options = {}) {
+  const path = findPath(world, sx, sy, gx, gy, { actorKind: 'staff', ignoreLockedDoors: true, ...options });
   if (!path) return [];
+  const floors = options.portalContext?.floors;
   const seen = new Set();
   const blocking = [];
   for (const step of path) {
-    const door = getDoorAt(world, step.tx, step.ty);
+    const grid = step.floor && floors ? floors[step.floor] : world;
+    const door = grid ? getDoorAt(grid, step.tx, step.ty) : null;
     if (door && !seen.has(door.id) && isDoorBlocking(world, door, 'staff')) {
       seen.add(door.id);
       blocking.push(door);
@@ -514,6 +693,7 @@ export function findBlockingLockedDoors(world, sx, sy, gx, gy) {
 /* Flood-fill enclosed room detection so players can build & zone custom Containment Cells! */
 export function tryZoneContainmentCell(world, tx, ty) {
   if (!inBounds(tx, ty)) return { ok: false, reason: '超出建筑边界' };
+  if (isDclassBlockTile(tx, ty)) return { ok: false, reason: 'D 级监舍是预置监管设施，不可改造。' };
   const t = world.tiles[ty][tx];
   if (t === T_WALL || t === T_BEDROCK) return { ok: false, reason: '请点击房间内部地板来划定收容室' };
   if (getCellAt(world, tx, ty)) return { ok: false, reason: '该区域已经是收容室' };
@@ -590,6 +770,7 @@ export function tryZoneFunctionalRoom(world, tx, ty, roomType) {
   const def = getRoomTypeDef(roomType);
   if (!def) return { ok: false, reason: '未知功能房间类型' };
   if (!inBounds(tx, ty)) return { ok: false, reason: '超出建筑边界' };
+  if (isDclassBlockTile(tx, ty)) return { ok: false, reason: 'D 级监舍是预置监管设施，不可改造。' };
   const t = world.tiles[ty][tx];
   if (t === T_WALL || t === T_BEDROCK) return { ok: false, reason: `请点击封闭房间内部地板划定${def.name}` };
   if (getCellAt(world, tx, ty)) return { ok: false, reason: '该区域已是收容室，无法改划为功能房间' };

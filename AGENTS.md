@@ -77,13 +77,13 @@ Only load the minimum information required to continue the project.
 - **1:2 3D card container query rule**: Keep `container-type: inline-size` on `.archival-card .card-face` (not `.card-inner`) so `cqi` units inside `.card-inner` resolve against card width rather than the viewport.
 - **Pure-Cultist zero-spoiler rule**: Never expose undiscovered hidden recipes in the UI or Codex (active meta key `archive_zero_pa_meta_v1`; legacy `archive_zero_meta_v3` is migration-only and must not be written by the PA game).
 
-## Multi-Agent Delivery Workflow (Plan/Review + DSH Coder)
+## Delivery Workflow (Single Agent: Plan -> Implement -> Verify -> Review)
 
-For feature/milestone implementation in this repository, follow `.agents/skills/dsh-coder-workflow/SKILL.md`:
+Feature and milestone work in this repository is done by this agent alone: no Orca workers, no child Git worktrees, no external coder delegation.
 
-- **Role Split**: Antigravity acts as Coordinator (**Plan / Spec / Diff Review / Merge / `.agent/` state sync**); DeepSeek Harness (`dsh`) running `["magpie","workbuddy/deepseek-v4.1-flash"]` acts as Coder (**Implementation / Unit Tests / Self-Verification**).
-- **Mandatory Isolation**: Every `dsh` coding dispatch MUST run in a fresh Orca child Git worktree (`--worktree new-child`) with explicit `--model '["magpie","workbuddy/deepseek-v4.1-flash"]'` and `--effort <low|high|max>` (`high` default).
-- **Pre-Flight Git Gate**: Before dispatching any `--worktree new-child`, run `.agents/skills/dsh-coder-workflow/scripts/preflight-check.ps1` and ensure the parent working tree is clean (so child worktrees branch from current truth rather than a stale `HEAD`).
-- **Review & Circuit Breaker**: Coordinator inspects the child worktree diff against `.agents/skills/dsh-coder-workflow/references/review-checklist.md` before merging; fix loops back to the same `dispatch:<id>` are capped at **2 rounds**, after which Coordinator either escalates once with `--effort max` or resolves the surgical fix directly.
-- **State Ownership**: Workers do not edit `.agent/STATE.md`, `.agent/TODO.md`, `.agent/CHANGELOG.md`, or `.agent/DECISIONS.md` unless explicitly tasked; Coordinator updates them after merge and teardown.
+- **Plan**: Read `.agent/STATE.md`, `.agent/TODO.md`, the relevant `.agent/DECISIONS.md` entries and the exact source files first, then slice the milestone into atomic steps.
+- **Implement**: Touch only the files a step needs and keep existing public shapes (such as `state.world`) additive.
+- **Verify**: Run `node --check` on every modified `.js` / `.mjs` file and `node --test tests/*.test.mjs` (0 failures) before reporting.
+- **Review**: Re-read the final diff (`git diff`) against the step's spec and the invariants above and fix what fails before reporting.
+- **State Ownership**: Update `.agent/STATE.md`, `.agent/TODO.md`, `.agent/CHANGELOG.md` and `.agent/DECISIONS.md` after each milestone.
 

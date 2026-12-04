@@ -93,7 +93,7 @@ export const TOOLBAR_CATEGORIES = [
         label: '人员征召',
         tools: [
           { id: 'hire_engineer', label: '站点工程师 ×1', cost: 70,  action: 'hire', desc: '自动领取施工队列，寻路到场完成墙门、管网与设施建造' },
-          { id: 'hire_dclass',   label: 'D 级人员 ×1',   cost: 25,  action: 'hire', desc: '廉价外勤人力，可承担高风险巡检或牵制暴动目标' },
+          { id: 'hire_dclass',   label: 'D 级人员 ×1',   cost: 25,  action: 'hire', desc: '廉价外勤人力，可承担高风险巡检或牵制暴动目标；外出须押解（普通 2 人 / 特殊 3 人）' },
           { id: 'hire_agent',    label: '站点特工 ×1',   cost: 95,  reqTech: 'C1', action: 'hire', desc: '专业收容员，可部署翼区自动巡检、坐岗安保/研究台与穿戴 E.G.O' },
           { id: 'hire_mtf',      label: 'MTF 九尾狐',    cost: 165, reqTech: 'C3', action: 'hire', desc: '重装机动特遣队，自动全站响应越狱暴动与混沌分裂者突袭' },
         ],

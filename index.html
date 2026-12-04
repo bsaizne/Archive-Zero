@@ -15,31 +15,39 @@
     <canvas class="pa-canvas" id="siteCanvas"></canvas>
 
     <!-- Phase D: Prison-Architect HUD — left speed controls, centered status strip, right entry buttons -->
-    <div class="hud-corner-left" role="group" aria-label="时间控制">
+    <div class="hud-corner-left" role="group" aria-label="时间与楼层控制">
       <button class="hud-sq" id="btnPause" title="空格键暂停/继续">暂停</button>
       <button class="hud-sq active" id="btnSpeed1" title="正常速度">1×</button>
       <button class="hud-sq" id="btnSpeed2" title="2 倍速">2×</button>
       <button class="hud-sq" id="btnSpeed3" title="3 倍速">3×</button>
+      <button class="hud-sq hud-floor-btn" id="btnFloorToggle" type="button" aria-pressed="false" title="切换楼层（当前 B1 地下）· 快捷键 F"><span class="hud-ico" data-ico="elevator"></span><b>B1</b></button>
     </div>
 
     <header class="hud-status">
       <div class="hud-brand"><b>SITE-09</b><span>ARCHITECT</span><i class="hud-version" id="appVersionBadge">v0.21.0</i></div>
-      <div class="hud-danger" title="全站综合危险度">
-        <span class="hud-ico" data-ico="danger"></span>
-        <span class="hud-segs" id="dangerSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        <b id="dangerVal">稳定</b>
+      <div class="hud-floor" id="floorIndicator" title="当前楼层：B1 地下（按 F 或点击左上角楼层按钮切换）">
+        <span class="hud-ico" data-ico="elevator"></span><b>B1</b><span class="hud-floor-name">地下</span>
       </div>
-      <div class="hud-stat" title="35 秒班次结算：核拨收容津贴并扣除真实薪资与电费">
-        <span class="hud-ico" data-ico="time"></span><b id="cycleNum">01</b>
-        <span class="hud-cyclebar"><i id="cycleBarFill" style="width: 12%"></i></span><b id="cycleSecLeft">35s</b>
+      <div class="hud-group" role="group" aria-label="状态">
+        <div class="hud-danger" title="全站综合危险度">
+          <span class="hud-ico" data-ico="danger"></span>
+          <span class="hud-segs" id="dangerSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <b id="dangerVal">稳定</b>
+        </div>
+        <div class="hud-stat" title="35 秒班次结算：核拨收容津贴并扣除真实薪资与电费">
+          <span class="hud-ico" data-ico="time"></span><b id="cycleNum">01</b>
+          <span class="hud-cyclebar"><i id="cycleBarFill" style="width: 12%"></i></span><b id="cycleSecLeft">35s</b>
+        </div>
       </div>
-      <div class="hud-stat" title="站点预算"><span class="hud-ico" data-ico="pouch"></span><b class="ok" id="fundsVal">₵220</b></div>
-      <button class="hud-stat hud-stat-btn" id="btnOpenLedger" type="button" title="点击查看站点实时收支账本（津贴、薪资、电费与编制调整）">
-        <span class="hud-ico" data-ico="clue"></span><b class="ok" id="netInVal">+54</b><b class="bad" id="netOutVal">-48</b>
-      </button>
-      <div class="hud-stat" title="全站电网实时负荷 / 供电容量（超载会跳闸，增建电容或发电机扩容）"><span class="hud-ico" data-ico="energy"></span><b id="powerLoadVal">125/145</b></div>
-      <div class="hud-stat" title="休谟指数"><span class="hud-ico" data-ico="sra"></span><b id="humeVal">0.96 Hm</b></div>
-      <div class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）"><span class="hud-ico" data-ico="study"></span><b id="insightSummary">0·0·0·0</b></div>
+      <div class="hud-group" role="group" aria-label="资源">
+        <div class="hud-stat" title="站点预算"><span class="hud-ico" data-ico="pouch"></span><b class="ok" id="fundsVal">₵220</b></div>
+        <button class="hud-stat hud-stat-btn" id="btnOpenLedger" type="button" title="点击查看站点实时收支账本（津贴、薪资、电费与编制调整）">
+          <span class="hud-ico" data-ico="clue"></span><b class="ok" id="netInVal">+54</b><b class="bad" id="netOutVal">-48</b>
+        </button>
+        <div class="hud-stat" title="全站电网实时负荷 / 供电容量（超载会跳闸，增建电容或发电机扩容）"><span class="hud-ico" data-ico="energy"></span><b id="powerLoadVal">125/145</b></div>
+        <div class="hud-stat" title="休谟指数"><span class="hud-ico" data-ico="sra"></span><b id="humeVal">0.96 Hm</b></div>
+        <div class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）"><span class="hud-ico" data-ico="study"></span><b id="insightSummary">0·0·0·0</b></div>
+      </div>
     </header>
 
     <div class="hud-corner-right">
@@ -48,6 +56,7 @@
       <button class="hud-sq" id="btnOpenTech" type="button" title="科技树"><span class="hud-ico" data-ico="upgrade"></span><i class="hud-badge" id="techCountBadge">0</i></button>
       <button class="hud-sq" id="btnOpenOps" type="button" title="研究/外交"><span class="hud-ico" data-ico="talk"></span></button>
       <button class="hud-sq" id="btnOpenCodex" type="button" title="档案馆"><span class="hud-ico" data-ico="archive"></span><i class="hud-badge" id="codexCount">1</i></button>
+      <button class="hud-sq hud-evac-btn" id="btnEvacuate" type="button" title="全员撤往地表撤离点（需二次确认）">撤离</button>
     </div>
 
     <!-- Non-Blocking HUD Popovers (Real-Time Site Ledger & O5 Objectives) -->
