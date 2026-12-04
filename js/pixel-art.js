@@ -1,6 +1,7 @@
 /* Authentic SCP x Lobotomy Concrete Containment Cell & Hand-Crafted Abnormality Pixel Engine (96x52) */
 
 import { drawOriginalAnomalySprite } from './original-pixel-art.js';
+import { anomalyIdleTransform } from './actor-rig.js';
 
 const W = 96;
 const H = 52;
@@ -613,19 +614,23 @@ export function renderStyledDiorama(canvas, anomaly, tick = 0) {
   };
   const grid = map[anomaly.sprite] || SPRITE_GRAMOPHONE;
 
-  // Ground shadow (except stairwell pit which IS in the floor)
-  if (anomaly.sprite !== 'stairwell') {
-    px(ctx, 37, 42, 22, 3, 'rgba(14, 12, 16, 0.36)');
-  }
-
   const isFloating = anomaly.sprite === 'waxseraph';
   const jitterX = anomaly.sprite === 'mimic' && Math.floor(tick / 5) % 4 === 0 ? 1 : 0;
-  const bob = isFloating ? Math.round(Math.sin(tick * 0.22)) : 0;
+  // Idle motion reused from the world layer, snapped to whole pixels (crisp pixel art).
+  const idle = anomalyIdleTransform(anomaly.sprite, tick);
+  const bob = Math.round(idle.bobY) + (isFloating ? 0 : 0);
+  const swayPx = Math.round(idle.swayX);
 
-  const ox = Math.floor((W - grid[0].length) / 2) + jitterX;
+  const ox = Math.floor((W - grid[0].length) / 2) + jitterX + swayPx;
   const oy = anomaly.sprite === 'stairwell'
     ? 33
     : Math.floor(43 - grid.length + bob);
+
+  // Contact shadow under the sprite; shrinks slightly when the body lifts (hover).
+  if (anomaly.sprite !== 'stairwell') {
+    const lift = Math.max(0, bob);
+    px(ctx, Math.floor(W / 2) - 11 + swayPx, 41 + lift, 22 - lift, 3, 'rgba(14, 12, 16, 0.30)');
+  }
 
   const pal = {
     O: cp.ink,

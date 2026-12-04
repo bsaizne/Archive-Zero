@@ -243,3 +243,11 @@
 - **Rejected**: Auto-excavating rock the player has not queued; letting non-adjacent jobs "teleport" a worker.
 - **Status**: Implemented and verified (109/109 checks, uncommitted) on 2026-12-04; the browser pass for the expansion feel is still pending.
 
+## 38. RimWorld-Style 8-Direction Skeletal Actor Rig (+ Anomaly Idle Motion)
+- **Decision**: Humanoid actors are now drawn by a dedicated rig (`js/actor-rig.js`) that splits each body into head, torso, two arms and two legs, projects them top-down across 8 quantised compass directions, and animates a gait cycle (alternating legs, counter-swinging arms) while walking plus a breathing pulse while idle. Facing is read through `facingDepth` so front/back features flip (hair covers the back of the head, arms draw behind the torso when facing up). The renderer keeps every existing overlay (vision cone, selection ring, EGO halo, HP/SAN bars, work bar, nameplate). World-layer anomalies and the card diorama reuse `anomalyIdleTransform` for per-sprite hover/bob/sway.
+- **Reason**: The user asked to reset the actor and anomaly modelling and give the characters a skeleton with motion, referencing Prison Architect and RimWorld's art style, at 8-direction top-down. RimWorld's readability comes from split-body sprites that visibly step and swing arms; the old renderer was a static ellipse torso plus a round head with only a whole-body sway.
+- **Alternatives**: 4-direction sprite sheets (rejected — the user chose 8-direction rig); bake prerendered frames (rejected — procedural rig stays Node-testable and needs no external images); keep the old geometry and just speed up the sway (rejected — no real limbs or step cycle).
+- **Rejected**: 3D bone skinning or imported art (zero external images); rotating the whole sprite by angle (breaks the top-down read; only a slight torso lean is applied).
+- **Status**: Implemented and verified (118/118 checks, uncommitted) on 2026-12-04; browser visual pass still pending.
+
+

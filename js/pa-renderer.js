@@ -27,6 +27,7 @@ import {
 import { getAnomalyPalette } from './registries/anomaly-art-registry.js';
 import { getRoomTypeDef, getRoomTiles } from './registries/rooms-registry.js';
 import { FLOOR_G0 } from './floors.js';
+import { drawActorRig, quantizeOctant, facingDepth, anomalyIdleTransform } from './actor-rig.js';
 
 const TIER_COLORS = {
   ZAYIN: '#3d8c6e',
@@ -1170,7 +1171,6 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   const px = st.x * S;
   const py = st.y * S;
   const isSel = st.id === selectedId;
-  const sway = st.state === 'moving' || st.state === 'building' ? Math.sin(tick * 0.7) * 1.8 : 0;
 
   ctx.save();
 
@@ -1223,67 +1223,31 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
   ctx.ellipse(px, py + 7, 10, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Iconic Prison-Architect Top-Down Body + Round Head!
-  const bodyCol = st.kind === 'mtf' ? '#203047' : st.kind === 'engineer' ? '#bd8a2f' : st.kind === 'dclass' ? '#e06c28' : '#315785';
+  // RimWorld-style 8-direction skeletal actor (#actor-rig): split head/torso/arms/legs
+  // with a gait cycle while walking, breathing while idle. All overlays (vision cone,
+  // selection ring, EGO halo, shadows, HP/SAN bars, work bar) stay in this function.
+  const moving = st.state === 'moving' || st.state === 'building';
+  const rig = drawActorRig(ctx, px, py, { angle: st.angle || 0, kind: st.kind, state: st.state, tick, moving });
+
+  // Weapon / clipboard prop drawn over the rig for the reading kinds
+  ctx.save();
   ctx.translate(px, py);
-  ctx.rotate((st.angle || 0) * 0.15);
-
-  // Shoulders / Torso oval
-  ctx.fillStyle = bodyCol;
-  ctx.strokeStyle = '#1b1a20';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.ellipse(0, 2 + sway * 0.4, 10, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Weapon / Clipboard prop
   if (st.kind === 'mtf') {
     ctx.fillStyle = '#cad4e0';
     ctx.fillRect(6, -1, 10, 3);
   } else if (st.state === 'fieldwork') {
     ctx.fillStyle = '#f5eedc';
     ctx.fillRect(6, -2, 6, 7);
-  } else if (st.kind === 'engineer') {
+  } else if (st.kind === 'engineer' && st.state === 'building') {
     ctx.save();
     ctx.translate(7, 0);
-    ctx.rotate(st.state === 'building' ? Math.sin(tick * 0.9) * 0.75 : 0.2);
+    ctx.rotate(Math.sin(tick * 0.9) * 0.6);
     ctx.strokeStyle = '#d7dde0';
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(9, 5);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(-1, -1, 3, 0.3, Math.PI * 1.55);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(9, 5); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-1, -1, 3, 0.3, Math.PI * 1.55); ctx.stroke();
     ctx.restore();
   }
-
-  // Round Head
-  ctx.fillStyle = st.kind === 'mtf' ? '#1c2633' : '#f2d6b6';
-  ctx.beginPath();
-  ctx.arc(0, -3 + sway * 0.3, 6.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Visor / Hair cap
-  if (st.kind === 'mtf') {
-    ctx.fillStyle = '#68e8f5';
-    ctx.fillRect(-3.5, -5.5, 7, 2.8);
-  } else if (st.kind === 'engineer') {
-    ctx.fillStyle = '#f1c253';
-    ctx.beginPath();
-    ctx.arc(0, -4.5 + sway * 0.3, 6.4, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(-7, -4.8 + sway * 0.3, 14, 2);
-  } else {
-    ctx.fillStyle = st.kind === 'dclass' ? '#4a382c' : '#262130';
-    ctx.beginPath();
-    ctx.arc(0, -4.5 + sway * 0.3, 6.2, Math.PI, Math.PI * 2);
-    ctx.fill();
-  }
-
   ctx.restore();
 
   // Compact HP (top) & SAN (bottom) micro-bars
@@ -1304,6 +1268,8 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
     ctx.fillStyle = '#f1c253';
     ctx.fillRect(px - 14, py - 26, 28 * fwPct, 2.5);
   }
+
+  ctx.restore(); // close the outer ctx.save() opened at the top of this function
 }
 
 function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
@@ -1352,11 +1318,19 @@ function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
     ctx.globalAlpha = 1;
   }
 
-  // Distinct Top-Down Entity Silhouette
+  // Distinct Top-Down Entity Silhouette with per-sprite idle motion (hover/bob/sway).
+  // The grounding shadow stays put; the body breathes above it for top-down depth.
+  const idle = anomalyIdleTransform(ad.sprite, tick);
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(px, py + 8, 12, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(px + idle.swayX * 0.3, py + 8, 12 + Math.abs(idle.bobY) * 0.4, 6, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.save();
+  ctx.translate(px + idle.swayX, py + idle.bobY);
+  ctx.scale(idle.scalePulse, idle.scalePulse);
+  // bodies are authored around (px,py); rebase the silhouette origin to the local (0,0)
+  ctx.translate(-px, -py);
 
   ctx.fillStyle = pal.body;
   ctx.strokeStyle = '#1b1721';
@@ -1457,7 +1431,9 @@ function drawTopDownAnomaly(ctx, anom, breachState, tick, isSelected) {
     ctx.fillRect(px + 1.5, py - 4, 3.5, 3.5);
   }
 
-  // Risk-tier outer badge ring
+  ctx.restore(); // end idle-motion silhouette transform
+
+  // Risk-tier outer badge ring (stays fixed so the tier reads even while the body bobs)
   ctx.strokeStyle = tierCol;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1578,46 +1554,16 @@ function drawTopDownRaider(ctx, raider, tick) {
   ctx.ellipse(px + 2, py + 4, 10, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // RimWorld-style 8-direction skeletal raider (#actor-rig) with the same rig as staff,
+  // tinted olive-slate; the forward carbine barrel is layered on after the body.
+  drawActorRig(ctx, px, py, { angle: raider.angle || 0, kind: 'raider', state: 'moving', tick, moving: true });
+  ctx.save();
   ctx.translate(px, py);
   ctx.rotate(raider.angle || 0);
-
-  // Armored tactical shoulders (Chaos Insurgency olive-slate)
-  ctx.fillStyle = '#333d32';
-  ctx.strokeStyle = '#1b1d18';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(-9, -10, 15, 20, 4);
-  ctx.fill();
-  ctx.stroke();
-
-  // Crimson-ochre chevron badge on shoulder pack
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-6, -4);
-  ctx.lineTo(-2, 0);
-  ctx.lineTo(-6, 4);
-  ctx.stroke();
-
-  // Carbine / breaching tool barrel pointing forward
   ctx.fillStyle = '#1e2124';
-  ctx.fillRect(3, 2, 13, 3.2);
+  ctx.fillRect(3, 3, 13, 3.2);
   ctx.fillStyle = accent;
-  ctx.fillRect(12, 2.4, 3, 2.4);
-
-  // Gas-mask helmet
-  ctx.fillStyle = '#252925';
-  ctx.beginPath();
-  ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#121412';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  // Dual crimson visor lenses
-  ctx.fillStyle = '#e5534b';
-  ctx.fillRect(2.5, -3.2, 2.4, 2.1);
-  ctx.fillRect(2.5, 1.1, 2.4, 2.1);
-
+  ctx.fillRect(12, 3.4, 3, 2.4);
   ctx.restore();
 
   // Overhead HP bar & compact CI callsign tag
@@ -1638,6 +1584,8 @@ function drawTopDownRaider(ctx, raider, tick) {
   ctx.fillStyle = '#f8d8ce';
   ctx.fillText(tag, px, py - 25);
   ctx.restore();
+
+  ctx.restore(); // close the outer ctx.save() opened at the top of this function
 }
 
 function drawEventMarkers(ctx, markers, tick) {

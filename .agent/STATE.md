@@ -32,12 +32,12 @@ Older milestones (M0–M4, map expansion #32, single-agent delivery #31, v0.21.0
 - **Primary Entry**: `index.html` → `js/pa-app.js` + `js/pa-world.js` + `js/pa-renderer.js`; active styles `tokens/card/pa-shared/pa/themes`. Served via `node server.mjs` (`http://127.0.0.1:5178/`).
 - **UI Shell**: `css/tokens.css` (chrome/card palettes, font stacks), `css/pa-shared.css` (flat buttons, backdrops, window shells), `css/pa.css` (HUD, blueprint toolbar, dossier tabs, catalog-card tips); `js/pa-app.js` owns HUD rendering, `hydrateIcons`, `setupTooltips` and the dossier tab listener; `js/sigils.js` owns the 47 solid pictograms.
 - **World & Systems**: `pa-world.js` (`100×80` tiles, `SITE_ANCHORS`, shaft portals, D-class cell block, heap A*, zoning), `pa-renderer.js` (dirty-rect terrain cache, procedural materials, surface features and decor), `power-grid.js`, `deployment.js`, `grants-intake.js`, `goi-events.js`, `containment-rules.js`, `anomaly-research.js`, `economy-transactions.js`, `staff-rules.js`, `topology-cache.js`, `simulation-clock.js`, `save-game.js`, `save-slots.js`, `difficulty-registry.js`, `construction.js`.
-- **New modules**: `floors.js` (floor ids, membership, toggle), `pa-surface.js` (G0 layout, gates, features, decor, snapshot conversion), `surface-rules.js` (convoy, exposure, zone helpers), `dclass-rules.js` (escort counts, escort picking, cell assignment).
+- **New modules**: `floors.js` (floor ids, membership, toggle), `pa-surface.js` (G0 layout, gates, features, decor, snapshot conversion), `surface-rules.js` (convoy, exposure, zone helpers), `dclass-rules.js` (escort counts, escort picking, cell assignment), `actor-rig.js` (8-direction split-body humanoid rig with gait/breathing + per-anomaly idle motion; pure helpers exported for tests).
 - **Tests**: `node --test tests/*.test.mjs` runs **109 permanent checks across 19 files**. In this sandbox the default parallel runner hits `spawn EPERM`; use `node --test --experimental-test-isolation=none tests/*.test.mjs`.
 
 ## Current Decision
 
-- Locked **Prison Architect Core Skeleton (100×80, #32) × SCP Unknown-First Containment** with the 6 original anomalies dormant, plus Phase C slot/difficulty (#28), the v0.21.0 shell language (#29), the two-floor plan (#30, M0–M5 done), single-agent delivery (#31), the outdoor surface palette (#34), the terrain cache (#35), D-class supervision (#36, tier A) and reachable-first construction dispatch (#37, underground expansion rolls outward from the frontier).
+- Locked **Prison Architect Core Skeleton (100×80, #32) × SCP Unknown-First Containment** with the 6 original anomalies dormant, plus Phase C slot/difficulty (#28), the v0.21.0 shell language (#29), the two-floor plan (#30, M0–M5 done), single-agent delivery (#31), the outdoor surface palette (#34), the terrain cache (#35), D-class supervision (#36, tier A), reachable-first construction dispatch (#37, underground expansion rolls outward from the frontier) and a RimWorld-style 8-direction skeletal actor rig with anomaly idle motion (#38).
 
 ## Next Actions
 
@@ -63,7 +63,8 @@ Older milestones (M0–M4, map expansion #32, single-agent delivery #31, v0.21.0
 - Escorts only shadow their inmate; they do not react to a D-class riot.
 - Trees are decorative and do not block routing; water does.
 - Underground expansion (#37) is fixed and unit-probed but not browser-verified; distant bedrock is still only diggable once the frontier reaches it (by design — the fix makes the queue roll outward, it does not let engineers reach isolated rock).
+- The #38 actor rig and anomaly idle motion are unit-verified but not browser-verified; art feel (8-direction legibility, gait speed, silhouette depth) needs a visual pass.
 
 ## Last Updated
 
-2026-12-04 18:34
+2026-12-04 20:38

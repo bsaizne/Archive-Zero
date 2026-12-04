@@ -2,6 +2,16 @@
 
 ## 2026-12-04
 
+### 人物与收容物建模重置 — RimWorld 式 8 向骨架动作（未发版）
+- **新模块（`js/actor-rig.js`）**：新增纯前端骨架渲染器。人物拆为头 / 躯干 / 双臂 / 双腿分件，按 `angle` 量化到 8 向俯视，行走时按步态相位交替摆腿、反相摆臂，静止时呼吸脉冲；朝向经 `facingDepth` 区分正/背面（面朝上时头发覆盖+手臂置于身后）。零依赖、零外部图、零 emoji，纯 Risograph 扁平墨线。导出纯函数 `quantizeOctant / octantVector / facingDepth / gaitPhase / limbSwing / breathe / paletteFor / anomalyIdleTransform` 供测试。
+- **接入（`js/pa-renderer.js`）**：`drawTopDownStaff` 与 `drawTopDownRaider` 的人形部分改为调用 `drawActorRig`（特工/MTF/工程师/D级/袭击者各有专属调色板），保留视锥、选择环、EGO 光环、阴影、HP/SAN 条、工作进度条、名称牌等叠加层。删除旧的椭圆躯干+圆头几何体。
+- **收容物待机动效（世界层）**：`drawTopDownAnomaly` 用 `anomalyIdleTransform` 为每个异常套用差异化待机（悬浮/上下浮动/左右摇摆/旋转），剪影随动、接地阴影固定、风险色环固定，增加俯视立体感。
+- **收容物卡片（`js/pixel-art.js`）**：`renderStyledDiorama` 复用同一 idle 变换，按整像素吸附做悬浮/浮动，并加随动接触阴影（悬空时收缩），保持像素画清晰。
+- **画面异常修复（无头浏览器定位）**：初版替换 `drawTopDownStaff` / `drawTopDownRaider` 身体时，误删了这两个函数各自开头的 `ctx.save()` 所对应的 `ctx.restore()`，导致每帧每个单位净泄漏一层 canvas 状态栈，累积后污染整个图层，使地图墙体/房间/门全部消失（只剩地板）。用无头 Chrome + CDP 抓取 `Runtime.exceptionThrown`（无）、对照 `git stash` 前后的 HEAD 截图确认是本批改动引入，再逐个统计 `ctx.save/restore` 平衡定位到两处缺失 restore。已补齐两处 `ctx.restore()`，地图与卡片 diorama 恢复正常。
+- **验证**：`node --check` 全部通过；`node --test --experimental-test-isolation=none tests/*.test.mjs` **118/118** 通过（新增 `tests/actor-rig.test.mjs` 9 项）。无头浏览器（Chrome 158 + CDP）实渲染：初始视图房间/墙/门/设备齐全，角色为分件骨架小人，卡片 diorama 正常。
+
+## 2026-12-04
+
 ### 地下扩建 — 施工队列支持「从边缘自动推进」（未发版）
 - **问题**：玩家反馈「无法在基础建筑外扩建」。核查后并非校验层禁止——`validateConstructionJob` 只查 `inBounds`（0..99 / 0..79）与 D 级监舍区，从不限制到原 56×36 外壳；真正的阻塞在**派工可达性**：开挖（`demolish`）是唯一能把基岩变地板的扩建起手式，但工程师需要一个可通行的相邻格才能动工，整片外围都是基岩；旧逻辑里空闲工程师只取「队列中第一个 queued 任务」，若它不可达就给自己设 `retryAt` 后**反复重试同一格**，同时该任务被标成 `assigned` 后别的工程师无法接手 —— 于是远处的开挖任务永远卡死，看起来就是「点了没反应」。
 - **修复（`js/pa-app.js`）**：新增 `tryAssignReachableJob()`，空闲工程师改为**扫描队列、只认领当前真的能寻路到达的 queued 任务**；不可达的任务打上 0.9s 冷却后跳过（每帧最多探测 24 项，避免拖动刷一大片时每帧寻路风暴）。已认领任务若中途变得不可达，则**退回队列**（清 `assignedStaffId`、给短冷却）并立即改认领一个可达任务，而不是死磕岩层。这样随着前沿逐格挖通，更深的开挖任务会自动变为可达并被接手 —— 拖一大片开挖会从边缘向内「自动推进」。
