@@ -271,4 +271,11 @@
 - **Rejected**: Removing the per-node cost/insight info or the capstone block; changing unlock rules or costs.
 - **Status**: Implemented and verified (135/135 checks, uncommitted) on 2026-12-04; headless-verified (4 lanes, 12 nodes render, no console errors).
 
+## 42. Forced-Failure Endings Removed (Only Voluntary Evacuation Ends a Run)
+- **Decision**: Disable every forced-failure game-over. triggerGameOver now returns immediately for any ending other than 'evacuated', and the four failure paths are neutralised at the source: the CK hume-wipe countdown no longer starts (low hume only warns), mass breaches no longer trigger an O5 nuke wipe, and a budget deficit only strains the site (no O5 takeover). A run now ends only when the whole staff deliberately evacuates.
+- **Reason**: The user asked to delete the failure mechanics outright after the ending-warning panel was removed; the forced endings did not reflect actual play.
+- **Alternatives**: Keep endings but hide the UI (rejected — user said remove the failure mechanism); per-site toggles (rejected — simpler to remove).
+- **Rejected**: Any hume/breach/deficit-triggered game over; keeping the CK countdown banner as decoration.
+- **Status**: Implemented and verified (135/135 checks, uncommitted) on 2026-12-05; headless-verified run boots and continues, no game-over modal, no console errors.
+
 

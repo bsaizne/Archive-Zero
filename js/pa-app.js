@@ -1608,13 +1608,15 @@ function updateCycleBarDOM() {
 
 function updateHumeHUD() {
   if ($('humeVal')) $('humeVal').textContent = `${state.hume.toFixed(2)} Hm`;
-  if (state.hume <= 0.25 && state.kclassLeft === null && !state.gameOver) {
-    state.kclassLeft = 20;
-    sound.playAlarm();
-    pushTicker('[CK 级现实重构预警] 休谟低于 0.25！20 秒内未稳住将导致站点毁灭！', 'warn');
-  } else if (state.hume > 0.28 && state.kclassLeft !== null) {
+  // #42: no CK wipe countdown — low hume only warns, it never ends the run.
+  if (state.hume <= 0.25 && state.kclassLeft === null) {
     state.kclassLeft = null;
-    pushTicker('[CK 级警报解除] 休谟已回升至安全线以上！', 'good');
+    if (!state._humeWarned) {
+      state._humeWarned = true;
+      pushTicker('[休谟预警] 休谟低于 0.25，收容不稳加剧。', 'warn');
+    }
+  } else if (state.hume > 0.28 && state._humeWarned) {
+    state._humeWarned = false;
   }
   $('kclassBanner')?.classList.toggle('show', state.kclassLeft !== null && !state.gameOver);
   if (state.kclassLeft !== null && $('kclassCountdown')) {
@@ -3708,10 +3710,7 @@ function triggerCellBreach(cell, reason = '') {
   sound.playAlarm();
   pushFx({ type: 'shockwave', x: anom.x, y: anom.y, color: '#e5484d', maxRadius: 120, duration: 700 });
   pushTicker(`[收容越狱 · 罚金-₵${fine}] ${cell.id}（${ad.name}）突破收容！正在砸门冲向走廊！（${reason}）`, 'warn');
-  if (state.breaches.length >= SCP_ECONOMY.maxSimultaneousBreachesForNuke) {
-    triggerGameOver('nuke');
-    return;
-  }
+  // #42: mass breaches no longer trigger an O5 nuke wipe; the site fights on.
   updateHUD();
   scheduleSave();
 }
@@ -4732,7 +4731,7 @@ function resolveTimeCycle(manual = false) {
     } else {
       pushTicker(`[预算赤字 ${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS}] 运营支出超额导致休谟 ${deficitRes.humeDelta.toFixed(2)} 并引发收容波动！`, 'warn');
     }
-    if (deficitRes.gameOver) { triggerGameOver('terminated', 'deficit'); return true; }
+    // #42: budget deficit never terminates the run; it only strains the site.
     if (deficitRes.stabilityHit) {
       const v = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
       if (v) adjustCellStability(v, -1, '预算赤字安保降级');
@@ -4802,6 +4801,9 @@ function checkStaffWipe() {
 }
 
 function triggerGameOver(endingType = 'ck', reason = '') {
+  // #42: forced-failure endings (ck / nuke / terminated) are disabled — only voluntary
+  // evacuation closes a run. Everything else is ignored so no failure state ends the game.
+  if (endingType !== 'evacuated') return;
   if (state.gameOver) return;
   state.gameOver = true;
   state.speed = 0;
