@@ -1412,12 +1412,6 @@ function renderObjectivesPopover() {
       <div class="ledger-section-title"><span>当前主管难度（开启新局时选择）</span><strong>${preset.label} · ${preset.kicker}</strong></div>
       <div class="obj-check-row"><span>${preset.summary}</span><strong>${describeDifficultyModifiers(preset)}</strong></div>
     </div>
-    <div class="ledger-section">
-      <div class="ledger-section-title"><span>三种强制结案预警（避免踩线）</span><strong>风险监控</strong></div>
-      <div class="obj-check-row ${state.hume <= 0.35 ? 'is-warn' : ''}"><span>① 站点休谟归零（≤0.25 触发 20s 倒计时）</span><strong>${state.hume.toFixed(2)} Hm</strong></div>
-      <div class="obj-check-row ${state.breaches.length >= 2 ? 'is-warn' : ''}"><span>② 同时爆发 3 处收容突破（O5 核弹清洗）</span><strong>${state.breaches.length}/${SCP_ECONOMY.maxSimultaneousBreachesForNuke} 处</strong></div>
-      <div class="obj-check-row ${state.consecutiveDeficits >= 1 ? 'is-warn' : ''}"><span>③ 连续 ${MAX_CONSECUTIVE_DEFICITS} 班次预算赤字（O5 接管）</span><strong>${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS} 次</strong></div>
-    </div>
   `;
 }
 
