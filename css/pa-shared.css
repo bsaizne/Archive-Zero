@@ -1933,3 +1933,124 @@ body::before {
     justify-content: space-between;
   }
 }
+
+/* ===== Tech tree — dark holographic console (#techModal scoped) ===== */
+#techModal .tech-modal-box {
+  background-color: #0a1220;
+  background-image:
+    radial-gradient(120% 120% at 50% 0%, rgba(40,80,140,0.22) 0%, rgba(11,18,32,0) 60%),
+    linear-gradient(rgba(80,130,200,0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(80,130,200,0.07) 1px, transparent 1px);
+  background-size: auto, 34px 34px, 34px 34px;
+  border: 1px solid rgba(90,150,220,0.5);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 0 40px rgba(40,110,200,0.28), inset 0 0 60px rgba(20,50,100,0.25);
+  color: #cfe0f5;
+}
+#techModal.modal-backdrop { background: rgba(4, 8, 14, 0.86); }
+#techModal .close-x { color: #cfe0f5; background: rgba(10,18,32,0.8); border-color: rgba(90,150,220,0.5); }
+#techModal .dossier-tabs { border-color: rgba(90,150,220,0.35); }
+#techModal .dossier-tabs button { color: #9db8d8; }
+#techModal .dossier-tabs button.is-active { color: #eaf3ff; background: rgba(60,120,200,0.28); border-color: #4fa8ff; box-shadow: 0 0 10px rgba(70,150,230,0.4); }
+#techModal .codex-head div:first-child { color: #6fb6ff !important; }
+#techModal .codex-head h3 { color: #eaf3ff; }
+#techModal .codex-head p { color: #8ba6c6 !important; }
+#techModal .tech-insight-guide {
+  border: 1px dashed rgba(90,150,220,0.45);
+  background: rgba(40,90,160,0.14);
+  color: #a9c7ea;
+}
+#techModal .tech-resources-bar {
+  background: rgba(12,22,40,0.85);
+  border: 1px solid rgba(80,140,210,0.35);
+}
+#techModal .tech-res-pill { background: rgba(70,120,190,0.16); color: #cfe0f5; }
+
+/* lanes */
+#techModal .tech-lane {
+  background: linear-gradient(180deg, rgba(18,32,58,0.72), rgba(10,18,32,0.72));
+  border: 1px solid rgba(70,120,190,0.28);
+  border-left-width: 4px;
+  box-shadow: inset 0 0 24px rgba(30,70,130,0.18);
+}
+#techModal .tech-lane-head { border-bottom-color: rgba(90,150,220,0.28); }
+#techModal .tech-lane-title { color: #dbe9ff; text-shadow: 0 0 8px var(--lane-accent); }
+#techModal .tech-lane-sub { color: #7e97b8; }
+
+/* connectors — glowing rails */
+#techModal .tech-connector {
+  flex: 0 0 40px;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(90,150,220,0.15), rgba(90,150,220,0.45), rgba(90,150,220,0.15));
+  border-radius: 3px;
+}
+#techModal .tech-connector::after {
+  border-left-color: rgba(120,180,240,0.7);
+  filter: drop-shadow(0 0 4px rgba(90,150,220,0.8));
+}
+#techModal .tech-connector.is-passed {
+  height: 4px;
+  background: linear-gradient(90deg, #2f8f6a, #5fe0a8, #2f8f6a);
+  box-shadow: 0 0 10px rgba(80,220,160,0.85);
+}
+#techModal .tech-connector.is-passed::after { border-left-color: #7df0bd; }
+#techModal .tech-connector.is-blocked { opacity: 0.45; }
+
+/* nodes */
+#techModal .tech-node {
+  background: linear-gradient(180deg, rgba(20,34,58,0.95), rgba(12,20,36,0.95));
+  border: 1.6px solid rgba(90,150,220,0.35);
+  box-shadow: inset 0 0 18px rgba(40,90,160,0.18);
+  color: #cfe0f5;
+}
+#techModal .tech-node.is-unlocked {
+  background: linear-gradient(180deg, rgba(20,52,44,0.96), rgba(12,32,26,0.96));
+  border-color: #3fd39a;
+  box-shadow: 0 0 14px rgba(60,220,150,0.5), inset 0 0 20px rgba(40,160,110,0.25);
+}
+#techModal .tech-node.is-ready {
+  background: linear-gradient(180deg, rgba(48,40,16,0.96), rgba(30,24,10,0.96));
+  border-color: #e8c65a;
+  box-shadow: 0 0 16px rgba(240,200,90,0.55), inset 0 0 20px rgba(180,140,40,0.25);
+  animation: techReadyPulse 2.2s ease-in-out infinite;
+}
+#techModal .tech-node.is-locked { opacity: 0.7; }
+@keyframes techReadyPulse {
+  0%,100% { box-shadow: 0 0 10px rgba(240,200,90,0.35), inset 0 0 16px rgba(180,140,40,0.2); }
+  50% { box-shadow: 0 0 22px rgba(240,200,90,0.7), inset 0 0 24px rgba(180,140,40,0.35); }
+}
+#techModal .tech-node-code { background: rgba(80,140,210,0.2); color: #bfe0ff; }
+#techModal .tech-node-tier { background: rgba(80,140,210,0.14); color: #8fb4dc; }
+#techModal .tech-node-title { color: #eef5ff; }
+#techModal .tech-node-cost { color: #e3b866; }
+#techModal .tech-node-btn {
+  background: rgba(20,36,60,0.9);
+  border: 1px solid rgba(90,150,220,0.4);
+  color: #bcd6f2;
+}
+#techModal .tech-node-btn.ready {
+  background: linear-gradient(180deg, #f3d989, #c9a53e);
+  border-color: #f0d885FF;
+  color: #2a1d02;
+  box-shadow: 0 0 12px rgba(240,210,110,0.6);
+}
+#techModal .tech-node-btn.done { background: #2f8f6a; border-color: #56d9a3; color: #eafff5; }
+#techModal .tech-node-btn:disabled:not(.done) { background: rgba(30,44,66,0.8); color: #7089a6; border-color: rgba(80,120,170,0.3); }
+
+/* capstone */
+#techModal .tech-capstone-card {
+  background: linear-gradient(125deg, #171226, #241a3a);
+  border: 1.6px solid #d8b04a;
+  box-shadow: 0 0 22px rgba(216,176,74,0.4), inset 0 0 30px rgba(80,50,120,0.3);
+}
+
+
+/* Ensure dialogs always sit above on-map context pills (#techModal included). */
+.modal-backdrop { z-index: 80; }
+
+/* Tech node spacing polish */
+#techModal .tech-lane-track { gap: 0; min-height: 118px; align-items: stretch; }
+#techModal .tech-node { justify-content: flex-start; padding: 11px 12px; }
+#techModal .tech-node-title { font-size: 13px; line-height: 1.3; }
+#techModal .tech-node-btn { margin-top: auto; padding: 7px 8px; font-size: 11.5px; font-weight: 800; }
+#techModal .tech-connector { flex: 0 0 44px; }
+
