@@ -60,6 +60,9 @@ export function normalizeRunSnapshot(input, { width = 56, height = 36 } = {}) {
   if ('goiState' in snapshot && snapshot.goiState !== null && snapshot.goiState !== undefined) {
     assert(isObject(snapshot.goiState), 'Invalid goiState object');
   }
+  if ('difficulty' in snapshot && snapshot.difficulty !== null && snapshot.difficulty !== undefined) {
+    assert(typeof snapshot.difficulty === 'string', 'Invalid difficulty field');
+  }
   if ('deployment' in snapshot && snapshot.deployment !== null && snapshot.deployment !== undefined) {
     assert(isObject(snapshot.deployment), 'Invalid deployment object');
   }

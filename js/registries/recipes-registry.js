@@ -306,6 +306,68 @@ export function matchAndExecuteRecipe(verb, api, { mode = 'legacy' } = {}) {
   return false;
 }
 
+function isReactiveStudySample(card, mode = 'legacy') {
+  if (!card) return false;
+  if (card.kind === 'clue') return true;
+  if (card.protoId === 'amnestics') return true;
+  if (mode === 'legacy' && (card.kind === 'fear' || card.kind === 'protocol' || card.stackKey === 'dclass')) return true;
+  if (card.kind === 'anomaly') {
+    const ad = card.anomalyData || {};
+    if (ad.sprite === 'clockwork' || ad.sprite === 'stairwell' || ad.sprite === 'mimic' || ad.sprite === 'cabinet') return true;
+    if (ad.weather === 'embers' || ad.realm === 'fairytale') return true;
+  }
+  return false;
+}
+
+export function diagnoseStudyAttempt(slots = [], { mode = 'pa' } = {}) {
+  const cards = (Array.isArray(slots) ? slots : []).map((s) => s?.card).filter(Boolean);
+  if (cards.length === 0) {
+    return {
+      code: 'empty',
+      tone: 'info',
+      message: '请先选择至少 1 项样本再执行交叉研究。',
+    };
+  }
+  if (cards.length === 1 && cards[0].kind === 'anomaly') {
+    const ad = cards[0].anomalyData || {};
+    const obs = Math.max(0, Math.floor(Number(ad.observation || 0)));
+    if (obs < 3) {
+      return {
+        code: 'incomplete_observation',
+        tone: 'warn',
+        message: `该异常档案尚未完全解密（当前 ${obs}/3），样本特性不足以稳定提取；请继续派特工巡检揭开黑条。`,
+      };
+    }
+    if (ad.egoExtracted) {
+      return {
+        code: 'ego_already_extracted',
+        tone: 'info',
+        message: '该异常的专属 E.G.O 已提取完毕；如需探索交叉反应，请搭配样本 B。',
+      };
+    }
+  }
+  const hasReactive = cards.some((c) => isReactiveStudySample(c, mode));
+  if (cards.length === 1 && hasReactive) {
+    return {
+      code: 'needs_partner',
+      tone: 'info',
+      message: '样本 A 检测到微弱共振波段，似乎需要搭配另一项介质（异常 / 协议 / 密文）触发反应。',
+    };
+  }
+  if (cards.length === 2 && hasReactive) {
+    return {
+      code: 'partial_resonance',
+      tone: 'info',
+      message: '检测到单侧异常波段，但两项样本未能耦合；可尝试更换另一类介质组合。',
+    };
+  }
+  return {
+    code: 'no_resonance',
+    tone: 'info',
+    message: '当前样本组合未检测到可耦合的异常波段（未消耗任何样本或资源）。',
+  };
+}
+
 export function getRandomProtocol() {
   return PROTOCOLS[Math.floor(Math.random() * PROTOCOLS.length)];
 }

@@ -39,6 +39,27 @@ export function claimMaintenanceReward(record, cycle, baseGrant) {
   };
 }
 
+export const MAX_CONSECUTIVE_DEFICITS = 3;
+
+export function evaluateDeficitOutcome(consecutiveDeficits = 0, { hasActiveBreach = false } = {}) {
+  const count = Math.max(0, Math.floor(Number(consecutiveDeficits) || 0));
+  if (count === 0) {
+    return { stage: 'ok', gameOver: false, humeDelta: 0, stabilityHit: false };
+  }
+  if (count === 1) {
+    return { stage: 'warning', gameOver: false, humeDelta: -0.10, stabilityHit: true };
+  }
+  if (count === 2) {
+    return {
+      stage: hasActiveBreach ? 'gameover' : 'ultimatum',
+      gameOver: Boolean(hasActiveBreach),
+      humeDelta: -0.12,
+      stabilityHit: true,
+    };
+  }
+  return { stage: 'gameover', gameOver: true, humeDelta: -0.14, stabilityHit: false };
+}
+
 export function getCycleSettlementGuard({
   cycle = 1,
   lastSettledCycle = 0,

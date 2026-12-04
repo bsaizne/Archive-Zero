@@ -174,3 +174,19 @@ test('Staff zero-SAN outcome clears active raider pursuit orders', () => {
   assert.equal(res.staff.targetRaiderId, null);
   assert.deepEqual(res.staff.path, []);
 });
+
+test('standard whisper observe and paper publish decisions schedule traceable follow-up events', () => {
+  let goi = createInitialGoiState();
+  goi = recordGoiDecision(goi, 'anomaly_whisper', 'observe', 2);
+  assert.equal(popDueGoiFollowup(goi, 3).followup, null);
+  const whisperDue = popDueGoiFollowup(goi, 4);
+  assert.equal(whisperDue.followup?.defId, 'whisper_echo');
+
+  const paperGoi = recordGoiDecision(whisperDue.goiState, 'research_breakthrough', 'publish', 4);
+  const paperDue = popDueGoiFollowup(paperGoi, 6);
+  assert.equal(paperDue.followup?.defId, 'paper_repercussion');
+
+  const exposed = recordGoiDecision(paperDue.goiState, 'paper_repercussion', 'open_symposium', 6);
+  const raidDue = popDueGoiFollowup(exposed, 7);
+  assert.equal(raidDue.followup?.defId, 'ci_entrance_raid');
+});

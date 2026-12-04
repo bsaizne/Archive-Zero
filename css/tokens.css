@@ -22,9 +22,35 @@
   --nav-bg: #221a2d;
   --nav-border: rgba(231, 201, 139, 0.25);
 
-  /* Typography */
-  --sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* Chrome palette (Prison-Architect language) */
+  --chrome: rgba(16, 18, 20, 0.88);
+  --chrome-solid: #141618;
+  --chrome-btn: #2a2d31;
+  --chrome-btn-hover: #3a3e44;
+  --chrome-ink: #f3f2ee;
+  --chrome-mute: #a9aba6;
+  --chrome-line: rgba(255, 255, 255, 0.09);
+  --ok: #74d68d;
+  --warn: #f08c28;
+  --danger: #e5483c;
+  --amber: #f2c744;
+  --bp: #2c5c9c;
+  --bp-edge: #16345c;
+  --bp-line: rgba(255, 255, 255, 0.22);
+  --bp-red: #a8322b;
+  --bp-red-edge: #5c1612;
+
+  /* Catalog card stock (tips) */
+  --card: #f4eedd;
+  --card-ink: #262320;
+  --card-edge: #a89c80;
+  --card-rule: #b23a2e;
+  --card-hole: #d9d1bd;
+
+  /* Typography: system-only stacks, no bundled font files */
+  --sans: "Segoe UI", "Noto Sans SC", "DengXian", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: Consolas, "Cascadia Code", "DengXian", "Noto Sans SC", SimHei, "Microsoft YaHei", monospace;
+  --card-font: "Courier New", Consolas, "DengXian", "Noto Sans SC", SimHei, "Microsoft YaHei", monospace;
 
   /* Easing */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

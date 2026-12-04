@@ -1,9 +1,9 @@
 /* ARCHIVE ZERO v0.15.1 — SITE-09 ARCHITECT (Prison Architect × SCP Foundation)
    Full-Viewport 2D Top-Down Canvas Simulation | A* Pathfinding | Power Grid | Lockdown | Foil Packs | 13-Node Tech Tree */
 
-import { INITIAL_ANOMALIES, WEATHERS, PROTOCOLS } from './data.js';
+import { INITIAL_ANOMALIES, PROTOCOLS } from './data.js';
 import { ALL_ANOMALIES } from './registries/packs-registry.js';
-import { matchAndExecuteRecipe, getTotalRecipeCount, getRecipeDiscoveryIds, getRandomProtocol } from './registries/recipes-registry.js';
+import { matchAndExecuteRecipe, getTotalRecipeCount, getRecipeDiscoveryIds, getRandomProtocol, diagnoseStudyAttempt, RECIPE_REGISTRY } from './registries/recipes-registry.js';
 import {
   DOMAIN_META,
   TECH_BRANCHES,
@@ -15,8 +15,10 @@ import {
 } from './registries/tech-tree-registry.js';
 import {
   SCP_ECONOMY,
+  STAFF_CYCLE_SALARIES,
   getAnomalyDomain,
-  computeSiteUpkeep,
+  computeSiteUpkeepBreakdown,
+  computeCellStipendBreakdown,
 } from './registries/facility-registry.js';
 import { getEventDef, rollEventDef } from './registries/events-registry.js';
 import {
@@ -91,6 +93,7 @@ import {
   getCellDoors,
   isDoorBlocking,
   findPath,
+  findBlockingLockedDoors,
   tryZoneContainmentCell,
   tryZoneFunctionalRoom,
 } from './pa-world.js';
@@ -116,17 +119,55 @@ import { renderStyledDiorama } from './pixel-art.js';
 import { sigil } from './sigils.js';
 import { createFullCardElement } from './card.js';
 import { sound } from './audio.js';
-import { spendInsights, getCycleSettlementGuard, claimMaintenanceReward } from './economy-transactions.js';
+import {
+  spendInsights,
+  getCycleSettlementGuard,
+  claimMaintenanceReward,
+  evaluateDeficitOutcome,
+  MAX_CONSECUTIVE_DEFICITS,
+} from './economy-transactions.js';
 import { normalizeRunSnapshot, normalizeMetaSnapshot } from './save-game.js';
+import {
+  DEFAULT_DIFFICULTY_ID,
+  applyDifficultyFunds,
+  applyDifficultyPressure,
+  applyDifficultySanDrain,
+  applyDifficultyStipend,
+  applyDifficultyUpkeep,
+  describeDifficultyModifiers,
+  getDifficultyPreset,
+  listDifficultyPresets,
+  normalizeDifficultyId,
+  resolveRaidDifficulty,
+} from './difficulty-registry.js';
+import {
+  MAX_IMPORT_CHARS,
+  buildExportText,
+  deleteSlot,
+  listSlots,
+  normalizeSlotId,
+  parseSaveText,
+  readSlot,
+  suggestExportFilename,
+  summarizeRunSnapshot,
+  writeSlot,
+} from './save-slots.js';
 import { advanceFixedSteps, probabilityForRate } from './simulation-clock.js';
 import { isContainmentOperationalCached } from './topology-cache.js';
-import { applyStaffSanDamage } from './staff-rules.js';
+import {
+  STAFF_BASE_HP,
+  ensureStaffVitals,
+  computeStaffMorale,
+  applyStaffPhysicalDamage,
+  applyStaffSanDamage,
+} from './staff-rules.js';
 
 const $ = (id) => document.getElementById(id);
-const WEATHER_ORDER = ['clear', 'dusk', 'rain', 'aurora', 'embers'];
+const APP_VERSION = 'v0.21.0';
 const META_KEY = 'archive_zero_pa_meta_v1';
 const LEGACY_META_KEY = 'archive_zero_meta_v3';
 const PA_SAVE_KEY = 'archive_zero_pa_v9';
+const SETTINGS_KEY = 'archive_zero_pa_settings_v1';
 
 export const eventBus = {
   listeners: {},
@@ -155,10 +196,29 @@ function saveMeta() {
   try { localStorage.setItem(META_KEY, JSON.stringify(state.meta)); } catch {}
 }
 
+/* Phase C: run difficulty is a persisted setting that each run snapshot also carries. */
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return { difficulty: normalizeDifficultyId(parsed.difficulty) };
+    }
+  } catch {}
+  return { difficulty: DEFAULT_DIFFICULTY_ID };
+}
+
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty: normalizeDifficultyId(state.difficulty) })); } catch {}
+}
+
+const initialSettings = loadSettings();
+
 function createInitialStaff() {
   return [
     {
       id: 'st-lin', name: '特工 · 林恪', kind: 'agent', tier: 'TETH',
+      hp: STAFF_BASE_HP.agent, maxHp: STAFF_BASE_HP.agent,
       san: 100, maxSan: 100, equippedEgo: null,
       x: 24.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
@@ -166,6 +226,7 @@ function createInitialStaff() {
     },
     {
       id: 'st-eng-1', name: '工程师 · 韩榫', kind: 'engineer', tier: 'TETH',
+      hp: STAFF_BASE_HP.engineer, maxHp: STAFF_BASE_HP.engineer,
       san: 100, maxSan: 100, equippedEgo: null,
       x: 31.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
@@ -173,6 +234,7 @@ function createInitialStaff() {
     },
     {
       id: 'st-d1', name: 'D 级人员 #1', kind: 'dclass', tier: 'ZAYIN',
+      hp: STAFF_BASE_HP.dclass, maxHp: STAFF_BASE_HP.dclass,
       san: 60, maxSan: 60, equippedEgo: null,
       x: 26.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
@@ -180,6 +242,7 @@ function createInitialStaff() {
     },
     {
       id: 'st-d2', name: 'D 级人员 #2', kind: 'dclass', tier: 'ZAYIN',
+      hp: STAFF_BASE_HP.dclass, maxHp: STAFF_BASE_HP.dclass,
       san: 60, maxSan: 60, equippedEgo: null,
       x: 29.5, y: 5.5, angle: 0, state: 'idle', path: [],
       targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null,
@@ -190,6 +253,7 @@ function createInitialStaff() {
 
 const state = {
   artStyle: 'styleA',
+  difficulty: initialSettings.difficulty,
   meta: loadMeta(),
   world: createInitialSiteWorld(INITIAL_ANOMALIES[0]),
   staff: createInitialStaff(),
@@ -234,7 +298,7 @@ const state = {
   goiState: createInitialGoiState(),
   requestEventCycle: 0,
   eventDeskOpen: false,
-  funds: SCP_ECONOMY.initialFunds,
+  funds: applyDifficultyFunds(SCP_ECONOMY.initialFunds, initialSettings.difficulty),
   insights: { reality: 0, memetic: 0, antimeme: 0, entity: 0 },
   unlockedTechs: new Set(),
   warningLockedThisCycle: new Set(),
@@ -260,7 +324,15 @@ const state = {
   pendingMandatoryChoice: false,
   shelfStock: {},
   codexResetArmed: false,
-  newRunArmed: false,
+  saveArmed: null,
+  newRunDifficultyId: DEFAULT_DIFFICULTY_ID,
+  newRunSource: 'codex',
+  briefingDismissed: false,
+  ledgerOpen: false,
+  objectivesOpen: false,
+  arrivalNotice: null,
+  combatBlockInfo: null,
+  airlockPulseCd: 0,
   lastSavedAt: null,
   tickers: [],
 };
@@ -269,6 +341,21 @@ let inspectorDioramaCanvas = null;
 
 function getCurrentTechMods() {
   return getTechModifiers(state.unlockedTechs);
+}
+
+function getRunDifficulty() {
+  return getDifficultyPreset(state.difficulty);
+}
+
+/* Slot labels, versions and import errors are attacker-controlled text; never inject them raw. */
+function escapeSaveText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
 }
 
 function getLivingStaff() {
@@ -362,24 +449,81 @@ function isCellCloakedAntimeme(cell) {
 }
 
 function computeCellStipend(cell) {
-  if (!cell?.anomaly) return 0;
-  const ad = cell.anomaly.anomalyData;
-  if (ad.breached || isCellCloakedAntimeme(cell) || !isContainmentCellOperational(state.world, cell)) return 0;
-  const base = SCP_ECONOMY.tierCycleStipend[ad.tier] || 40;
-  const lvMult = 1 + ((cell.anomaly.level || 1) - 1) * 0.3;
-  return Math.round(base * lvMult);
+  const base = computeCellStipendBreakdown(cell, {
+    operational: isContainmentCellOperational(state.world, cell),
+    cloaked: isCellCloakedAntimeme(cell),
+  }).total;
+  return applyDifficultyStipend(base, state.difficulty);
 }
 
 function computeExpectedNet() {
   const occ = getOccupiedCells();
-  const stipend = occ.reduce((sum, c) => sum + computeCellStipend(c), 0);
-  const upkeep = computeSiteUpkeep({
-    cycle: state.cycle,
-    anomalyCount: Math.max(1, occ.length),
-    staffCount: Math.max(1, getLivingStaff().length),
+  const cellItems = occ.map((cell) => {
+    const breakdown = computeCellStipendBreakdown(cell, {
+      operational: isContainmentCellOperational(state.world, cell),
+      cloaked: isCellCloakedAntimeme(cell),
+    });
+    return { cell, breakdown };
+  });
+  const baseStipend = applyDifficultyStipend(cellItems.reduce((sum, item) => sum + item.breakdown.total, 0), state.difficulty);
+  const cleanSite = state.breaches.length === 0
+    && state.raiders.length === 0
+    && !state.world.powerSummary?.overloaded
+    && occ.length > 0
+    && occ.every((c) => !c.anomaly.anomalyData.breached && isContainmentCellOperational(state.world, c));
+  const cleanSiteBonus = cleanSite ? Math.round(baseStipend * 0.15) : 0;
+  const stipend = baseStipend + cleanSiteBonus;
+  const generatorCount = state.world.objects.filter((o) => o.type === 'generator' && !o.damaged).length;
+  const upkeepBreakdown = computeSiteUpkeepBreakdown({
+    staff: state.staff,
+    powerSummary: state.world.powerSummary || { totalLoad: 0, totalCapacity: 0, overloaded: false },
+    occupiedCount: occ.length,
+    generatorCount,
     techMods: getCurrentTechMods(),
   });
-  return { stipend, upkeep, net: stipend - upkeep };
+  const upkeep = applyDifficultyUpkeep(upkeepBreakdown.total, state.difficulty);
+  const mannedLabCount = getMannedResearchRooms(state.world, state.staff).length;
+  return {
+    cellItems,
+    baseStipend,
+    cleanSite,
+    cleanSiteBonus,
+    stipend,
+    upkeepBreakdown,
+    upkeep,
+    net: stipend - upkeep,
+    mannedLabCount,
+    difficulty: getRunDifficulty(),
+  };
+}
+
+function focusCameraOnTile(tx, ty) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  state.camera.scale = Math.max(0.85, Math.min(1.4, state.camera.scale));
+  state.camera.x = Math.round(vw / 2 - tx * TILE_SIZE * state.camera.scale);
+  state.camera.y = Math.round(vh / 2 - ty * TILE_SIZE * state.camera.scale);
+}
+
+function dismissStaffByRole(role) {
+  if (getLivingStaff().length <= 1) {
+    pushTicker('站点至少需保留 1 名在编人员，无法继续缩编。', 'warn');
+    return;
+  }
+  const candidates = getLivingStaff().filter((s) => s.kind === role);
+  if (!candidates.length) {
+    pushTicker('当前没有该岗位的可遣散人员。', 'info');
+    return;
+  }
+  // Prefer idle or non-combat staff so active responders aren't dropped abruptly
+  const target = candidates.find((s) => s.state === 'idle' && !s.targetBreachId && !s.targetRaiderId) || candidates[candidates.length - 1];
+  releaseStaffConstructionJob(target);
+  state.staff = state.staff.filter((s) => s.id !== target.id);
+  if (state.selectedStaffId === target.id) state.selectedStaffId = null;
+  sound.playStamp();
+  pushTicker(`[编制缩减] 已遣散 ${target.name}（下班次起节省薪资 ₵${STAFF_CYCLE_SALARIES[role] || 4}）。`, 'info');
+  updateHUD();
+  scheduleSave();
 }
 
 function getCurrentClearance() {
@@ -448,8 +592,9 @@ function zoomCamera(factor, cx = window.innerWidth / 2, cy = window.innerHeight 
 function renderTickersDOM() {
   const el = $('deskTicker');
   if (!el) return;
+  const kindLabel = { info: '通报', warn: '警报', good: '进展' };
   el.innerHTML = state.tickers
-    .map((t) => `<div class="ticker-item ${t.type}" data-tk-id="${t.id}" title="点击关闭">${t.text}</div>`)
+    .map((t) => `<div class="card-paper ticker-item ${t.type}" data-tk-id="${t.id}" title="点击关闭"><div class="card-head"><span class="call">T-${String(t.seq || 0).padStart(4, '0')}</span><span class="kind">${kindLabel[t.type] || '通报'}</span></div><div class="card-body">${t.text}</div></div>`)
     .join('');
   el.querySelectorAll('.ticker-item').forEach((n) => {
     n.addEventListener('click', (e) => {
@@ -467,10 +612,12 @@ function dismissTicker(id) {
   renderTickersDOM();
 }
 
+let tickerSeq = 0;
 function pushTicker(text, type = 'info') {
   const id = uid('tk');
   const dur = type === 'warn' ? 7600 : 5000;
-  const item = { id, text, type, _timer: null };
+  tickerSeq += 1;
+  const item = { id, seq: tickerSeq, text, type, _timer: null };
   item._timer = setTimeout(() => {
     const dom = document.querySelector(`.ticker-item[data-tk-id="${id}"]`);
     if (dom) {
@@ -494,68 +641,78 @@ function clearSave() {
   try { localStorage.removeItem(PA_SAVE_KEY); } catch {}
 }
 
+function buildRunSnapshot() {
+  const snap = {
+    version: 9,
+    savedAt: Date.now(),
+    difficulty: state.difficulty,
+    cycle: state.cycle,
+    cycleElapsed: state.cycleElapsed,
+    lastSettledCycle: state.lastSettledCycle,
+    simulationTime: state.simulationTime,
+    funds: state.funds,
+    hume: state.hume,
+    kclassLeft: state.kclassLeft,
+    insights: state.insights,
+    unlockedTechs: Array.from(state.unlockedTechs),
+    warningLockedThisCycle: Array.from(state.warningLockedThisCycle),
+    consecutiveDeficits: state.consecutiveDeficits,
+    briefingDismissed: state.briefingDismissed,
+    victoryShown: state.victoryShown,
+    endlessMode: state.endlessMode,
+    recruitCounter: state.recruitCounter,
+    dclassCounter: state.dclassCounter,
+    breachesSuppressedThisRun: state.breachesSuppressedThisRun,
+    shelfStock: state.shelfStock,
+    inventory: state.inventory,
+    staff: state.staff.map((s) => ({ ...s, path: [] })),
+    constructionJobs: state.constructionJobs,
+    constructionSeq: state.constructionSeq,
+    breaches: state.breaches.map((b) => ({ ...b, path: [] })),
+    raiders: state.raiders.map((r) => ({ ...r, path: [] })),
+    pendingAnomaly: state.pendingAnomaly,
+    transfer: state.transfer ? { ...state.transfer, path: [] } : null,
+    deferredAnomaly: state.deferredAnomaly,
+    activeEvent: state.activeEvent,
+    eventQueue: state.eventQueue,
+    eventLog: state.eventLog,
+    recentEventIds: state.recentEventIds,
+    timedEvents: state.timedEvents,
+    goiState: state.goiState,
+    deployment: state.deployment,
+    grants: state.grants,
+    intakeCycle: state.intakeCycle,
+    requestEventCycle: state.requestEventCycle,
+    patrolDraft: state.patrolDraft,
+    world: {
+      width: state.world.width,
+      height: state.world.height,
+      tiles: state.world.tiles.map((row) => Array.from(row)),
+      cables: state.world.cables.map((row) => Array.from(row)),
+      doors: state.world.doors,
+      cells: state.world.cells,
+      rooms: state.world.rooms || [],
+      objects: state.world.objects,
+      lockdown: state.world.lockdown,
+    },
+  };
+  return snap;
+}
+
+/* Staged loads and confirmed new runs reload the page; live autosave writes must not overwrite them. */
+let suppressAutoSave = false;
+
 function saveRunNow() {
-  if (state.gameOver) return;
+  if (state.gameOver || suppressAutoSave) return;
   try {
-    const snap = {
-      version: 9,
-      savedAt: Date.now(),
-      cycle: state.cycle,
-      cycleElapsed: state.cycleElapsed,
-      lastSettledCycle: state.lastSettledCycle,
-      simulationTime: state.simulationTime,
-      funds: state.funds,
-      hume: state.hume,
-      kclassLeft: state.kclassLeft,
-      insights: state.insights,
-      unlockedTechs: Array.from(state.unlockedTechs),
-      warningLockedThisCycle: Array.from(state.warningLockedThisCycle),
-      consecutiveDeficits: state.consecutiveDeficits,
-      victoryShown: state.victoryShown,
-      endlessMode: state.endlessMode,
-      recruitCounter: state.recruitCounter,
-      dclassCounter: state.dclassCounter,
-      breachesSuppressedThisRun: state.breachesSuppressedThisRun,
-      shelfStock: state.shelfStock,
-      inventory: state.inventory,
-      staff: state.staff.map((s) => ({ ...s, path: [] })),
-      constructionJobs: state.constructionJobs,
-      constructionSeq: state.constructionSeq,
-      breaches: state.breaches.map((b) => ({ ...b, path: [] })),
-      raiders: state.raiders.map((r) => ({ ...r, path: [] })),
-      pendingAnomaly: state.pendingAnomaly,
-      transfer: state.transfer ? { ...state.transfer, path: [] } : null,
-      deferredAnomaly: state.deferredAnomaly,
-      activeEvent: state.activeEvent,
-      eventQueue: state.eventQueue,
-      eventLog: state.eventLog,
-      recentEventIds: state.recentEventIds,
-      timedEvents: state.timedEvents,
-      goiState: state.goiState,
-      deployment: state.deployment,
-      grants: state.grants,
-      intakeCycle: state.intakeCycle,
-      requestEventCycle: state.requestEventCycle,
-      patrolDraft: state.patrolDraft,
-      world: {
-        width: state.world.width,
-        height: state.world.height,
-        tiles: state.world.tiles.map((row) => Array.from(row)),
-        cables: state.world.cables.map((row) => Array.from(row)),
-        doors: state.world.doors,
-        cells: state.world.cells,
-        rooms: state.world.rooms || [],
-        objects: state.world.objects,
-        lockdown: state.world.lockdown,
-      },
-    };
+    const snap = buildRunSnapshot();
     localStorage.setItem(PA_SAVE_KEY, JSON.stringify(snap));
     state.lastSavedAt = snap.savedAt;
   } catch {}
 }
 
 function scheduleSave() {
-  if (state.gameOver) return;
+  if (state.gameOver || suppressAutoSave) return;
   if (saveDebounce) clearTimeout(saveDebounce);
   saveDebounce = setTimeout(() => { saveDebounce = null; saveRunNow(); }, 300);
 }
@@ -566,13 +723,15 @@ function tryRestoreSave() {
     raw = localStorage.getItem(PA_SAVE_KEY);
     if (!raw) return false;
     const s = normalizeRunSnapshot(JSON.parse(raw), { width: GRID_W, height: GRID_H });
+    const restoredDifficulty = normalizeDifficultyId(s.difficulty);
     const restored = {
+      difficulty: restoredDifficulty,
       cycle: Number(s.cycle || 1),
       cycleElapsed: Number(s.cycleElapsed || 0),
       lastSettledCycle: Number(s.lastSettledCycle ?? Math.max(0, Number(s.cycle || 1) - 1)),
       simulationTime: Math.max(0, Number(s.simulationTime || 0)),
       saveAccum: 0,
-      funds: Number(s.funds ?? SCP_ECONOMY.initialFunds),
+      funds: Number(s.funds ?? applyDifficultyFunds(SCP_ECONOMY.initialFunds, restoredDifficulty)),
       hume: Number(s.hume ?? 0.96),
       kclassLeft: typeof s.kclassLeft === 'number' ? s.kclassLeft : null,
       insights: {
@@ -584,6 +743,7 @@ function tryRestoreSave() {
       unlockedTechs: new Set(Array.isArray(s.unlockedTechs) ? s.unlockedTechs : []),
       warningLockedThisCycle: new Set(Array.isArray(s.warningLockedThisCycle) ? s.warningLockedThisCycle : []),
       consecutiveDeficits: Number(s.consecutiveDeficits || 0),
+      briefingDismissed: 'briefingDismissed' in s ? Boolean(s.briefingDismissed) : Number(s.cycle || 1) >= 2,
       victoryShown: Boolean(s.victoryShown),
       endlessMode: Boolean(s.endlessMode),
       recruitCounter: Number(s.recruitCounter || 0),
@@ -638,7 +798,7 @@ function tryRestoreSave() {
       lockdown: Boolean(s.world.lockdown),
     };
     recomputePowerGrid(world);
-    const staff = s.staff;
+    const staff = s.staff.map((member) => ensureStaffVitals(member));
     const constructionJobs = (Array.isArray(s.constructionJobs) ? s.constructionJobs : [])
       .filter((job) => job && getConstructionSpec(job.tool) && inBounds(Number(job.tx), Number(job.ty)))
       .map((job, index) => ({
@@ -724,25 +884,27 @@ function recordDiscovery(recipeKey, label) {
 
 function updateHUD() {
   if ($('fundsVal')) $('fundsVal').textContent = `₵${state.funds}`;
-  const { stipend, upkeep, net } = computeExpectedNet();
-  const netEl = $('netFlowVal');
-  if (netEl) {
-    netEl.textContent = `+${stipend}/-${upkeep}`;
-    netEl.style.color = net < 0 ? 'var(--stamp-red)' : '#215b46';
-  }
+  const { stipend, upkeep } = computeExpectedNet();
+  if ($('netInVal')) $('netInVal').textContent = `+${stipend}`;
+  if ($('netOutVal')) $('netOutVal').textContent = `-${upkeep}`;
   if ($('insightSummary')) {
     const i = state.insights;
     $('insightSummary').textContent = `${i.reality}·${i.memetic}·${i.antimeme}·${i.entity}`;
   }
-  if ($('techCountBadge')) $('techCountBadge').textContent = `${state.unlockedTechs.size}/${TECH_NODES.length}`;
-  if ($('codexCount')) $('codexCount').textContent = `${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}`;
+  if ($('techCountBadge')) $('techCountBadge').textContent = String(state.unlockedTechs.size);
+  if ($('btnOpenTech')) $('btnOpenTech').title = `科技树 ${state.unlockedTechs.size}/${TECH_NODES.length}`;
+  if ($('codexCount')) $('codexCount').textContent = String(state.meta.discoveredAnomalies.length);
+  if ($('btnOpenCodex')) $('btnOpenCodex').title = `档案馆 ${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}`;
   if ($('cycleNum')) $('cycleNum').textContent = String(state.cycle).padStart(2, '0');
 
   const pwr = state.world.powerSummary || { totalLoad: 0, totalCapacity: 0, overloaded: false };
   const pwrEl = $('powerLoadVal');
   if (pwrEl) {
+    const nearLimit = !pwr.overloaded && pwr.totalCapacity > 0 && pwr.totalLoad / pwr.totalCapacity >= 0.85;
     pwrEl.textContent = pwr.overloaded ? `${pwr.totalLoad}/${pwr.totalCapacity} 过载` : `${pwr.totalLoad}/${pwr.totalCapacity}`;
-    pwrEl.style.color = pwr.overloaded ? 'var(--stamp-red)' : (pwr.totalCapacity > 0 && pwr.totalLoad / pwr.totalCapacity >= 0.85 ? '#a36818' : '#215b46');
+    pwrEl.classList.toggle('bad', pwr.overloaded);
+    pwrEl.classList.toggle('warn', nearLimit);
+    pwrEl.classList.toggle('ok', !pwr.overloaded && !nearLimit);
   }
   const danger = computeSiteDangerLevel({
     world: state.world,
@@ -754,12 +916,25 @@ function updateHUD() {
   });
   const dangerEl = $('dangerVal');
   if (dangerEl) {
-    dangerEl.textContent = `${danger.label} ${danger.score}`;
-    dangerEl.style.color = danger.level === 'critical' ? 'var(--stamp-red)' : danger.level === 'high' ? '#b85020' : danger.level === 'guarded' ? '#a36818' : '#215b46';
+    dangerEl.textContent = danger.label;
+    dangerEl.classList.toggle('bad', danger.level === 'critical' || danger.level === 'high');
+    dangerEl.classList.toggle('warn', danger.level === 'guarded');
     dangerEl.parentElement?.setAttribute('title', danger.reasons.length ? `风险来源：${danger.reasons.join('、')}` : '全站运行平稳');
+  }
+  const segs = $('dangerSegs');
+  if (segs) {
+    const lit = Math.max(1, Math.min(12, Math.round(danger.score / 100 * 12)));
+    const hot = danger.level === 'critical' || danger.level === 'high';
+    [...segs.children].forEach((seg, index) => { seg.className = index < lit ? (hot ? 'on' : 'w') : ''; });
   }
 
   const clearance = getCurrentClearance();
+  if ($('clearanceVal')) $('clearanceVal').textContent = String(clearance);
+  if ($('btnOpenObjectives')) $('btnOpenObjectives').title = `目标 · O5 评级 Lv.${clearance}`;
+  $('btnOpenObjectives')?.classList.toggle('is-deficit', state.consecutiveDeficits > 0);
+  $('btnOpenObjectives')?.classList.toggle('is-open', state.objectivesOpen);
+  $('btnOpenLedger')?.classList.toggle('is-open', state.ledgerOpen);
+
   const anyReady = TECH_NODES.some((n) => canUnlockTech(n.id, { funds: state.funds, insights: state.insights, unlockedTechs: state.unlockedTechs, clearance }).ok);
   $('btnOpenTech')?.classList.toggle('gold', anyReady);
 
@@ -769,7 +944,7 @@ function updateHUD() {
   const ldBtn = $('btnLockdown');
   if (ldBtn) {
     ldBtn.classList.toggle('is-active', state.world.lockdown);
-    ldBtn.innerHTML = `${sigil(state.world.lockdown ? 'lock' : 'bulkhead')} ${state.world.lockdown ? '解除封锁' : '紧急封锁'}`;
+    ldBtn.innerHTML = '<span class="bp-ico">' + sigil(state.world.lockdown ? 'unlock' : 'lock') + '</span><span class="bp-label">' + (state.world.lockdown ? '解除封锁' : '紧急封锁') + '</span>';
   }
 
   updateCycleBarDOM();
@@ -777,6 +952,282 @@ function updateHUD() {
   renderContextPill();
   renderSubbar();
   renderEventDesk();
+  renderLedgerPopover();
+  renderObjectivesPopover();
+  renderBriefingBanner();
+  renderStaffCardPopover();
+}
+
+function renderLedgerPopover() {
+  const el = $('ledgerPopover');
+  if (!el) return;
+  el.hidden = !state.ledgerOpen;
+  if (!state.ledgerOpen) return;
+  const info = computeExpectedNet();
+  const ub = info.upkeepBreakdown;
+  const roleLabels = { agent: '站点特工', engineer: '工程师', mtf: 'MTF 九尾狐', dclass: 'D 级人员' };
+  const cellRows = info.cellItems.length
+    ? info.cellItems.map(({ cell, breakdown }) => {
+      const ad = cell.anomaly.anomalyData;
+      const note = breakdown.inactiveReason
+        ? (breakdown.inactiveReason === 'breached' ? '突破停发' : breakdown.inactiveReason === 'cloaked' ? '隐身遗忘' : '门禁/通道失效')
+        : `解密×${breakdown.decryptMult.toFixed(2)} · 稳度×${breakdown.stabilityMult.toFixed(2)}`;
+      return `<div class="ledger-row"><span>${cell.id} · ${ad.name} <small>(${note})</small></span><strong style="color:${breakdown.total > 0 ? '#215b46' : 'var(--stamp-red)'};">+₵${breakdown.total}</strong></div>`;
+    }).join('')
+    : '<div class="ledger-row"><span>暂无在押收容室</span><strong>+₵0</strong></div>';
+  const staffRows = Object.entries(ub.staffByRole)
+    .filter(([, v]) => v.count > 0)
+    .map(([role, v]) => {
+      const canCut = getLivingStaff().length > 1;
+      return `<div class="ledger-row"><span>${roleLabels[role] || role} ×${v.count} <small>(₵${STAFF_CYCLE_SALARIES[role]}/人)</small></span><span style="display:inline-flex;align-items:center;gap:6px;"><strong style="color:var(--stamp-red);">-₵${v.cost}</strong><button class="ledger-dismiss-btn" type="button" data-dismiss-role="${role}" ${canCut ? '' : 'disabled'}>缩编-1</button></span></div>`;
+    }).join('');
+
+  el.innerHTML = `
+    <div class="popover-head">
+      <div><div class="popover-kicker">SITE-09 LEDGER // 实时财务账本</div><h3>班次核拨与运营成本明细</h3></div>
+      <button class="popover-close" id="btnCloseLedger" type="button" aria-label="关闭账本">×</button>
+    </div>
+    <div class="ledger-section">
+      <div class="ledger-section-title"><span>收容实绩核拨（随解密与稳度提升）</span><strong>+₵${info.stipend}</strong></div>
+      ${cellRows}
+      <div class="ledger-row"><span>全站零事故合规奖（+15%）<small>${info.cleanSite ? '已达标' : '有突破/入侵/过载或无在押'}</small></span><strong style="color:${info.cleanSiteBonus > 0 ? '#215b46' : 'var(--muted)'};">+₵${info.cleanSiteBonus}</strong></div>
+      <div class="ledger-row"><span>研究分析室实时简报 <small>(坐岗 ${info.mannedLabCount} 间 · 每18s入账+₵25)</small></span><strong style="color:#2b5db2;">${info.mannedLabCount > 0 ? '活跃产出' : '未坐岗'}</strong></div>
+    </div>
+    <div class="ledger-section">
+      <div class="ledger-section-title"><span>站点实体维护支出（无时间税）</span><strong>-₵${info.upkeep}</strong></div>
+      ${staffRows || '<div class="ledger-row"><span>无在编人员</span><strong>₵0</strong></div>'}
+      <div class="ledger-row"><span>基础站务 (${ub.baseOverhead}) + 收容耗材 (${ub.cellSupplies})</span><strong>-₵${ub.baseOverhead + ub.cellSupplies}</strong></div>
+      <div class="ledger-row"><span>电网运行电费 <small>(负荷 ${ub.powerLoad} × 0.08 + 发电机燃料 ${ub.generatorFuel})</small></span><strong>-₵${ub.powerMaintenance + ub.generatorFuel}</strong></div>
+      ${ub.discountSaved > 0 ? `<div class="ledger-row"><span>F2 深度休养舱减免（-15%）</span><strong style="color:#215b46;">省 ₵${ub.discountSaved}</strong></div>` : ''}
+    </div>
+    <div class="ledger-summary-bar">
+      <span>预计班次净结余（当前赤字 ${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS}）</span>
+      <strong style="color:${info.net >= 0 ? '#215b46' : 'var(--stamp-red)'};">${info.net >= 0 ? `+₵${info.net}` : `-₵${Math.abs(info.net)}`}</strong>
+    </div>
+  `;
+}
+
+function renderObjectivesPopover() {
+  const el = $('objectivesPopover');
+  if (!el) return;
+  el.hidden = !state.objectivesOpen;
+  if (!state.objectivesOpen) return;
+  const preset = getRunDifficulty();
+  const clearance = getCurrentClearance();
+  const occ = getOccupiedCells();
+  const decCount = occ.reduce((sum, c) => sum + (c.anomaly.anomalyData.rules?.filter((r) => r.revealed).length || 0), 0);
+  const t2Done = ['R2', 'M2', 'C2', 'F2'].filter((id) => state.unlockedTechs.has(id));
+  const insightTotal = state.insights.reality + state.insights.memetic + state.insights.antimeme + state.insights.entity;
+  const z0Done = state.unlockedTechs.has('Z0');
+  const labOperational = (state.world.rooms || []).some((r) => r.type === 'research' && evaluateRoomStatus(state.world, r, state.staff).operational);
+  const stages = [
+    { label: '1. 派特工巡检 B1-01 解密黑条（获洞察 + 拨款）', done: decCount >= 1 },
+    { label: '2. 点亮任意 T1 科技节点并扩建第 2 间收容室', done: state.unlockedTechs.size >= 1 && occ.length >= 2 },
+    { label: '3. 建成通电【研究分析室】并部署坐岗产出洞察与预算', done: labOperational },
+    { label: '4. 提升 O5 评级至 Lv.5 并完成四线 T2 科技（R2/M2/C2/F2）', done: clearance >= 5 && t2Done.length === 4 },
+    { label: '5. 启动终极协议【Z0 零号归档】达成主线通关', done: z0Done },
+  ];
+
+  el.innerHTML = `
+    <div class="popover-head">
+      <div><div class="popover-kicker">SITE-09 DIRECTIVES // 通关目标与结案底线</div><h3>主管任务追踪 · O5 评级 Lv.${clearance}/5</h3></div>
+      <button class="popover-close" id="btnCloseObjectives" type="button" aria-label="关闭目标">×</button>
+    </div>
+    <div class="ledger-section">
+      <div class="ledger-section-title"><span>主线推进里程碑（通关条件：研发 Z0）</span><strong>${z0Done ? '已通关' : `${t2Done.length}/4 线T2`}</strong></div>
+      ${stages.map((s) => `<div class="obj-check-row ${s.done ? 'is-done' : ''}"><span>${s.label}</span><strong>${s.done ? '已完成' : '待达成'}</strong></div>`).join('')}
+      <div class="obj-check-row"><span>Z0 资源准备：总洞察 ${insightTotal}/8 · 预算 ₵${state.funds}/480</span><strong>${clearance >= 5 ? '评级已达标' : `差 ${5 - clearance} 级`}</strong></div>
+    </div>
+    <div class="ledger-section">
+      <div class="ledger-section-title"><span>当前主管难度（开启新局时选择）</span><strong>${preset.label} · ${preset.kicker}</strong></div>
+      <div class="obj-check-row"><span>${preset.summary}</span><strong>${describeDifficultyModifiers(preset)}</strong></div>
+    </div>
+    <div class="ledger-section">
+      <div class="ledger-section-title"><span>三种强制结案预警（避免踩线）</span><strong>风险监控</strong></div>
+      <div class="obj-check-row ${state.hume <= 0.35 ? 'is-warn' : ''}"><span>① 站点休谟归零（≤0.25 触发 20s 倒计时）</span><strong>${state.hume.toFixed(2)} Hm</strong></div>
+      <div class="obj-check-row ${state.breaches.length >= 2 ? 'is-warn' : ''}"><span>② 同时爆发 3 处收容突破（O5 核弹清洗）</span><strong>${state.breaches.length}/${SCP_ECONOMY.maxSimultaneousBreachesForNuke} 处</strong></div>
+      <div class="obj-check-row ${state.consecutiveDeficits >= 1 ? 'is-warn' : ''}"><span>③ 连续 ${MAX_CONSECUTIVE_DEFICITS} 班次预算赤字（O5 接管）</span><strong>${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS} 次</strong></div>
+    </div>
+  `;
+}
+
+function renderBriefingBanner() {
+  const el = $('briefingBanner');
+  if (!el) return;
+  const shouldShow = !state.briefingDismissed && !state.gameOver && state.cycle <= 1;
+  el.hidden = !shouldShow;
+  if (!shouldShow) return;
+  el.innerHTML = `
+    <div class="card-head"><span class="call">SITE-09 / 履新简报</span><span class="kind">BRIEFING</span></div>
+    <div class="card-body">
+    <h4>欢迎接管 SITE-09，你的核心目标是建立收容并启动【Z0 零号归档】</h4>
+    <ul>
+      <li><strong>如何盈利</strong>：保持满稳度（+20%）与巡检解密（最高+45%），或建【研究分析室】派特工坐岗实时创收。</li>
+      <li><strong>如何获胜</strong>：提升 O5 评级至 Lv.5，点亮四线 T2 科技后启动科技树终极节点 <strong>Z0</strong>（非图鉴 10/10）。</li>
+      <li><strong>开局 3 步</strong>：① 点击 B1-01 派特工巡检解密 → ② 打开【调度台】签收 1 份 O5 拨款合同 → ③ 扩建收容室/研究室。</li>
+    </ul>
+    <div class="card-actions">
+      <button class="btn btn-primary" id="btnDismissBriefing" type="button">明白，开始值守</button>
+    </div>
+    </div>
+  `;
+}
+
+function sendStaffToRest(st) {
+  if (!st || st.state === 'dead') return false;
+  const bed = state.world.objects.find((o) => o.type === 'bed' && !o.damaged);
+  if (!bed) {
+    pushTicker('暂无可用心理休养床，无法安排撤退休养！', 'warn');
+    return false;
+  }
+  const path = findPath(state.world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
+  if (!path) {
+    pushTicker(`${st.name} 前往休养室的通道受阻，请检查沿途门禁！`, 'warn');
+    return false;
+  }
+  releaseStaffConstructionJob(st);
+  st.targetBreachId = null;
+  st.targetRaiderId = null;
+  st.targetCellId = null;
+  st.targetRoomId = null;
+  st.targetStationId = null;
+  st.patrol = null;
+  st.patrolMoving = false;
+  st.path = path;
+  st.state = 'moving';
+  st.targetBedId = bed.id;
+  return true;
+}
+
+function retreatLowVitalsCombatStaff() {
+  const lowCombat = getLivingStaff().filter((s) =>
+    (s.targetBreachId || s.targetRaiderId)
+    && ((s.hp ?? s.maxHp ?? 100) <= (s.maxHp || 100) * 0.4 || s.san <= (s.maxSan || 100) * 0.4));
+  if (!lowCombat.length) {
+    pushTicker('当前没有低于 40% 状态的参战人员需要撤回。', 'info');
+    return;
+  }
+  let moved = 0;
+  lowCombat.forEach((s) => { if (sendStaffToRest(s)) moved += 1; });
+  if (moved > 0) {
+    sound.playClick();
+    pushTicker(`[伤员撤回] 已命令 ${moved} 名低状态战斗人员撤往心理休养室！`, 'info');
+    updateHUD();
+    scheduleSave();
+  }
+}
+
+function tempUnlockBlockingDoorsAndDispatch() {
+  const info = state.combatBlockInfo;
+  if (!info || !info.doorIds?.length) return;
+  let unlocked = 0;
+  state.world.doors.forEach((d) => {
+    if (info.doorIds.includes(d.id) && !d.broken) {
+      d.tempUnlockLeft = 10;
+      unlocked += 1;
+    }
+  });
+  state.combatBlockInfo = null;
+  if (unlocked > 0) {
+    sound.playUnlock();
+    pushTicker(`[临时放行 10s] 已临时解锁 ${unlocked} 道阻挡门放行增援，10 秒后自动复锁！`, 'good');
+  }
+  if (info.targetKind === 'raider') dispatchCombatToRaider(info.targetId);
+  else if (info.targetKind === 'breach') dispatchCombatToBreach(info.targetId);
+  updateHUD();
+  scheduleSave();
+}
+
+function triggerAirlockShockPulse() {
+  if (state.raiders.length === 0) return;
+  if (state.airlockPulseCd > 0) {
+    pushTicker(`气闸高压阻绝充能中（剩余 ${Math.ceil(state.airlockPulseCd)} 秒）。`, 'info');
+    return;
+  }
+  if (state.funds < 35) {
+    pushTicker('预算不足：启动气闸高压阻绝放电需要 ₵35。', 'warn');
+    return;
+  }
+  state.funds -= 35;
+  state.airlockPulseCd = 20;
+  sound.playStamp();
+  const activeAirlocks = new Set(state.raiders.map((r) => r.airlockId || 'south'));
+  activeAirlocks.forEach((aid) => {
+    const airlock = getRaidAirlock(aid);
+    pushFx({ type: 'shockwave', x: airlock.marker.x, y: airlock.marker.y, color: '#68e8f5', maxRadius: 150, duration: 640 });
+  });
+  const survivors = [];
+  const defeated = [];
+  state.raiders.forEach((r) => {
+    r.hp = Math.max(0, r.hp - 35);
+    r.stunLeft = 2.5;
+    pushFx({ type: 'sparks', x: r.x, y: r.y, duration: 520 });
+    if (r.hp <= 0) defeated.push(r);
+    else survivors.push(r);
+  });
+  defeated.forEach((r) => completeRaiderDefeat(r));
+  pushTicker(`[气闸阻绝放电 -₵35] 命中入侵小队（-35 HP 并瘫痪 2.5 秒）！`, 'good');
+  updateHUD();
+  scheduleSave();
+}
+
+function renderStaffCardPopover() {
+  const el = $('staffCardPopover');
+  if (!el) return;
+  const st = state.selectedStaffId ? state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead') : null;
+  if (!st) {
+    el.hidden = true;
+    return;
+  }
+  const vital = ensureStaffVitals(st);
+  const morale = computeStaffMorale(vital);
+  const hpPct = Math.max(0, Math.min(100, Math.round((vital.hp / vital.maxHp) * 100)));
+  const sanPct = Math.max(0, Math.min(100, Math.round((vital.san / vital.maxSan) * 100)));
+  const stateMap = {
+    idle: '待命',
+    moving: '移动中',
+    fieldwork: '收容巡检',
+    building: '施工中',
+    resting: '休养恢复',
+    manning: '安保坐岗',
+    researching: '研究坐岗',
+  };
+  const orderText = st.targetRaiderId ? '交火迎击突袭' : st.targetBreachId ? '镇压收容突破' : (stateMap[st.state] || st.state);
+  const roleLabel = st.kind === 'mtf' ? 'MTF 特遣' : st.kind === 'engineer' ? '站点工程师' : st.kind === 'agent' ? '外勤特工' : 'D 级人员';
+  const hasAmn = (state.inventory.amnestics || 0) > 0;
+  const canAmn = hasAmn || (state.unlockedTechs.has('M2') && state.funds >= 55);
+  const canDismiss = getLivingStaff().length > 1;
+
+  el.hidden = false;
+  el.innerHTML = `
+    <div class="popover-head" style="padding-bottom:4px;">
+      <div>
+        <div class="popover-kicker">${roleLabel} · ${orderText}</div>
+        <h3 style="font-size:12.5px;">${st.name}</h3>
+      </div>
+      <span class="staff-morale-pill is-${morale.level}">士气：${morale.label}</span>
+      <button class="popover-close" id="btnCloseStaffCard" type="button" aria-label="关闭人员卡">×</button>
+    </div>
+    <div class="staff-vital-row">
+      <span>HP</span>
+      <div class="staff-vital-track"><div class="staff-vital-fill" style="width:${hpPct}%;background:${hpPct < 35 ? '#d93c37' : '#3a9464'};"></div></div>
+      <strong>${Math.ceil(vital.hp)}/${vital.maxHp}</strong>
+    </div>
+    <div class="staff-vital-row">
+      <span>SAN</span>
+      <div class="staff-vital-track"><div class="staff-vital-fill" style="width:${sanPct}%;background:${sanPct < 35 ? '#d93c37' : '#2f6db8'};"></div></div>
+      <strong>${Math.ceil(vital.san)}/${vital.maxSan}</strong>
+    </div>
+    <div style="font-size:10px;color:var(--muted);display:flex;justify-content:space-between;">
+      <span>武装：${st.equippedEgo ? st.equippedEgo.name : '标准制式'}</span>
+      <span>战力系数：×${morale.dpsMult.toFixed(2)}</span>
+    </div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <button class="btn" id="btnStaffRest" type="button">撤退休养</button>
+      <button class="btn" id="btnStaffAmnestics" type="button" ${canAmn ? '' : 'disabled'}>记忆回满${hasAmn ? '(库存)' : ' ₵55'}</button>
+      <button class="btn btn-danger" id="btnStaffDismiss" type="button" ${canDismiss ? '' : 'disabled'}>遣散</button>
+    </div>
+  `;
 }
 
 function updateCycleBarDOM() {
@@ -929,6 +1380,21 @@ function renderContextPill() {
     btn.textContent = '全员出警拦截';
     btn.addEventListener('click', () => dispatchCombatToBreach(state.breaches[0].id));
     acts.appendChild(btn);
+    if (state.combatBlockInfo?.targetKind === 'breach' && state.combatBlockInfo.doorIds?.length > 0) {
+      const unlockBtn = document.createElement('button');
+      unlockBtn.className = 'btn';
+      unlockBtn.textContent = '临时放行阻挡门 (10s)';
+      unlockBtn.addEventListener('click', tempUnlockBlockingDoorsAndDispatch);
+      acts.appendChild(unlockBtn);
+    }
+    const hasLow = getLivingStaff().some((s) => s.targetBreachId && ((s.hp ?? s.maxHp ?? 100) <= (s.maxHp || 100) * 0.4 || s.san <= (s.maxSan || 100) * 0.4));
+    if (hasLow) {
+      const retBtn = document.createElement('button');
+      retBtn.className = 'btn';
+      retBtn.textContent = '伤员撤回休养';
+      retBtn.addEventListener('click', retreatLowVitalsCombatStaff);
+      acts.appendChild(retBtn);
+    }
     return;
   }
 
@@ -941,6 +1407,27 @@ function renderContextPill() {
     btn.textContent = '全员迎击突袭';
     btn.addEventListener('click', () => dispatchCombatToRaider(state.raiders[0].id));
     acts.appendChild(btn);
+    if (state.combatBlockInfo?.targetKind === 'raider' && state.combatBlockInfo.doorIds?.length > 0) {
+      const unlockBtn = document.createElement('button');
+      unlockBtn.className = 'btn';
+      unlockBtn.textContent = '临时放行阻挡门 (10s)';
+      unlockBtn.addEventListener('click', tempUnlockBlockingDoorsAndDispatch);
+      acts.appendChild(unlockBtn);
+    }
+    const pulseBtn = document.createElement('button');
+    pulseBtn.className = 'btn';
+    pulseBtn.disabled = state.airlockPulseCd > 0 || state.funds < 35;
+    pulseBtn.textContent = state.airlockPulseCd > 0 ? `阻绝冷却 ${Math.ceil(state.airlockPulseCd)}s` : '气闸阻绝放电 ₵35';
+    pulseBtn.addEventListener('click', triggerAirlockShockPulse);
+    acts.appendChild(pulseBtn);
+    const hasLow = getLivingStaff().some((s) => s.targetRaiderId && ((s.hp ?? s.maxHp ?? 100) <= (s.maxHp || 100) * 0.4 || s.san <= (s.maxSan || 100) * 0.4));
+    if (hasLow) {
+      const retBtn = document.createElement('button');
+      retBtn.className = 'btn';
+      retBtn.textContent = '伤员撤回休养';
+      retBtn.addEventListener('click', retreatLowVitalsCombatStaff);
+      acts.appendChild(retBtn);
+    }
     return;
   }
 
@@ -962,6 +1449,39 @@ function renderContextPill() {
     const p = state.world.powerSummary;
     pill.classList.add('show', 'is-alert');
     txt.textContent = `电网过载跳闸（负荷 ${p.totalLoad}/${p.totalCapacity}）：远程闸与力场离线！请在【设施管网】增建电网电容（+45 容量）或第二台发电机！`;
+    return;
+  }
+
+  if (state.transfer?.targetCellId && !state.pendingAnomaly) {
+    const anom = state.transfer.anomaly;
+    pill.classList.add('show');
+    txt.textContent = `正在押运【${anom.name}】前往 ${state.transfer.targetCellId}…`;
+    const locate = document.createElement('button');
+    locate.className = 'btn btn-gold';
+    locate.textContent = '定位押运';
+    locate.addEventListener('click', () => { focusCameraOnTile(anom.x, anom.y); });
+    acts.appendChild(locate);
+    return;
+  }
+
+  if (state.arrivalNotice && performance.now() < state.arrivalNotice.expiresAt) {
+    const notice = state.arrivalNotice;
+    pill.classList.add('show');
+    txt.textContent = `[入舱完成] ${notice.name} 已押运入驻 ${notice.cellId}，可立即派特工首检解密！`;
+    const inspectBtn = document.createElement('button');
+    inspectBtn.className = 'btn btn-gold';
+    inspectBtn.textContent = '定位并查看';
+    inspectBtn.addEventListener('click', () => {
+      const targetCell = state.world.cells.find((c) => c.id === notice.cellId);
+      state.arrivalNotice = null;
+      if (targetCell) {
+        const cc = cellCenter(targetCell);
+        focusCameraOnTile(cc.x, cc.y);
+        openInspectorForCell(targetCell.id);
+      }
+      renderContextPill();
+    });
+    acts.appendChild(inspectBtn);
     return;
   }
 
@@ -1161,8 +1681,9 @@ function spawnStaffAtEntrance(kind, customName = null) {
     state.recruitCounter += 1;
     name = name || pick.name;
   }
+  const maxHp = STAFF_BASE_HP[kind] || 100;
   const unit = {
-    id: uid('st'), name, kind, tier, san: maxSan, maxSan, equippedEgo: null,
+    id: uid('st'), name, kind, tier, hp: maxHp, maxHp, san: maxSan, maxSan, equippedEgo: null,
     x: SITE_ANCHORS.entranceSpawn.x + (Math.random() - 0.5) * 1.4, y: SITE_ANCHORS.entranceSpawn.y, angle: -Math.PI / 2,
     state: 'moving', path: [], targetCellId: null, targetBreachId: null, targetRaiderId: null, targetBedId: null, targetJobId: null,
     workElapsed: 0, workDuration: 5, attackCd: 0, buildFxCd: 0,
@@ -1428,7 +1949,8 @@ function handleSelectClick(tx, ty) {
     state.selectedCellId = null;
     closeInspectorDrawer();
     sound.playClick();
-    pushTicker(`已选中【${hitStaff.name}】（SAN ${Math.round(hitStaff.san)}/${hitStaff.maxSan}）— 点击任意收容室巡检，或点击地图移动/拦截！`, 'info');
+    renderStaffCardPopover();
+    pushTicker(`已选中【${hitStaff.name}】（HP ${Math.round(hitStaff.hp ?? hitStaff.maxHp ?? 100)}/${hitStaff.maxHp || 100} · SAN ${Math.round(hitStaff.san)}/${hitStaff.maxSan}）— 点击任意收容室巡检，或点击地图移动/拦截！`, 'info');
     return;
   }
 
@@ -1470,6 +1992,7 @@ function handleSelectClick(tx, ty) {
 
   state.selectedStaffId = null;
   state.selectedCellId = null;
+  renderStaffCardPopover();
   closeInspectorDrawer();
 }
 
@@ -1751,7 +2274,7 @@ function stepAnomalyTransfer(simDt) {
   const dy = gy - anom.y;
   const dist = Math.hypot(dx, dy);
   if (dist > 0.06) {
-    const step = Math.min(dist, 1.8 * simDt);
+    const step = Math.min(dist, 3.4 * simDt);
     anom.x += (dx / dist) * step;
     anom.y += (dy / dist) * step;
     return;
@@ -1767,7 +2290,8 @@ function stepAnomalyTransfer(simDt) {
   cell.anomaly = anom;
   state.pendingAnomaly = null;
   state.transfer = null;
-  sound.playStamp();
+  state.arrivalNotice = { cellId: cell.id, name: anom.name, expiresAt: performance.now() + 7000 };
+  sound.playUnlock();
   pushFx({ type: 'floatText', x: cc.x, y: cc.y, text: '押运入舱完成' });
   pushTicker(`[入舱收容] ${anom.name} 已由入口押运至 ${cell.id}！`, 'good');
   updateHUD();
@@ -2107,11 +2631,55 @@ function chooseActiveEvent(choiceId) {
       const squad = spawnCiRaid({ strength: 'retaliation', hpRatio: 0.9, reason: '黑市讨债武装报复突袭' });
       result = `黑市账本已焚毁（休谟 -0.05），但 ${squad.length} 名地下武装分子已从入口发动报复突袭！`;
     }
+  } else if (def.id === 'whisper_echo') {
+    const domains = Object.keys(state.insights);
+    const domain = domains[Math.floor(Math.random() * domains.length)];
+    if (choiceId === 'compile_report') {
+      state.insights[domain] += 2;
+      state.inventory.clues.push({ id: uid('clue'), name: '低语破译频谱简报', tier: 'HE' });
+      result = `低语破译简报已归档，获 ${DOMAIN_META[domain]?.short || '异常'}洞察 +2 与 1 份机密密文。`;
+    } else {
+      state.funds += 110;
+      state.insights[domain] += 1;
+      const targetCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
+      if (targetCell) adjustCellStability(targetCell, -1, '深挖低语源头频段');
+      result = `反演声源获专项拨款 +₵110 与 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1，但引发收容稳度波动。`;
+    }
+  } else if (def.id === 'paper_repercussion') {
+    if (choiceId === 'secure_citation') {
+      state.funds += 140;
+      result = '已支出 ₵45 封锁外网节点并获 O5 学术嘉奖 +₵140，GOC 信誉 +1。';
+    } else {
+      state.funds += 150;
+      const domains = Object.keys(state.insights);
+      const domain = domains[Math.floor(Math.random() * domains.length)];
+      state.insights[domain] += 1;
+      result = `公开答辩收获 +₵150 与 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1，但外部情报暴露（下周期警惕分裂者突袭）。`;
+    }
   }
 
   state.goiState = recordGoiDecision(state.goiState, def.id, choiceId, state.cycle);
   sound.playStamp();
   finishActiveEvent(result);
+}
+
+function promoteQueuedEvent(index) {
+  const idx = Number(index);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= state.eventQueue.length) return;
+  const [picked] = state.eventQueue.splice(idx, 1);
+  if (state.activeEvent) state.eventQueue.splice(idx, 0, state.activeEvent);
+  state.activeEvent = picked;
+  sound.playClick();
+  renderEventDesk();
+  scheduleSave();
+}
+
+function dismissActiveEvent() {
+  if (!state.activeEvent) return;
+  const def = getEventDef(state.activeEvent.defId);
+  if (!def?.dismissible) return;
+  sound.playClick();
+  finishActiveEvent(`已搁置/驳回【${def.title}】，未支付或领取相关配额。`);
 }
 
 function stepTimedEvents(simDt) {
@@ -2221,6 +2789,7 @@ function spawnCiRaid({ strength = 'standard', hpRatio = 1, airlockId = null, rea
   const resolvedAirlockId = airlockId || pickRaidAirlockId();
   const airlock = getRaidAirlock(resolvedAirlockId);
   const waveId = uid('raid');
+  const raidMods = resolveRaidDifficulty(state.difficulty);
   const squad = createCiRaidSquad({
     cycle: state.cycle,
     strength,
@@ -2228,6 +2797,8 @@ function spawnCiRaid({ strength = 'standard', hpRatio = 1, airlockId = null, rea
     airlockId: airlock.id,
     waveId,
     idFactory: (index) => `${waveId}-${index + 1}`,
+    extraRoles: raidMods.extraRoles,
+    hpMult: raidMods.hpMult,
   });
   state.raiders.push(...squad);
   sound.playAlarm();
@@ -2276,15 +2847,31 @@ function dispatchCombatToRaider(raiderId, explicitStaffId = null) {
     }
   });
   if (dispatched > 0) {
+    state.combatBlockInfo = null;
     sound.playStamp();
     pushTicker(`[反突袭出警] 已派遣 ${dispatched} 名外勤迎击【${raider.name}】！`, 'warn');
+    renderContextPill();
   } else {
-    pushTicker('迎击路线被封锁门阻挡！可临时解锁局部防爆门放行 MTF 或特工！', 'warn');
+    const blockedDoors = [];
+    const seenIds = new Set();
+    units.forEach((u) => {
+      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(raider.x), Math.floor(raider.y)).forEach((d) => {
+        if (!seenIds.has(d.id)) { seenIds.add(d.id); blockedDoors.push(d); }
+      });
+    });
+    state.combatBlockInfo = blockedDoors.length
+      ? { targetKind: 'raider', targetId: raider.id, doorIds: blockedDoors.map((d) => d.id) }
+      : null;
+    renderContextPill();
+    pushTicker(blockedDoors.length
+      ? '迎击路线被封锁门阻挡！请点击顶部警报条【临时放行阻挡门 (10s)】或手动点击门禁放行！'
+      : '暂无可达迎击路线！请检查防卫编制或入口走廊连通性。', 'warn');
   }
 }
 
 function engageRaiderCombat(st, raider, simDt) {
   const techMods = getCurrentTechMods();
+  const morale = computeStaffMorale(st);
   if (st.attackCd <= 0) {
     st.attackCd = 0.38;
     pushFx({
@@ -2296,14 +2883,17 @@ function engageRaiderCombat(st, raider, simDt) {
     });
   }
 
-  let dps = 22;
-  let sanDps = raider.sanDps || 11;
-  if (st.kind === 'mtf') { dps = 38; sanDps = techMods.mtfImmuneCasualty ? 3 : 6; }
-  else if (st.equippedEgo) { dps = 30; sanDps = 6; }
-  else if (st.kind === 'dclass') { dps = 14; sanDps = 15; raider.pinned = true; }
+  let dps = 22 * morale.dpsMult;
+  let hpDps = (raider.sanDps || 11) * 0.95;
+  let sanDps = (raider.sanDps || 11) * 0.45;
+  if (st.kind === 'mtf') { dps = 38 * morale.dpsMult; hpDps = techMods.mtfImmuneCasualty ? 4 : 7; sanDps = 2.5; }
+  else if (st.equippedEgo) { dps = 30 * morale.dpsMult; hpDps = 6.5; sanDps = 3; }
+  else if (st.kind === 'dclass') { dps = 14 * morale.dpsMult; hpDps = 13; sanDps = 8; raider.pinned = true; }
   if (isTileUnderCCTV(raider.x, raider.y)) dps *= isSecurityManned(state.world, state.staff) ? 1.3 : 1.2;
 
   raider.hp = Math.max(0, raider.hp - dps * simDt);
+  const physOutcome = commitStaffPhysicalDamage(st, hpDps * simDt, { combat: true, highRisk: false, label: `${raider.name} 交火` });
+  if (physOutcome !== 'active') return;
   const sanOutcome = commitStaffSanDamage(st, sanDps * simDt, { combat: true, highRisk: false, label: `${raider.name} 交火` });
   if (sanOutcome !== 'active') return;
 
@@ -2355,10 +2945,12 @@ function stepRaidersAI(simDt) {
 
   for (const raider of [...state.raiders]) {
     if (state.gameOver) break;
+    raider.stunLeft = Math.max(0, (raider.stunLeft || 0) - simDt);
     raider.repathCd = Math.max(0, (raider.repathCd || 0) - simDt);
     raider.sparkCd = Math.max(0, (raider.sparkCd || 0) - simDt);
     raider.attackCd = Math.max(0, (raider.attackCd || 0) - simDt);
     raider.abilityCd = (raider.abilityCd ?? 3) - simDt;
+    if (raider.stunLeft > 0) continue;
 
     if ((!raider.path || raider.path.length === 0) && raider.repathCd <= 0) {
       raider.repathCd = 2.0;
@@ -2570,10 +3162,25 @@ function dispatchCombatToBreach(breachId, explicitStaffId = null) {
     }
   });
   if (dispatched > 0) {
+    state.combatBlockInfo = null;
     sound.playStamp();
     pushTicker(`[紧急出警] 已派遣 ${dispatched} 名外勤沿走廊包抄【${br.shortName}】！`, 'warn');
+    renderContextPill();
   } else {
-    pushTicker('增援路线被封锁门阻挡！可临时解锁局部防爆门放进 MTF 再关门！', 'warn');
+    const blockedDoors = [];
+    const seenIds = new Set();
+    units.forEach((u) => {
+      findBlockingLockedDoors(state.world, u.x, u.y, Math.floor(anom.x), Math.floor(anom.y)).forEach((d) => {
+        if (!seenIds.has(d.id)) { seenIds.add(d.id); blockedDoors.push(d); }
+      });
+    });
+    state.combatBlockInfo = blockedDoors.length
+      ? { targetKind: 'breach', targetId: br.id, doorIds: blockedDoors.map((d) => d.id) }
+      : null;
+    renderContextPill();
+    pushTicker(blockedDoors.length
+      ? '增援路线被封锁门阻挡！请点击顶部警报条【临时放行阻挡门 (10s)】放进镇压人员！'
+      : '暂无可达镇压路线！请检查门禁与走廊连通状态。', 'warn');
   }
 }
 
@@ -2642,6 +3249,9 @@ function triggerCellBreach(cell, reason = '') {
 function stepDoorsAnimation(simDt) {
   const world = state.world;
   world.doors.forEach((door) => {
+    if ((door.tempUnlockLeft || 0) > 0) {
+      door.tempUnlockLeft = Math.max(0, door.tempUnlockLeft - simDt);
+    }
     if (door.broken) { door.openAmt = 1; return; }
     const cx = door.tx + 0.5;
     const cy = door.ty + 0.5;
@@ -2745,11 +3355,14 @@ function stepStaffAI(simDt) {
       const room = getRoomAt(world, Math.floor(st.x), Math.floor(st.y));
       const medBonus = room?.type === 'medical' && evaluateRoomStatus(world, room, state.staff).operational ? 1.3 : 1;
       const rate = (techMods.restRatePerSec || 15) * medBonus;
+      const vital = ensureStaffVitals(st);
+      st.maxHp = vital.maxHp;
+      st.hp = Math.min(vital.maxHp, vital.hp + rate * 1.1 * simDt);
       st.san = Math.min(st.maxSan, st.san + rate * simDt);
-      if (st.san >= st.maxSan) {
+      if (st.san >= st.maxSan && st.hp >= st.maxHp) {
         st.state = 'idle';
         st.targetBedId = null;
-        pushFx({ type: 'floatText', x: st.x, y: st.y, text: 'SAN 已满' });
+        pushFx({ type: 'floatText', x: st.x, y: st.y, text: '状态已满' });
       }
       return;
     }
@@ -2868,7 +3481,7 @@ function stepStaffAI(simDt) {
     }
 
     // Auto-rest exhausted idle Agents at nearest Medical Bed!
-    if (st.state === 'idle' && st.san <= st.maxSan * 0.35) {
+    if (st.state === 'idle' && (st.san <= st.maxSan * 0.35 || (st.hp ?? st.maxHp ?? 100) <= (st.maxHp || 100) * 0.35)) {
       const bed = world.objects.find((o) => o.type === 'bed' && !o.damaged);
       if (bed) {
         const p = findPath(world, st.x, st.y, bed.tx, bed.ty, { actorKind: 'staff' });
@@ -2985,18 +3598,27 @@ function completeStaffFieldwork(st) {
     hidden.revealed = true;
     ad.observation = Math.min(3, ad.observation + 1);
     const grant = SCP_ECONOMY.tierDecryptGrant[ad.tier] || 60;
+    const insightGain = ad.observation >= 3 ? 2 : 1;
     state.funds += grant;
-    state.insights[domain] = (state.insights[domain] || 0) + 1;
+    state.insights[domain] = (state.insights[domain] || 0) + insightGain;
     sound.playReveal(ad.tier);
-    pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: `+₵${grant} · ${domLabel}洞察+1` });
-    pushTicker(`[解密拨款] ${st.name} 揭开 ${cell.id}（${ad.name}）黑条（${ad.observation}/3），获 +₵${grant} 与【${domLabel}洞察 +1】！`, 'good');
+    const suffix = ad.observation >= 3 ? ` · 满解密+${insightGain}洞察` : ` · ${domLabel}洞察+1`;
+    pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: `+₵${grant}${suffix}` });
+    pushTicker(`[解密拨款] ${st.name} 揭开 ${cell.id}（${ad.name}）黑条（${ad.observation}/3），获 +₵${grant} 与【${domLabel}洞察 +${insightGain}】${ad.observation >= 3 ? '（满解密长期津贴 +45%）' : ''}！`, 'good');
   } else {
     const claim = claimMaintenanceReward(cell.anomaly, state.cycle, SCP_ECONOMY.tierMaintGrant[ad.tier] || 24);
     cell.anomaly.lastMaintGrantCycle = claim.record.lastMaintGrantCycle;
     state.funds += claim.grant;
-    if (claim.insightEligible && Math.random() < 0.35) state.insights[domain] = (state.insights[domain] || 0) + 1;
+    const insightChance = getMannedResearchRooms(state.world, state.staff).length > 0 ? 1.0 : 0.65;
+    let maintInsight = false;
+    if (claim.insightEligible && Math.random() < insightChance) {
+      state.insights[domain] = (state.insights[domain] || 0) + 1;
+      maintInsight = true;
+    }
     sound.playClick();
-    const grantText = claim.grant > 0 ? '稳度+1 · +₵' + claim.grant : '稳度+1 · 本周期维护拨款已领取';
+    const grantText = claim.grant > 0
+      ? `稳度+1 · +₵${claim.grant}${maintInsight ? ` · ${domLabel}洞察+1` : ''}`
+      : '稳度+1 · 本周期维护拨款已领取';
     pushFx({ type: 'floatText', x: cell.anomaly.x, y: cell.anomaly.y, text: grantText });
   }
 
@@ -3008,7 +3630,8 @@ function completeStaffFieldwork(st) {
   if (researchProgress.newTraits.length || researchProgress.newFactors.length) {
     pushTicker(`[研究进展] ${cell.id}新增 ${researchProgress.newTraits.length} 项特性鉴定、${researchProgress.newFactors.length} 条环境证据（${researchProgress.level}/3）。`, 'good');
   }
-  const drain = Math.max(3, Math.round((SCP_ECONOMY.tierFieldSanDrain[ad.tier] || 14) * techMods.sanDrainMult * isoMult * sraMult * egoMult * containment.sanDrainMult));
+  const baseDrain = (SCP_ECONOMY.tierFieldSanDrain[ad.tier] || 14) * techMods.sanDrainMult * isoMult * sraMult * egoMult * containment.sanDrainMult;
+  const drain = Math.max(3, Math.round(applyDifficultySanDrain(baseDrain, state.difficulty)));
   const sanOutcome = commitStaffSanDamage(st, drain, { label: cell.id + ' 巡检' });
   if (sanOutcome !== 'active') adjustCellStability(cell, -2, '人员理智崩溃');
   updateHUD();
@@ -3016,6 +3639,23 @@ function completeStaffFieldwork(st) {
   scheduleSave();
 }
 
+
+function commitStaffPhysicalDamage(st, amount, context) {
+  const options = context || {};
+  if (st.targetJobId) releaseStaffConstructionJob(st);
+  const result = applyStaffPhysicalDamage(st, amount, options);
+  Object.assign(st, result.staff);
+  if (result.outcome === 'active') return result.outcome;
+  sound.playAlarm();
+  const source = options.label || '战斗伤害';
+  if (result.outcome === 'dead') {
+    pushTicker('[人员阵亡] ' + st.name + ' 因' + source + '伤重归零，已确认阵亡。', 'warn');
+    checkStaffWipe();
+  } else {
+    pushTicker('[负伤撤离] ' + st.name + ' 生命垂危，正在撤往心理休养室。', 'warn');
+  }
+  return result.outcome;
+}
 
 function commitStaffSanDamage(st, amount, context) {
   const options = context || {};
@@ -3039,6 +3679,7 @@ function commitStaffSanDamage(st, amount, context) {
 function engageCombat(st, br, anom, simDt) {
   const isHighRisk = br.tier === 'WAW' || br.tier === 'ALEPH';
   const techMods = getCurrentTechMods();
+  const morale = computeStaffMorale(st);
 
   if (st.attackCd <= 0) {
     st.attackCd = 0.42;
@@ -3051,17 +3692,22 @@ function engageCombat(st, br, anom, simDt) {
     });
   }
 
-  let dps = 16;
+  let dps = 16 * morale.dpsMult;
   let sanDps = isHighRisk ? 14 : 7;
-  if (st.kind === 'mtf') { dps = 29; sanDps = techMods.mtfImmuneCasualty ? 3 : 6; }
-  else if (st.equippedEgo) { dps = 24; sanDps = 5; }
-  else if (st.kind === 'dclass') { dps = isHighRisk ? 4 : 13; sanDps = 14; br._pinned = true; }
+  if (st.kind === 'mtf') { dps = 29 * morale.dpsMult; sanDps = techMods.mtfImmuneCasualty ? 3 : 6; }
+  else if (st.equippedEgo) { dps = 24 * morale.dpsMult; sanDps = 5; }
+  else if (st.kind === 'dclass') { dps = (isHighRisk ? 4 : 13) * morale.dpsMult; sanDps = 14; br._pinned = true; }
   const tierDpsMult = br.tier === 'ALEPH' ? 0.55 : br.tier === 'WAW' ? 0.85 : 1.0;
   dps *= tierDpsMult;
   if (isTileUnderCCTV(anom.x, anom.y)) dps *= isSecurityManned(state.world, state.staff) ? 1.3 : 1.2;
 
+  const hpDps = br.domain === 'entity' ? sanDps * 0.75 : sanDps * 0.35;
+  const effSanDps = br.domain === 'entity' ? sanDps * 0.65 : sanDps;
+
   br.suppressProgress = Math.min(100, br.suppressProgress + dps * simDt);
-  const sanOutcome = commitStaffSanDamage(st, sanDps * simDt, { combat: true, highRisk: isHighRisk, label: br.shortName + ' 镇压战' });
+  const physOutcome = commitStaffPhysicalDamage(st, hpDps * simDt, { combat: true, highRisk: isHighRisk, label: br.shortName + ' 镇压战' });
+  if (physOutcome !== 'active') return;
+  const sanOutcome = commitStaffSanDamage(st, effSanDps * simDt, { combat: true, highRisk: isHighRisk, label: br.shortName + ' 镇压战' });
   if (sanOutcome !== 'active') return;
 
   if (br.suppressProgress >= 100) {
@@ -3457,14 +4103,21 @@ function resolveTimeCycle(manual = false) {
 
   if (!hadDeficit) {
     sound.playStamp();
-    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')} 结算] O5 津贴 +₵${stipend}，维护费 -₵${upkeep}（净 ${net >= 0 ? `+₵${net}` : `-₵${Math.abs(net)}`}），调度频道状态已更新。`, net >= 0 ? 'good' : 'info');
+    pushTicker(`[周期 ${String(state.cycle).padStart(2, '0')} 结算] O5 津贴 +₵${stipend}，运营支出 -₵${upkeep}（净 ${net >= 0 ? `+₵${net}` : `-₵${Math.abs(net)}`}），调度频道状态已更新。`, net >= 0 ? 'good' : 'info');
   } else {
-    state.hume = Math.max(0.05, state.hume - 0.14);
+    const deficitRes = evaluateDeficitOutcome(state.consecutiveDeficits, { hasActiveBreach: state.breaches.length > 0 });
+    state.hume = Math.max(0.05, state.hume + deficitRes.humeDelta);
     sound.playAlarm();
-    pushTicker(`[预算赤字 ${state.consecutiveDeficits}/2] 维护费超支导致休谟 -0.14 并引发收容波动！`, 'warn');
-    if (state.consecutiveDeficits >= 2 && state.breaches.length > 0) { triggerGameOver('terminated'); return true; }
-    const v = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
-    if (v) adjustCellStability(v, -1, '预算赤字安保降级');
+    if (deficitRes.stage === 'ultimatum') {
+      pushTicker(`[O5 财务最后通牒 ${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS}] 连续赤字警告！再连续 1 班次赤字将强制接管站点（可点击顶栏收支缩编自救）！`, 'warn');
+    } else {
+      pushTicker(`[预算赤字 ${state.consecutiveDeficits}/${MAX_CONSECUTIVE_DEFICITS}] 运营支出超额导致休谟 ${deficitRes.humeDelta.toFixed(2)} 并引发收容波动！`, 'warn');
+    }
+    if (deficitRes.gameOver) { triggerGameOver('terminated', 'deficit'); return true; }
+    if (deficitRes.stabilityHit) {
+      const v = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
+      if (v) adjustCellStability(v, -1, '预算赤字安保降级');
+    }
   }
 
   if (techMods.sraAutoHeal && !state.gameOver) {
@@ -3487,7 +4140,7 @@ function resolveTimeCycle(manual = false) {
       const domain = getAnomalyDomain(ad);
       if (domain === 'memetic' && techMods.faradayImmuneMemetic && (c.isolated || isCellCoveredBy(c, 'faraday'))) return;
       const containment = evaluateContainment(state.world, c, { sraRadiusMult: techMods.sraRadiusMult || 1 });
-      let chance = (SCP_ECONOMY.tierCyclePressureChance[ad.tier] || 0.15) * (c.isolated ? 0.65 : 1.0) * containment.pressureMult * bloodMoon.pressureMult;
+      let chance = applyDifficultyPressure((SCP_ECONOMY.tierCyclePressureChance[ad.tier] || 0.15) * (c.isolated ? 0.65 : 1.0) * containment.pressureMult * bloodMoon.pressureMult, state.difficulty);
       if (isCellCoveredBy(c, 'sra')) chance *= (1 - techMods.sraProtectChance);
       if (Math.random() < chance) adjustCellStability(c, -1, bloodMoon.active ? '血月周期收容压迫' : '周期收容压迫');
       if (!ad.breached && containment.cycleStabilityDelta !== 0) adjustCellStability(c, containment.cycleStabilityDelta, '异常特性与邻近联动');
@@ -3505,17 +4158,20 @@ function checkStaffWipe() {
   if (!state.gameOver && getLivingStaff().length <= 0 && state.funds < 25) triggerGameOver('terminated');
 }
 
-function triggerGameOver(endingType = 'ck') {
+function triggerGameOver(endingType = 'ck', reason = '') {
   if (state.gameOver) return;
   state.gameOver = true;
   state.speed = 0;
   clearSave();
   sound.playAlarm();
   $('kclassBanner')?.classList.remove('show');
+  const terminatedDesc = reason === 'deficit'
+    ? `站点连续 ${MAX_CONSECUTIVE_DEFICITS} 个班次陷入预算赤字无法履约，O5 财务稽核组已强制接管并冻结主管权限。`
+    : '站点失去全部在编人员或叠加失控赤字，总部已派驻接管部队接管 SITE-09。';
   const map = {
     ck: { k: 'CK-CLASS REALITY RESTRUCTURING', t: 'SITE-09 现实失稳结案报告', d: '站点休谟归零，地下建筑群已坍缩入高维裂隙。永久档案馆记录已保留。' },
     nuke: { k: 'O5 ALPHA WARHEAD DETONATION', t: '连锁越狱全面失守 — O5 启动原地核弹清洗', d: '同时爆发 3 处以上收容暴动，O5 议会引爆了站底核弹。' },
-    terminated: { k: 'O5 COUNCIL TAKEOVER', t: '全员覆灭 / 连续赤字 — 主管权限已撤销', d: '站点失去编制或陷入连续赤字叠加收容事故，总部已派驻接管部队。' },
+    terminated: { k: 'O5 COUNCIL TAKEOVER', t: reason === 'deficit' ? '连续预算赤字 — O5 财务接管结案' : '全员覆灭 / 连续赤字 — 主管权限已撤销', d: terminatedDesc },
   };
   const info = map[endingType] || map.ck;
   if ($('gameoverKicker')) $('gameoverKicker').textContent = info.k;
@@ -3632,9 +4288,15 @@ function renderEventDesk() {
           const asset = selectBlackMarketSurrenderAsset(state.inventory);
           reason = asset ? `交出：${asset.label}` : '无库存（改扣₵85+问询）';
         }
-        return `<button class="event-choice-btn" data-event-choice="${choice.id}" type="button" ${disabled ? 'disabled' : ''}><strong>${choice.label}</strong><span>${choice.detail}</span><small class="event-choice-meta">${reason}</small></button>`;
+        const tagsHtml = Array.isArray(choice.tags) && choice.tags.length
+          ? `<div class="event-choice-tags">${choice.tags.map((t) => `<span class="event-choice-tag">${t}</span>`).join('')}</div>`
+          : '';
+        return `<button class="event-choice-btn" data-event-choice="${choice.id}" type="button" ${disabled ? 'disabled' : ''}><strong>${choice.label}</strong><span>${choice.detail}${tagsHtml}</span><small class="event-choice-meta">${reason}</small></button>`;
       }).join('');
-      html += `<article class="event-card" data-event-dynamic><div class="event-card-kicker">${def.kicker}</div><h3>${def.title}</h3><p>${def.description}</p>${target}<div class="event-choice-list">${choices}</div></article>`;
+      const dismissBtn = def.dismissible
+        ? `<button class="event-dismiss-btn" data-dismiss-event type="button">搁置/驳回</button>`
+        : '';
+      html += `<article class="event-card" data-event-dynamic><div class="event-card-head-row"><div class="event-card-kicker">${def.kicker}</div>${dismissBtn}</div><h3>${def.title}</h3><p>${def.description}</p>${target}<div class="event-choice-list">${choices}</div></article>`;
     }
   } else html += '<div class="event-empty" data-event-dynamic>当前频道平静，暂无待处置电报。</div>';
   state.timedEvents.forEach((timed) => {
@@ -3662,7 +4324,7 @@ function renderEventDesk() {
 
   const queue = $('eventQueueList');
   if (queue) queue.innerHTML = state.eventQueue.length
-    ? state.eventQueue.map((event, i) => `<div class="event-queue-item"><span>${i + 1}</span><strong>${getEventDef(event.defId)?.title || '未知电报'}</strong></div>`).join('')
+    ? state.eventQueue.map((event, i) => `<button class="event-queue-item event-queue-item-btn" data-promote-event="${i}" type="button"><span><strong>${i + 1}.</strong> ${getEventDef(event.defId)?.title || '未知电报'}</span><small>点击优先处理</small></button>`).join('')
     : '<div class="event-empty">队列空闲。新周期会自动送达一封电报，最多保留两条。</div>';
   const log = $('eventLogList');
   if (log) log.innerHTML = state.eventLog.length
@@ -3755,19 +4417,36 @@ function createContainmentRuleSummary(cell) {
   const anomalyData = cell.anomaly?.anomalyData;
   const evaluation = evaluateContainment(state.world, cell, { sraRadiusMult: getCurrentTechMods().sraRadiusMult || 1 });
   const research = getAnomalyResearchView(anomalyData, evaluation);
+  const env = evaluation.environment || {};
+  const obs = Math.max(0, Math.min(3, Math.floor(Number(anomalyData?.observation || 0))));
   const wrap = document.createElement('div');
   wrap.className = 'room-quick-actions containment-rule-summary';
+  const envPills = [
+    { label: env.isolated ? '铅壁隔离' : '常规地面', on: env.isolated },
+    { label: env.lightOn ? '照明开启' : '照明关闭', on: env.lightOn },
+    { label: env.coveredByCamera ? 'CCTV 监控' : '无监控', on: env.coveredByCamera },
+    { label: env.coveredBySra ? '稳定锚' : '无稳定锚', on: env.coveredBySra },
+    { label: env.coveredByFaraday ? '法拉第笼' : '无屏蔽笼', on: env.coveredByFaraday },
+    { label: env.coveredByDamper ? '声学阻尼' : '无阻尼器', on: env.coveredByDamper },
+    { label: env.coveredByCryo ? '低温抑焰' : '无抑焰喷淋', on: env.coveredByCryo },
+  ];
   const traitText = [
     research.traitLabels.length ? research.traitLabels.join(' · ') : '未鉴定特性',
     research.unknownTraitCount > 0 ? `待研究 ×${research.unknownTraitCount}` : '',
   ].filter(Boolean).join(' · ');
   const knownFactors = research.factors.map((factor) => `${factor.label}${factor.sourceCellId ? `（${factor.sourceCellId}）` : ''}`);
   if (research.hasUnknownActiveFactors) knownFactors.push('存在未验证环境反应');
+  const obsGuide = obs < 3
+    ? `<div class="room-status-line" style="color:#26486e;"><span>档案解密 ${obs}/3</span><span>下次巡检解锁 2 项指标 + 1 条规则 + 拨款与洞察</span></div>`
+    : '<div class="room-status-line" style="color:#1e5742;"><span>档案解密 3/3</span><span>已享 +45% 长期收容津贴加成</span></div>';
+
   wrap.innerHTML = `
-    <div class="room-quick-title">收容研究 ${research.level}/3</div>
+    <div class="room-quick-title">物理收容环境监测与研究（${research.level}/3）</div>
+    <div class="env-pill-row">${envPills.map((p) => `<span class="env-pill ${p.on ? 'is-on' : ''}">${p.label}</span>`).join('')}</div>
+    ${obsGuide}
     <div class="room-status-line"><span>${traitText}</span><span>压迫 ${research.pressureText}</span></div>
     ${research.mutation ? `<div class="room-status-line"><span>已确认变异</span><span>${research.mutation.label}</span></div>` : ''}
-    <div class="room-status-line"><span>${knownFactors.join('；') || '尚无环境证据，请调整设施或邻接后巡检'}</span></div>
+    <div class="room-status-line"><span>${knownFactors.join('；') || '尚无环境证据，请通过物理建房/设施布置后巡检验证'}</span></div>
     ${research.experiments.length ? `<div class="room-quick-title">实验日志</div>${research.experiments.map((entry) => `<div class="room-status-line"><span>T+${entry.time.toFixed(1)}s</span><span>${entry.text}${entry.sourceCellId ? `（${entry.sourceCellId}）` : ''}</span></div>`).join('')}` : ''}`;
   return wrap;
 }
@@ -3841,19 +4520,6 @@ function openInspectorForCell(cellId) {
   }
   if (cell.anomaly) extra.appendChild(createContainmentRuleSummary(cell));
   extra.appendChild(createRoomQuickActions(cell));
-
-  if (cell.anomaly) {
-    const wWrap = document.createElement('div');
-    wWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;justify-content:center;width:100%;';
-    wWrap.innerHTML = WEATHER_ORDER.map((wid) => `<button class="w-mini-btn ${cell.anomaly.anomalyData.weather === wid ? 'active' : ''}" data-w="${wid}">${sigil(WEATHERS[wid].icon)} ${WEATHERS[wid].short}</button>`).join('');
-    wWrap.querySelectorAll('.w-mini-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        cell.anomaly.anomalyData.weather = b.dataset.w;
-        openInspectorForCell(cellId);
-      });
-    });
-    extra.appendChild(wWrap);
-  }
 
   drawer?.classList.add('open');
   updateZoomPillVisibility();
@@ -3951,8 +4617,21 @@ function unlockTechNode(nodeId) {
   }
 }
 
-function openOpsModal() {
-  sound.playClick();
+const INLINE_DISCOVERY_LABELS = {
+  work_with_ego: '特工穿戴逆向 E.G.O 武装',
+  work_safe_amnestics: '记忆删除剂紧急稳控异常',
+  work_mnestics_antimeme: 'W级记忆强化剂显影锁定逆模因',
+};
+
+function getDiscoveryLabelById(id) {
+  const rule = RECIPE_REGISTRY.find((r) => r.id === id);
+  return rule?.discoveryLabel || INLINE_DISCOVERY_LABELS[id] || id;
+}
+
+function populateOpsModalOptions() {
+  const total = getTotalRecipeCount('pa');
+  if ($('opsRecipeTotal')) $('opsRecipeTotal').textContent = String(total);
+
   const opts = [];
   getOccupiedCells().forEach((c) => {
     const ad = c.anomaly.anomalyData;
@@ -3964,9 +4643,38 @@ function openOpsModal() {
   getLivingStaff().forEach((st) => opts.push({ key: `st:${st.id}`, label: `[外勤] ${st.name}` }));
 
   const html = opts.length ? opts.map((o) => `<option value="${o.key}">${o.label}</option>`).join('') : '<option value="">（暂无样本）</option>';
-  $('opsSlotA').innerHTML = html;
-  $('opsSlotB').innerHTML = `<option value="">（无样本 B）</option>${html}`;
-  $('opsTalkSelect').innerHTML = html;
+  if ($('opsSlotA')) $('opsSlotA').innerHTML = html;
+  if ($('opsSlotB')) $('opsSlotB').innerHTML = `<option value="">（无样本 B）</option>${html}`;
+  if ($('opsTalkSelect')) $('opsTalkSelect').innerHTML = html;
+
+  const box = $('opsDiscoveredBox');
+  if (box) {
+    const found = state.meta.discoveredRecipes || [];
+    const tags = found.length
+      ? `<div class="ops-discovered-tags">${found.map((id) => `<span class="ops-discovered-tag">${getDiscoveryLabelById(id)}</span>`).join('')}</div>`
+      : '<div style="margin-top:4px;color:var(--muted);">尚未试出隐藏配方；请观察异常档案线索或在现场试验协议。</div>';
+    box.innerHTML = `<strong>已记录隐秘实验（${found.length} / ${total}）</strong>${tags}`;
+  }
+}
+
+function setOpsStudyFeedback(tone, text) {
+  const fb = $('opsStudyFeedback');
+  if (!fb) return;
+  if (!text) {
+    fb.hidden = true;
+    fb.textContent = '';
+    fb.className = 'ops-feedback';
+    return;
+  }
+  fb.hidden = false;
+  fb.textContent = text;
+  fb.className = `ops-feedback ${tone === 'good' ? 'is-good' : tone === 'warn' ? 'is-warn' : ''}`;
+}
+
+function openOpsModal() {
+  sound.playClick();
+  populateOpsModalOptions();
+  setOpsStudyFeedback(null, '');
   $('opsModal')?.classList.add('open');
 }
 
@@ -4029,12 +4737,25 @@ function buildRecipeApi() {
 function runStudyOp() {
   const a = resolveOpsTarget($('opsSlotA')?.value);
   const b = resolveOpsTarget($('opsSlotB')?.value);
-  if (!a || (b && $('opsSlotA').value === $('opsSlotB').value)) return;
-  if (a.src === 'clue' && b?.src === 'clue' && (state.activeEvent ? 1 : 0) + state.eventQueue.length >= 3) {
-    pushTicker('调度队列已满，密文未消耗；请先处理现有电报。', 'warn');
+  if (!a || (b && $('opsSlotA').value === $('opsSlotB').value)) {
+    setOpsStudyFeedback('warn', '请选择有效样本（样本 A 与样本 B 不能完全相同）。');
     return;
   }
-  const matched = matchAndExecuteRecipe({ kind: 'study', x: 0, y: 0, slots: [{ key: 'a', card: a.card }, { key: 'b', card: b ? b.card : null }] }, buildRecipeApi(), { mode: 'pa' });
+  if (a.src === 'clue' && b?.src === 'clue' && (state.activeEvent ? 1 : 0) + state.eventQueue.length >= 3) {
+    const msg = '调度队列已满，密文未消耗；请先处理现有电报。';
+    setOpsStudyFeedback('warn', msg);
+    pushTicker(msg, 'warn');
+    return;
+  }
+  const studySlots = [{ key: 'a', card: a.card }, { key: 'b', card: b ? b.card : null }];
+  let matchedSummary = '';
+  const api = buildRecipeApi();
+  const baseLog = api.log;
+  api.log = (msg, tone) => {
+    matchedSummary = msg;
+    baseLog(msg, tone);
+  };
+  const matched = matchAndExecuteRecipe({ kind: 'study', x: 0, y: 0, slots: studySlots }, api, { mode: 'pa' });
   if (matched) {
     if (a.src === 'amn') state.inventory.amnestics = Math.max(0, state.inventory.amnestics - 1);
     if (a.src === 'mn') state.inventory.mnestics = Math.max(0, state.inventory.mnestics - 1);
@@ -4043,10 +4764,13 @@ function runStudyOp() {
     if (b?.src === 'mn') state.inventory.mnestics = Math.max(0, state.inventory.mnestics - 1);
     if (b?.src === 'clue') state.inventory.clues = state.inventory.clues.filter((x) => x.id !== b.clue.id);
     sound.playReveal('HE');
+    populateOpsModalOptions();
+    setOpsStudyFeedback('good', matchedSummary || '交叉实验成功触发隐秘反应！');
   } else {
-    pushTicker('[无特殊反应] 未触发当前可用的隐藏配方，未消耗样本或资源。', 'info');
+    const diag = diagnoseStudyAttempt(studySlots, { mode: 'pa' });
+    setOpsStudyFeedback(diag.tone, diag.message);
+    pushTicker(`[交叉研究诊断] ${diag.message}`, 'info');
   }
-  $('opsModal')?.classList.remove('open');
   updateHUD();
   scheduleSave();
 }
@@ -4074,10 +4798,7 @@ function runTalkOp() {
 }
 
 function updateCodexFooter() {
-  if ($('btnNewRunFromCodex')) {
-    $('btnNewRunFromCodex').textContent = state.newRunArmed ? '再次点击确认新局' : '开启新局';
-    $('btnNewRunFromCodex').classList.toggle('btn-danger', state.newRunArmed);
-  }
+  if ($('btnNewRunFromCodex')) $('btnNewRunFromCodex').textContent = '开启新局…';
   if ($('btnResetCodex')) {
     $('btnResetCodex').textContent = state.codexResetArmed ? '再次点击确认清空' : '重置档案馆';
     $('btnResetCodex').classList.toggle('active', state.codexResetArmed);
@@ -4091,7 +4812,6 @@ function updateCodexFooter() {
 function openCodexModal() {
   sound.playClick();
   state.codexResetArmed = false;
-  state.newRunArmed = false;
   $('codexStatsRow').innerHTML = `
     <div class="codex-stat-box"><small>最高存活周期</small><strong>DAY ${String(state.meta.bestCycle).padStart(2, '0')}</strong></div>
     <div class="codex-stat-box"><small>已收录异常</small><strong>${state.meta.discoveredAnomalies.length} / ${ALL_ANOMALIES.length}</strong></div>
@@ -4106,6 +4826,316 @@ function openCodexModal() {
 }
 
 /* =========================================================
+   PHASE C: SAVE MANAGER, JSON EXPORT/IMPORT & NEW RUN DIALOG
+   ========================================================= */
+function formatSaveTimestamp(value) {
+  const time = Number(value);
+  if (!Number.isFinite(time) || time <= 0) return '时间未知';
+  const t = new Date(time);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
+
+function describeSnapshotSummary(summary) {
+  const info = summary || {};
+  const parts = [
+    `周期 ${String(info.cycle || 1).padStart(2, '0')}`,
+    `预算 ₵${Math.round(Number(info.funds || 0))}`,
+    `在编 ${info.staffAlive ?? 0}/${info.staffTotal ?? 0}`,
+    `收容 ${info.anomalies ?? 0}`,
+  ];
+  if (info.raiders) parts.push(`入侵 ×${info.raiders}`);
+  if (info.breaches) parts.push(`突破 ×${info.breaches}`);
+  return parts.join(' · ');
+}
+
+function setSaveManagerStatus(message, tone = 'info') {
+  const el = $('saveManagerStatus');
+  if (!el) return;
+  el.textContent = message;
+  el.dataset.tone = tone;
+}
+
+function downloadTextFile(filename, text) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function openSaveModal() {
+  sound.playClick();
+  state.saveArmed = null;
+  setSaveManagerStatus('');
+  renderSaveManager();
+  $('saveModal')?.classList.add('open');
+}
+
+function closeSaveModal() {
+  state.saveArmed = null;
+  $('saveModal')?.classList.remove('open');
+}
+
+function renderSaveManager() {
+  const list = $('saveSlotList');
+  if (!list) return;
+  const slots = listSlots(localStorage, { width: GRID_W, height: GRID_H });
+  list.innerHTML = slots.map((slot) => renderSaveSlotRow(slot)).join('');
+  const current = $('saveCurrentSummary');
+  if (!current) return;
+  const preset = getRunDifficulty();
+  let summary = null;
+  try { summary = summarizeRunSnapshot(buildRunSnapshot()); } catch {}
+  const autosave = state.lastSavedAt ? `自动存档 ${formatSaveTimestamp(state.lastSavedAt)}` : '自动存档：尚未写入';
+  current.innerHTML = summary
+    ? `<div class="save-current-line"><strong>当前进度</strong><span>${describeSnapshotSummary(summary)}</span></div>
+       <div class="save-current-line"><span>难度 ${preset.label}（${preset.kicker}）</span><span>${autosave}</span></div>`
+    : `<div class="save-current-line"><span>当前进度无法生成快照。</span><span>${autosave}</span></div>`;
+}
+
+function renderSaveSlotRow(slot) {
+  const armed = state.saveArmed && state.saveArmed.slotId === slot.slotId ? state.saveArmed.action : null;
+  const usable = slot.status === 'ok';
+  let main;
+  if (usable) {
+    const preset = getDifficultyPreset(slot.summary.difficulty);
+    main = `<div class="save-slot-title"><strong>槽位 ${slot.slotId}</strong><span>${escapeSaveText(slot.label || '手动存档')}</span></div>
+      <div class="save-slot-meta">${describeSnapshotSummary(slot.summary)}</div>
+      <div class="save-slot-meta">难度 ${preset.label} · ${formatSaveTimestamp(slot.summary.savedAt)} · ${escapeSaveText(slot.appVersion || '未知版本')} · ${Math.max(1, Math.round(slot.bytes / 1024))} KB</div>`;
+  } else if (slot.status === 'corrupt' || slot.status === 'error') {
+    main = `<div class="save-slot-title"><strong>槽位 ${slot.slotId}</strong><span class="is-warn">存档不可用</span></div>
+      <div class="save-slot-meta">${escapeSaveText(slot.error || '无法解析该槽位内容')}（可删除后重新保存）</div>`;
+  } else {
+    main = `<div class="save-slot-title"><strong>槽位 ${slot.slotId}</strong><span>空槽位</span></div>
+      <div class="save-slot-meta">尚未写入任何手动存档。</div>`;
+  }
+  const button = (action, text, { cls = '', disabled = false } = {}) =>
+    `<button class="btn ${cls}" type="button" data-save-action="${action}" data-slot-id="${slot.slotId}"${disabled ? ' disabled' : ''}>${text}</button>`;
+  return `<div class="save-slot-row" data-slot-status="${slot.status}">
+    <div class="save-slot-main">${main}</div>
+    <div class="save-slot-actions">
+      ${button('save', armed === 'save' ? '确认覆盖' : '保存', { cls: armed === 'save' ? 'btn-danger active' : '' })}
+      ${button('load', armed === 'load' ? '确认载入' : '载入', { cls: armed === 'load' ? 'btn-danger active' : '', disabled: !usable })}
+      ${button('export', '导出 JSON', { disabled: !usable })}
+      ${button('delete', armed === 'delete' ? '确认删除' : '删除', { cls: `btn-danger${armed === 'delete' ? ' active' : ''}`, disabled: slot.status === 'empty' })}
+    </div>
+  </div>`;
+}
+
+function handleSaveSlotAction(slotId, action) {
+  const id = normalizeSlotId(slotId);
+  if (id === null) return;
+  const slot = readSlot(localStorage, id, { width: GRID_W, height: GRID_H });
+  const destructive = action === 'load' || action === 'delete' || (action === 'save' && slot.status === 'ok');
+  const armed = Boolean(state.saveArmed && state.saveArmed.slotId === id && state.saveArmed.action === action);
+  if (destructive && !armed) {
+    state.saveArmed = { slotId: id, action };
+    sound.playClick();
+    renderSaveManager();
+    return;
+  }
+  state.saveArmed = null;
+  if (action === 'save') saveCurrentRunToSlot(id);
+  else if (action === 'load') loadRunFromSlot(slot);
+  else if (action === 'export') exportSlotToJson(slot);
+  else if (action === 'delete') removeSaveSlot(id);
+  renderSaveManager();
+}
+
+function saveCurrentRunToSlot(slotId) {
+  if (state.gameOver) {
+    setSaveManagerStatus('本局已结案，无法再手动存档；可载入其他槽位或导入 JSON。', 'warn');
+    return;
+  }
+  let snapshot;
+  try {
+    snapshot = buildRunSnapshot();
+  } catch (error) {
+    setSaveManagerStatus('生成存档快照失败：' + (error?.message || error), 'warn');
+    return;
+  }
+  const result = writeSlot(localStorage, slotId, snapshot, {
+    label: `${getRunDifficulty().label} · 周期 ${String(state.cycle).padStart(2, '0')}`,
+    appVersion: APP_VERSION,
+    width: GRID_W,
+    height: GRID_H,
+  });
+  if (!result.ok) {
+    setSaveManagerStatus(result.error, 'warn');
+    return;
+  }
+  sound.playStamp();
+  setSaveManagerStatus(`已保存到槽位 ${slotId}（${Math.max(1, Math.round(result.bytes / 1024))} KB）。`, 'good');
+}
+
+/* Staged loads validate first, then write the autosave key and reload so restore stays a single commit. */
+function commitStagedRun(raw, difficultyId) {
+  const parsed = parseSaveText(raw, { width: GRID_W, height: GRID_H });
+  if (!parsed.ok) {
+    setSaveManagerStatus(parsed.error, 'warn');
+    return false;
+  }
+  const nextDifficulty = normalizeDifficultyId(difficultyId || parsed.summary.difficulty || state.difficulty);
+  suppressAutoSave = true;
+  try {
+    localStorage.setItem(PA_SAVE_KEY, JSON.stringify(parsed.snapshot));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty: nextDifficulty }));
+  } catch (error) {
+    suppressAutoSave = false;
+    setSaveManagerStatus('写入自动档失败：' + (error?.message || error), 'warn');
+    return false;
+  }
+  location.reload();
+  return true;
+}
+
+function loadRunFromSlot(slot) {
+  if (slot.status !== 'ok') {
+    setSaveManagerStatus(slot.error || '该槽位没有可载入的存档。', 'warn');
+    return;
+  }
+  commitStagedRun(slot.raw, slot.summary?.difficulty);
+}
+
+function exportSlotToJson(slot) {
+  if (slot.status !== 'ok') {
+    setSaveManagerStatus('该槽位没有可导出的存档。', 'warn');
+    return;
+  }
+  try {
+    const text = buildExportText(slot.snapshot, { appVersion: APP_VERSION, label: `槽位 ${slot.slotId}`, width: GRID_W, height: GRID_H });
+    downloadTextFile(suggestExportFilename(slot.summary), text);
+    setSaveManagerStatus(`已导出槽位 ${slot.slotId} 的 JSON。`, 'good');
+  } catch (error) {
+    setSaveManagerStatus('导出失败：' + (error?.message || error), 'warn');
+  }
+}
+
+function exportCurrentRun() {
+  if (state.gameOver) {
+    setSaveManagerStatus('本局已结案，无法导出当前进度；可导出槽位或导入 JSON。', 'warn');
+    return;
+  }
+  let snapshot;
+  try {
+    snapshot = buildRunSnapshot();
+  } catch (error) {
+    setSaveManagerStatus('生成存档快照失败：' + (error?.message || error), 'warn');
+    return;
+  }
+  try {
+    const text = buildExportText(snapshot, { appVersion: APP_VERSION, label: '当前进度', width: GRID_W, height: GRID_H });
+    downloadTextFile(suggestExportFilename(summarizeRunSnapshot(snapshot)), text);
+    setSaveManagerStatus('已导出当前进度 JSON。', 'good');
+  } catch (error) {
+    setSaveManagerStatus('导出失败：' + (error?.message || error), 'warn');
+  }
+}
+
+function removeSaveSlot(slotId) {
+  const result = deleteSlot(localStorage, slotId);
+  if (!result.ok) {
+    setSaveManagerStatus(result.error, 'warn');
+    return;
+  }
+  sound.playClick();
+  setSaveManagerStatus(`已删除槽位 ${slotId} 的存档。`, 'info');
+}
+
+function importJsonIntoSlot(text, slotId) {
+  const id = normalizeSlotId(slotId);
+  if (id === null) {
+    setSaveManagerStatus('请先选择要导入的槽位。', 'warn');
+    return;
+  }
+  const parsed = parseSaveText(text, { width: GRID_W, height: GRID_H });
+  if (!parsed.ok) {
+    setSaveManagerStatus(parsed.error, 'warn');
+    return;
+  }
+  const result = writeSlot(localStorage, id, parsed.snapshot, {
+    label: parsed.label || '导入的存档',
+    appVersion: parsed.appVersion || APP_VERSION,
+    width: GRID_W,
+    height: GRID_H,
+  });
+  if (!result.ok) {
+    setSaveManagerStatus(result.error, 'warn');
+    return;
+  }
+  sound.playStamp();
+  setSaveManagerStatus(`已导入到槽位 ${id}（${describeSnapshotSummary(parsed.summary)}），点击【载入】即可恢复。`, 'good');
+}
+
+async function handleImportFile(file) {
+  if (!file) return;
+  if (Number(file.size) > MAX_IMPORT_CHARS) {
+    setSaveManagerStatus('存档文件过大（超过 4 MB），已拒绝导入。', 'warn');
+    return;
+  }
+  let text = '';
+  try {
+    text = await file.text();
+  } catch (error) {
+    setSaveManagerStatus('读取文件失败：' + (error?.message || error), 'warn');
+    return;
+  }
+  importJsonIntoSlot(text, $('saveImportTarget')?.value);
+  renderSaveManager();
+}
+
+function openNewRunDialog(source = 'codex') {
+  state.newRunSource = source;
+  state.newRunDifficultyId = normalizeDifficultyId(state.difficulty);
+  $('saveModal')?.classList.remove('open');
+  $('codexModal')?.classList.remove('open');
+  renderNewRunDialog();
+  sound.playClick();
+  $('newRunModal')?.classList.add('open');
+}
+
+function closeNewRunDialog() {
+  $('newRunModal')?.classList.remove('open');
+  if (state.newRunSource === 'saves') openSaveModal();
+  else if (state.newRunSource === 'codex') openCodexModal();
+}
+
+function renderNewRunDialog() {
+  const list = $('newRunDifficultyList');
+  if (list) {
+    list.innerHTML = listDifficultyPresets().map((preset) => {
+      const selected = preset.id === state.newRunDifficultyId;
+      return `<label class="difficulty-option${selected ? ' is-selected' : ''}">
+        <input type="radio" name="newRunDifficulty" value="${preset.id}"${selected ? ' checked' : ''} />
+        <span class="difficulty-head"><strong>${preset.label}</strong><em>${preset.kicker}</em></span>
+        <span class="difficulty-desc">${preset.summary}</span>
+        <span class="difficulty-mods">${describeDifficultyModifiers(preset)}</span>
+      </label>`;
+    }).join('');
+  }
+  const warn = $('newRunWarning');
+  if (!warn) return;
+  const archive = `永久档案馆记录（已收录异常 ${state.meta.discoveredAnomalies.length} 项、隐秘配方 ${state.meta.discoveredRecipes.length} 项、最高周期 ${state.meta.bestCycle}）会保留。`;
+  warn.innerHTML = state.gameOver
+    ? `<p>当前站点已结案。确认后将按所选难度重建 SITE-09。</p><p>${archive}</p>`
+    : `<p>当前第 ${String(state.cycle).padStart(2, '0')} 周期、预算 ₵${state.funds}、难度「${getRunDifficulty().label}」的站点进度与全部建筑将被清除，且无法撤销。</p><p>${archive}</p>`;
+}
+
+function startNewRun(difficultyId) {
+  const id = normalizeDifficultyId(difficultyId);
+  suppressAutoSave = true;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty: id })); } catch {}
+  clearSave();
+  location.reload();
+}
+
+/* =========================================================
    MAIN 60FPS GAME LOOP & INPUT BINDING
    ========================================================= */
 function isModalOpen() {
@@ -4114,7 +5144,9 @@ function isModalOpen() {
     $('codexModal')?.classList.contains('open') ||
     $('opsModal')?.classList.contains('open') ||
     $('victoryModal')?.classList.contains('open') ||
-    $('gameoverModal')?.classList.contains('open'),
+    $('gameoverModal')?.classList.contains('open') ||
+    $('saveModal')?.classList.contains('open') ||
+    $('newRunModal')?.classList.contains('open'),
   );
 }
 
@@ -4124,6 +5156,7 @@ function setSpeed(spd) {
   $('btnPause')?.classList.toggle('active', spd === 0);
   $('btnSpeed1')?.classList.toggle('active', spd === 1);
   $('btnSpeed2')?.classList.toggle('active', spd === 2);
+  $('btnSpeed3')?.classList.toggle('active', spd === 3);
   $('pausedPill')?.classList.toggle('show', spd === 0);
   sound.playClick();
 }
@@ -4137,6 +5170,7 @@ let simAccum = 0;
 
 function stepSimulation(simDt) {
   state.simulationTime += simDt;
+  if (state.airlockPulseCd > 0) state.airlockPulseCd = Math.max(0, state.airlockPulseCd - simDt);
   state.saveAccum += simDt;
   if (state.saveAccum >= 10) {
     state.saveAccum = 0;
@@ -4175,9 +5209,10 @@ function stepSimulation(simDt) {
       const domains = Object.keys(state.insights);
       const domain = targetCell ? getAnomalyDomain(targetCell.anomaly.anomalyData) : domains[Math.floor(Math.random() * domains.length)];
       state.insights[domain] += 1;
+      state.funds += 25;
       const lab = mannedLabs[0];
-      pushFx({ type: 'floatText', x: (lab.x1 + lab.x2 + 1) / 2, y: (lab.y1 + lab.y2 + 1) / 2, text: `${DOMAIN_META[domain]?.short || domain}洞察 +1` });
-      pushTicker(`[研究分析室产出] 坐岗特工完成阶段解码，${DOMAIN_META[domain]?.short || domain}洞察 +1！`, 'good');
+      pushFx({ type: 'floatText', x: (lab.x1 + lab.x2 + 1) / 2, y: (lab.y1 + lab.y2 + 1) / 2, text: `+₵25 · ${DOMAIN_META[domain]?.short || domain}洞察+1` });
+      pushTicker(`[研究分析室产出 +₵25] 坐岗特工提交阶段观测简报，${DOMAIN_META[domain]?.short || domain}洞察 +1！`, 'good');
       updateHUD();
       scheduleSave();
     }
@@ -4232,6 +5267,12 @@ function gameLoop(now) {
     state.tick += 1;
     if (state.tick % 10 === 0) {
       if (state.eventDeskOpen) updateEventClocks();
+      if (state.arrivalNotice && performance.now() >= state.arrivalNotice.expiresAt) {
+        state.arrivalNotice = null;
+        renderContextPill();
+      }
+      if (state.raiders.length > 0 && state.airlockPulseCd > 0) renderContextPill();
+      if (state.selectedStaffId) renderStaffCardPopover();
       if (state.breaches.length === 0 && state.raiders.length === 0 && getBloodMoonModifiers(state.timedEvents).active) {
         renderContextPill();
       }
@@ -4283,25 +5324,38 @@ function gameLoop(now) {
 }
 
 function hydrateIcons() {
-  if ($('btnPause')) $('btnPause').innerHTML = `${sigil('pause')} 暂停`;
-  if ($('btnSpeed1')) $('btnSpeed1').innerHTML = `${sigil('play')} 1×`;
-  if ($('btnSpeed2')) $('btnSpeed2').innerHTML = `${sigil('fast')} 2×`;
-  if ($('btnOpenPacks')) $('btnOpenPacks').innerHTML = `${sigil('protocol')} 调度台 <strong id="eventCountBadge">0</strong>`;
-  if ($('btnOpenTech')) $('btnOpenTech').innerHTML = `${sigil('study')} 科技树 <strong id="techCountBadge">${state.unlockedTechs.size}/${TECH_NODES.length}</strong>`;
-  if ($('btnOpenOps')) $('btnOpenOps').innerHTML = `${sigil('talk')} 研究/外交`;
-  if ($('btnOpenCodex')) $('btnOpenCodex').innerHTML = `${sigil('archive')} 档案馆 <strong id="codexCount">${state.meta.discoveredAnomalies.length}/${ALL_ANOMALIES.length}</strong>`;
-  if ($('btnNextCycleNow')) $('btnNextCycleNow').innerHTML = `${sigil('time')} 结算`;
-  if ($('catSelect')) $('catSelect').innerHTML = `${sigil('center')} 选择`;
-  if ($('catBuild')) $('catBuild').innerHTML = `${sigil('bulkhead')} 建造`;
-  if ($('catObjects')) $('catObjects').innerHTML = `${sigil('energy')} 设施`;
-  if ($('catStaff')) $('catStaff').innerHTML = `${sigil('personnel')} 编制`;
-  if ($('catProtocols')) $('catProtocols').innerHTML = `${sigil('protocol')} 协议`;
-  if ($('btnUtilities')) $('btnUtilities').innerHTML = `${sigil('energy')} 管网 [U]`;
-  if ($('btnSurveillance')) $('btnSurveillance').innerHTML = `${sigil('center')} 监控 [V]`;
-  if ($('btnDeployment')) $('btnDeployment').innerHTML = `${sigil('personnel')} 部署 [D]`;
+  if ($('appVersionBadge')) $('appVersionBadge').textContent = APP_VERSION;
+  /* Phase D: HUD icons are declared in markup via data-ico so badge elements stay intact. */
+  document.querySelectorAll('.hud-ico[data-ico]').forEach((el) => { el.innerHTML = sigil(el.dataset.ico); });
+  if ($('opsRecipeTotal')) $('opsRecipeTotal').textContent = String(getTotalRecipeCount('pa'));
+  /* Phase D: bottom toolbar buttons are blueprint squares with a label underneath. */
+  const bpButton = (id, icon, label) => {
+    const el = $(id);
+    if (el) el.innerHTML = '<span class="bp-ico">' + sigil(icon) + '</span><span class="bp-label">' + label + '</span>';
+  };
+  bpButton('catSelect', 'center', '选择');
+  bpButton('catBuild', 'wrench', '建造');
+  bpButton('catObjects', 'facility', '设施');
+  bpButton('catStaff', 'personnel', '编制');
+  bpButton('catProtocols', 'protocol', '协议');
+  bpButton('btnUtilities', 'energy', '管网 U');
+  bpButton('btnSurveillance', 'cctv', '监控 V');
+  bpButton('btnDeployment', 'shield', '部署 D');
 }
 
 function bindEvents() {
+  /* Phase D: dossier tabs switch between the four site windows without leaving the modal layer. */
+  document.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-dossier-target]');
+    if (!tab) return;
+    const target = tab.dataset.dossierTarget;
+    ['techModal', 'opsModal', 'codexModal', 'saveModal'].forEach((id) => $(id)?.classList.remove('open'));
+    if (target === 'techModal') openTechModal();
+    else if (target === 'opsModal') openOpsModal();
+    else if (target === 'codexModal') openCodexModal();
+    else if (target === 'saveModal') openSaveModal();
+  });
+
   const cv = $('siteCanvas');
   const activePtrs = new Map();
   let pinch = null;
@@ -4439,7 +5493,44 @@ function bindEvents() {
   $('btnPause')?.addEventListener('click', () => setSpeed(state.speed === 0 ? 1 : 0));
   $('btnSpeed1')?.addEventListener('click', () => setSpeed(1));
   $('btnSpeed2')?.addEventListener('click', () => setSpeed(2));
-  $('btnNextCycleNow')?.addEventListener('click', () => { resolveTimeCycle(true); });
+  $('btnSpeed3')?.addEventListener('click', () => setSpeed(3));
+
+  $('btnOpenLedger')?.addEventListener('click', () => {
+    state.ledgerOpen = !state.ledgerOpen;
+    if (state.ledgerOpen) state.objectivesOpen = false;
+    sound.playClick();
+    updateHUD();
+  });
+  $('ledgerPopover')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnCloseLedger')) {
+      state.ledgerOpen = false;
+      updateHUD();
+      return;
+    }
+    const dismissBtn = e.target.closest('[data-dismiss-role]');
+    if (dismissBtn && !dismissBtn.disabled) dismissStaffByRole(dismissBtn.dataset.dismissRole);
+  });
+
+  $('btnOpenObjectives')?.addEventListener('click', () => {
+    state.objectivesOpen = !state.objectivesOpen;
+    if (state.objectivesOpen) state.ledgerOpen = false;
+    sound.playClick();
+    updateHUD();
+  });
+  $('objectivesPopover')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnCloseObjectives')) {
+      state.objectivesOpen = false;
+      updateHUD();
+    }
+  });
+  $('briefingBanner')?.addEventListener('click', (e) => {
+    if (e.target.closest('#btnDismissBriefing')) {
+      state.briefingDismissed = true;
+      sound.playClick();
+      renderBriefingBanner();
+      scheduleSave();
+    }
+  });
 
   $('btnOpenPacks')?.addEventListener('click', () => {
     state.eventDeskOpen = !state.eventDeskOpen;
@@ -4462,9 +5553,49 @@ function bindEvents() {
     if (intakeBtn && !intakeBtn.disabled) { handleVoluntaryIntake(intakeBtn.dataset.intakeTier); return; }
     const choice = e.target.closest('[data-event-choice]');
     if (choice && !choice.disabled) chooseActiveEvent(choice.dataset.eventChoice);
+    const promoteBtn = e.target.closest('[data-promote-event]');
+    if (promoteBtn) { promoteQueuedEvent(promoteBtn.dataset.promoteEvent); return; }
+    if (e.target.closest('[data-dismiss-event]')) { dismissActiveEvent(); return; }
     if (e.target.closest('[data-auto-transfer]')) autoAssignPendingAnomaly();
     if (e.target.closest('[data-defer-transfer]')) deferPendingAnomaly();
     if (e.target.closest('[data-resume-transfer]')) resumeDeferredAnomaly();
+  });
+
+  $('staffCardPopover')?.addEventListener('click', (e) => {
+    const st = state.selectedStaffId ? state.staff.find((s) => s.id === state.selectedStaffId && s.state !== 'dead') : null;
+    if (e.target.closest('#btnCloseStaffCard')) {
+      state.selectedStaffId = null;
+      renderStaffCardPopover();
+      return;
+    }
+    if (!st) return;
+    if (e.target.closest('#btnStaffRest')) {
+      if (sendStaffToRest(st)) {
+        sound.playClick();
+        pushTicker(`[撤退休养] 已安排 ${st.name} 前往心理休养床恢复状态。`, 'info');
+        updateHUD();
+        scheduleSave();
+      }
+      return;
+    }
+    if (e.target.closest('#btnStaffAmnestics')) {
+      applyAmnesticsAt(st.x, st.y);
+      updateHUD();
+      return;
+    }
+    if (e.target.closest('#btnStaffDismiss')) {
+      if (getLivingStaff().length <= 1) {
+        pushTicker('站点至少需保留 1 名在编人员。', 'warn');
+        return;
+      }
+      releaseStaffConstructionJob(st);
+      state.staff = state.staff.filter((s) => s.id !== st.id);
+      state.selectedStaffId = null;
+      sound.playStamp();
+      pushTicker(`[编制缩减] 已遣散 ${st.name}。`, 'info');
+      updateHUD();
+      scheduleSave();
+    }
   });
 
   $('btnOpenTech')?.addEventListener('click', openTechModal);
@@ -4481,20 +5612,47 @@ function bindEvents() {
   $('btnCloseCodex')?.addEventListener('click', () => $('codexModal')?.classList.remove('open'));
   $('codexModal')?.addEventListener('click', (e) => { if (e.target === $('codexModal')) $('codexModal').classList.remove('open'); });
 
-  $('btnNewRunFromCodex')?.addEventListener('click', () => {
-    if (!state.newRunArmed) { state.newRunArmed = true; state.codexResetArmed = false; sound.playClick(); updateCodexFooter(); return; }
-    clearSave(); location.reload();
-  });
+  $('btnNewRunFromCodex')?.addEventListener('click', () => openNewRunDialog('codex'));
   $('btnResetCodex')?.addEventListener('click', () => {
-    if (!state.codexResetArmed) { state.codexResetArmed = true; state.newRunArmed = false; sound.playMemeticGlitch(); updateCodexFooter(); return; }
+    if (!state.codexResetArmed) { state.codexResetArmed = true; sound.playMemeticGlitch(); updateCodexFooter(); return; }
     state.codexResetArmed = false;
     state.meta = { discoveredAnomalies: [INITIAL_ANOMALIES[0].code], discoveredRecipes: [], bestCycle: 1, totalBreachesSuppressed: 0 };
     saveMeta(); updateHUD(); openCodexModal();
   });
 
   $('btnContinueEndless')?.addEventListener('click', () => { state.endlessMode = true; $('victoryModal')?.classList.remove('open'); setSpeed(1); });
-  $('btnVictoryRestart')?.addEventListener('click', () => { clearSave(); location.reload(); });
-  $('btnRestartRun')?.addEventListener('click', () => { clearSave(); location.reload(); });
+  $('btnVictoryRestart')?.addEventListener('click', () => openNewRunDialog('victory'));
+  $('btnRestartRun')?.addEventListener('click', () => openNewRunDialog('gameover'));
+
+  // Phase C: manual save slots, JSON export/import and the confirmed new-run dialog
+  $('btnOpenSaves')?.addEventListener('click', openSaveModal);
+  $('btnCloseSaves')?.addEventListener('click', closeSaveModal);
+  $('saveModal')?.addEventListener('click', (e) => { if (e.target === $('saveModal')) closeSaveModal(); });
+  $('saveSlotList')?.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-save-action]');
+    if (!button || button.disabled) return;
+    handleSaveSlotAction(Number(button.dataset.slotId), button.dataset.saveAction);
+  });
+  $('btnExportCurrentRun')?.addEventListener('click', exportCurrentRun);
+  $('btnImportJson')?.addEventListener('click', () => $('saveImportInput')?.click());
+  $('saveImportInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    handleImportFile(file);
+  });
+  $('btnNewRunFromSaves')?.addEventListener('click', () => openNewRunDialog('saves'));
+  $('btnCloseNewRun')?.addEventListener('click', closeNewRunDialog);
+  $('btnCancelNewRun')?.addEventListener('click', closeNewRunDialog);
+  $('newRunModal')?.addEventListener('click', (e) => { if (e.target === $('newRunModal')) closeNewRunDialog(); });
+  $('btnConfirmNewRun')?.addEventListener('click', () => startNewRun(state.newRunDifficultyId));
+  $('newRunDifficultyList')?.addEventListener('change', (e) => {
+    const input = e.target;
+    if (!input || input.name !== 'newRunDifficulty') return;
+    state.newRunDifficultyId = normalizeDifficultyId(input.value);
+    [...$('newRunDifficultyList').querySelectorAll('.difficulty-option')].forEach((label) => {
+      label.classList.toggle('is-selected', Boolean(label.querySelector('input')?.checked));
+    });
+  });
 
   $('btnCloseInspect')?.addEventListener('click', closeInspectorDrawer);
 
@@ -4511,12 +5669,25 @@ function bindEvents() {
       sound.playClick();
       updateHUD();
     }
+    else if (e.key === 'Escape' && $('newRunModal')?.classList.contains('open')) {
+      closeNewRunDialog();
+    }
+    else if (e.key === 'Escape' && $('saveModal')?.classList.contains('open')) {
+      closeSaveModal();
+    }
     else if (e.key === 'Escape') {
       state.deploymentView = false;
       setCategory('select');
       state.selectedStaffId = null;
       state.eventDeskOpen = false;
+      state.ledgerOpen = false;
+      state.objectivesOpen = false;
       renderEventDesk();
+      renderLedgerPopover();
+      renderObjectivesPopover();
+      renderStaffCardPopover();
+      $('btnOpenLedger')?.classList.remove('is-open');
+      $('btnOpenObjectives')?.classList.remove('is-open');
       closeInspectorDrawer();
       ['techModal', 'codexModal', 'opsModal'].forEach((id) => $(id)?.classList.remove('open'));
     }
@@ -4565,7 +5736,7 @@ function setupAccessibility() {
   modals.forEach((modal) => observer.observe(modal, { attributes: true, attributeFilter: ['class'] }));
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab') return;
-    const modal = modals.find((candidate) => candidate.classList.contains('open'));
+    const modal = [...modals].reverse().find((candidate) => candidate.classList.contains('open'));
     if (!modal) return;
     const items = [...modal.querySelectorAll('button:not([disabled]), select, input, [tabindex="0"]')]
       .filter((element) => element.getClientRects().length > 0);
@@ -4576,17 +5747,58 @@ function setupAccessibility() {
   });
 }
 
+/* Phase D: every title attribute becomes a catalog-card tooltip; aria-label keeps the text accessible. */
+function setupTooltips() {
+  const card = $('tipCard');
+  if (!card) return;
+  const callEl = $('tipCall');
+  const bodyEl = $('tipBody');
+  let active = null;
+  const hide = () => { card.hidden = true; active = null; };
+  const show = (target) => {
+    const text = target.dataset.tipText;
+    if (!text) return;
+    bodyEl.textContent = text;
+    callEl.textContent = target.dataset.tipLabel || 'SITE-09';
+    card.hidden = false;
+    const rect = target.getBoundingClientRect();
+    const width = card.offsetWidth || 220;
+    const height = card.offsetHeight || 60;
+    const left = Math.min(window.innerWidth - width - 8, Math.max(8, rect.left));
+    const below = rect.bottom + 8 + height <= window.innerHeight - 8;
+    card.style.left = left + 'px';
+    card.style.top = Math.max(8, below ? rect.bottom + 8 : rect.top - height - 8) + 'px';
+  };
+  document.addEventListener('mouseover', (e) => {
+    const target = e.target.closest('[title], [data-tip-text]');
+    if (!target) { if (active) hide(); return; }
+    if (target.dataset.tipText === undefined) {
+      const text = target.getAttribute('title') || '';
+      target.dataset.tipText = text;
+      target.removeAttribute('title');
+      if (text && !target.hasAttribute('aria-label')) target.setAttribute('aria-label', text);
+    }
+    if (!target.dataset.tipText) return;
+    active = target;
+    show(target);
+  });
+  document.addEventListener('mouseout', (e) => { if (active && !active.contains(e.relatedTarget)) hide(); });
+  document.addEventListener('scroll', hide, true);
+}
+
 function init() {
   document.body.dataset.art = 'styleA';
   registerGoiEventBusHooks();
   const restored = tryRestoreSave();
   initializeAnomalyResearchStates();
   saveMeta();
+  saveSettings();
   if (!restored && !state.activeEvent) queueRandomEvent('o5_requisition', true);
   hydrateIcons();
   fitCameraToSite();
   bindEvents();
   setupAccessibility();
+  setupTooltips();
   updateHUD();
 
   if (restored) {

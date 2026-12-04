@@ -69,6 +69,8 @@ export const OBJECT_SPECS = {
   security:      { id: 'security',      name: '安保监控台',     cost: 90,  reqTech: 'C1', needsPower: true,   radius: 0,   maxHp: 110 },
   research_desk: { id: 'research_desk', name: '研究分析终端',   cost: 85,  reqTech: null, needsPower: true,   radius: 0,   maxHp: 100 },
   armory_rack:   { id: 'armory_rack',   name: '军械装备架',     cost: 75,  reqTech: null, needsPower: false,  radius: 0,   maxHp: 120 },
+  damper:        { id: 'damper',        name: '声学/认知阻尼器', cost: 55,  reqTech: null, needsPower: true,   radius: 3.8, maxHp: 110 },
+  cryo_vent:     { id: 'cryo_vent',     name: '低温抑焰喷淋器', cost: 65,  reqTech: null, needsPower: true,   radius: 3.8, maxHp: 110 },
 };
 
 export function inBounds(tx, ty) {
@@ -371,6 +373,7 @@ export function isDoorBlocking(world, door, actorKind = 'staff') {
   }
 
   // Staff logic
+  if (actorKind === 'staff' && (door.tempUnlockLeft || 0) > 0) return false;
   if (door.mode === 'locked') return true;
   if (world.lockdown && (door.type === 'blast' || door.type === 'remote')) {
     // During LOCKDOWN, Blast & Remote doors hold shut until opened/overridden!
@@ -412,7 +415,12 @@ function heapPop(heap) {
 }
 
 /* Grid A* with a true binary heap, door indexing and a map-wide safe search budget. */
-export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBashDoors = false, maxSteps = GRID_W * GRID_H * 4 } = {}) {
+export function findPath(world, sx, sy, gx, gy, {
+  actorKind = 'staff',
+  allowBashDoors = false,
+  ignoreLockedDoors = false,
+  maxSteps = GRID_W * GRID_H * 4,
+} = {}) {
   const startX = Math.floor(sx);
   const startY = Math.floor(sy);
   const goalX = Math.floor(gx);
@@ -466,8 +474,13 @@ export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBash
       if (door) {
         const blocked = isDoorBlocking(world, door, actorKind);
         if (blocked) {
-          if (!allowBashDoors) continue;
-          stepCost = door.type === 'remote' ? 14 : door.type === 'blast' ? 9 : 4;
+          if (ignoreLockedDoors) {
+            stepCost = 2.0;
+          } else if (!allowBashDoors) {
+            continue;
+          } else {
+            stepCost = door.type === 'remote' ? 14 : door.type === 'blast' ? 9 : 4;
+          }
         } else {
           stepCost = 1.4;
         }
@@ -482,6 +495,21 @@ export function findPath(world, sx, sy, gx, gy, { actorKind = 'staff', allowBash
     }
   }
   return null;
+}
+
+export function findBlockingLockedDoors(world, sx, sy, gx, gy) {
+  const path = findPath(world, sx, sy, gx, gy, { actorKind: 'staff', ignoreLockedDoors: true });
+  if (!path) return [];
+  const seen = new Set();
+  const blocking = [];
+  for (const step of path) {
+    const door = getDoorAt(world, step.tx, step.ty);
+    if (door && !seen.has(door.id) && isDoorBlocking(world, door, 'staff')) {
+      seen.add(door.id);
+      blocking.push(door);
+    }
+  }
+  return blocking;
 }
 /* Flood-fill enclosed room detection so players can build & zone custom Containment Cells! */
 export function tryZoneContainmentCell(world, tx, ty) {

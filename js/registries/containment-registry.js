@@ -154,6 +154,20 @@ export const CONTAINMENT_FACILITY_RULES = [
     when: { coveredByCamera: true },
     effect: { pressureMult: 1.12 },
   },
+  {
+    id: 'damper-calm-field',
+    label: '声学阻尼器压制收容躁动',
+    target: { any: ['memetic', 'sonic', 'entity', 'dusk'] },
+    when: { coveredByDamper: true },
+    effect: { pressureMult: 0.84, sanDrainMult: 0.85 },
+  },
+  {
+    id: 'cryo-thermal-suppress',
+    label: '低温喷淋抑制高热异常波动',
+    target: { any: ['embers', 'aurora', 'reality'] },
+    when: { coveredByCryo: true },
+    effect: { pressureMult: 0.78 },
+  },
 ];
 
 export const CONTAINMENT_INTERACTION_RULES = [

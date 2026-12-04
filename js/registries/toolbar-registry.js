@@ -66,8 +66,10 @@ export const TOOLBAR_CATEGORIES = [
         tools: [
           { id: 'obj_sra',      label: '斯克兰顿锚',   cost: 75, reqTech: 'R1', desc: 'R=5.8 格休谟稳态力场（耗电 25，显著压低收容压迫）' },
           { id: 'obj_faraday',  label: '法拉第屏蔽笼', cost: 70, reqTech: 'M1', desc: 'R=5.2 格模因屏蔽场（耗电 25，阻断模因脉冲扩散）' },
-          { id: 'obj_camera',   label: 'CCTV 摄像头',  cost: 45, autoSurveillance: true, desc: '通电监控覆盖区（耗电 10），覆盖区作战镇压伤害提升' },
-          { id: 'obj_security', label: '安保监控台',   cost: 90, reqTech: 'C1', autoSurveillance: true, desc: '通电（耗电 20）且坐岗时扩大监控范围、+30% 镇压并自动出警' },
+          { id: 'obj_camera',    label: 'CCTV 摄像头',  cost: 45, autoSurveillance: true, desc: '通电监控覆盖区（耗电 10），覆盖区作战镇压伤害提升' },
+          { id: 'obj_security',  label: '安保监控台',   cost: 90, reqTech: 'C1', autoSurveillance: true, desc: '通电（耗电 20）且坐岗时扩大监控范围、+30% 镇压并自动出警' },
+          { id: 'obj_damper',    label: '声学阻尼器',   cost: 55, desc: 'R=3.8 格低噪认知阻尼环境（耗电 15，压制模因/声波/实体躁动并减巡检 SAN）' },
+          { id: 'obj_cryo_vent', label: '低温抑焰喷淋', cost: 65, desc: 'R=3.8 格低温阻燃环境（耗电 15，中和余烬与圣光失控并压低高热压迫）' },
         ],
       },
       {

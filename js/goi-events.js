@@ -118,6 +118,28 @@ export function recordGoiDecision(goiState, defId, choiceId, cycle) {
     }
   } else if (defId === 'blood_moon') {
     next.bloodMoonCount += 1;
+  } else if (defId === 'anomaly_whisper' && choiceId === 'observe') {
+    next = scheduleGoiFollowup(next, {
+      defId: 'whisper_echo',
+      dueCycle: currentCycle + 2,
+      context: { sourceCycle: currentCycle },
+    });
+  } else if (defId === 'research_breakthrough' && choiceId === 'publish') {
+    next = scheduleGoiFollowup(next, {
+      defId: 'paper_repercussion',
+      dueCycle: currentCycle + 2,
+      context: { sourceCycle: currentCycle },
+    });
+  } else if (defId === 'paper_repercussion') {
+    if (choiceId === 'secure_citation') {
+      next.gocStanding = Math.min(5, next.gocStanding + 1);
+    } else if (choiceId === 'open_symposium') {
+      next = scheduleGoiFollowup(next, {
+        defId: 'ci_entrance_raid',
+        dueCycle: currentCycle + 1,
+        context: { reason: 'paper_leak', sourceCycle: currentCycle },
+      });
+    }
   }
 
   return next;
@@ -208,6 +230,8 @@ export function createCiRaidSquad({
   airlockId = 'south',
   waveId = 'raid',
   idFactory = (i) => `${waveId}-${i + 1}`,
+  extraRoles = [],
+  hpMult = 1,
 } = {}) {
   let roles;
   if (strength === 'fortified') {
@@ -217,12 +241,17 @@ export function createCiRaidSquad({
   } else {
     roles = cycle >= 6 ? ['breacher', 'gunner', 'saboteur'] : ['breacher', 'gunner'];
   }
+  /* Phase C difficulty reinforcements: unknown roles are ignored so presets stay declarative. */
+  const bonusRoles = (Array.isArray(extraRoles) ? extraRoles : []).filter((roleKey) => RAIDER_ARCHETYPES[roleKey]);
+  const squadRoles = [...roles, ...bonusRoles];
   const airlock = getRaidAirlock(airlockId);
   const clampedRatio = Math.max(0.35, Math.min(1, Number(hpRatio || 1)));
-  return roles.map((roleKey, index) => {
+  const scaledHpMult = Number.isFinite(Number(hpMult)) && Number(hpMult) > 0 ? Number(hpMult) : 1;
+  return squadRoles.map((roleKey, index) => {
     const spec = RAIDER_ARCHETYPES[roleKey] || RAIDER_ARCHETYPES.gunner;
     const spawn = airlock.spawns[index % airlock.spawns.length];
-    const hp = Math.max(25, Math.round(spec.maxHp * clampedRatio));
+    const maxHp = Math.max(25, Math.round(spec.maxHp * scaledHpMult));
+    const hp = Math.max(25, Math.round(maxHp * clampedRatio));
     return {
       id: idFactory(index),
       waveId,
@@ -232,7 +261,7 @@ export function createCiRaidSquad({
       role: spec.role,
       name: spec.name,
       hp,
-      maxHp: spec.maxHp,
+      maxHp,
       speed: spec.speed,
       doorDps: spec.doorDps,
       sanDps: spec.sanDps,

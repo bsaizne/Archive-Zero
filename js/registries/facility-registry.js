@@ -34,11 +34,11 @@ export const SCP_ECONOMY = {
   maxSimultaneousBreachesForNuke: 3,
   // O5 Periodic Containment Stipend per safely contained anomaly
   tierCycleStipend: {
-    ZAYIN: 40,
-    TETH: 65,
-    HE: 105,
-    WAW: 165,
-    ALEPH: 260,
+    ZAYIN: 45,
+    TETH: 75,
+    HE: 120,
+    WAW: 185,
+    ALEPH: 280,
   },
   // Immediate Research Grant when agent decrypts a [REDACTED] rule
   tierDecryptGrant: {
@@ -119,10 +119,125 @@ export function createInitialWings() {
   };
 }
 
-export function computeSiteUpkeep({ cycle = 1, anomalyCount = 1, staffCount = 2, techMods = null }) {
-  const base = 26 + (cycle - 1) * 10 + Math.max(0, anomalyCount - 1) * 10 + Math.max(0, staffCount - 2) * 6;
+export const STAFF_CYCLE_SALARIES = {
+  dclass: 4,
+  engineer: 8,
+  agent: 12,
+  mtf: 22,
+};
+
+export function computeSiteUpkeepBreakdown({
+  staff = [],
+  powerSummary = null,
+  occupiedCount = 0,
+  generatorCount = 1,
+  techMods = null,
+} = {}) {
+  const baseOverhead = 10;
+  const cellSupplies = Math.max(0, Math.floor(Number(occupiedCount || 0))) * 4;
+  const staffByRole = {
+    dclass: { count: 0, cost: 0 },
+    engineer: { count: 0, cost: 0 },
+    agent: { count: 0, cost: 0 },
+    mtf: { count: 0, cost: 0 },
+  };
+  let staffTotal = 0;
+  (Array.isArray(staff) ? staff : []).forEach((s) => {
+    if (!s || s.state === 'dead') return;
+    const role = STAFF_CYCLE_SALARIES[s.kind] ? s.kind : 'dclass';
+    const salary = STAFF_CYCLE_SALARIES[role];
+    staffByRole[role].count += 1;
+    staffByRole[role].cost += salary;
+    staffTotal += salary;
+  });
+  const powerLoad = Math.max(0, Number(powerSummary?.totalLoad || 0));
+  const powerMaintenance = Math.round(powerLoad * 0.08);
+  const generatorFuel = Math.max(0, Math.floor(Number(generatorCount || 0))) * 4;
+  const subtotal = baseOverhead + cellSupplies + staffTotal + powerMaintenance + generatorFuel;
+  const discountMult = techMods?.upkeepDiscountMult ?? 1.0;
+  const total = Math.round(subtotal * discountMult);
+  const discountSaved = Math.max(0, subtotal - total);
+  return {
+    baseOverhead,
+    cellSupplies,
+    staffByRole,
+    staffTotal,
+    powerLoad,
+    powerMaintenance,
+    generatorFuel,
+    subtotal,
+    discountMult,
+    discountSaved,
+    total,
+  };
+}
+
+export function computeSiteUpkeep({
+  cycle: _cycle = 1,
+  anomalyCount = 1,
+  staffCount = 2,
+  techMods = null,
+  staff = null,
+  powerSummary = null,
+  generatorCount = 1,
+} = {}) {
+  if (Array.isArray(staff)) {
+    return computeSiteUpkeepBreakdown({
+      staff,
+      powerSummary,
+      occupiedCount: anomalyCount,
+      generatorCount,
+      techMods,
+    }).total;
+  }
+  const base = 14 + Math.max(0, Number(anomalyCount || 0)) * 4 + Math.max(0, Number(staffCount || 0)) * 8;
   const mult = techMods?.upkeepDiscountMult ?? 1.0;
   return Math.round(base * mult);
+}
+
+export function computeCellStipendBreakdown(cell, { operational = true, cloaked = false } = {}) {
+  const ad = cell?.anomaly?.anomalyData;
+  if (!cell?.anomaly || !ad) {
+    return {
+      total: 0, base: 0, decryptMult: 1, stabilityMult: 1,
+      observation: 0, stability: 0, maxStability: 3, inactiveReason: 'empty',
+    };
+  }
+  const observation = Math.max(0, Math.min(3, Math.floor(Number(ad.observation || 0))));
+  const maxStability = Math.max(1, Number(ad.maxStability || 3));
+  const stability = Math.max(0, Number(ad.stability || 0));
+  if (ad.breached) {
+    return {
+      total: 0, base: 0, decryptMult: 1, stabilityMult: 1,
+      observation, stability, maxStability, inactiveReason: 'breached',
+    };
+  }
+  if (cloaked) {
+    return {
+      total: 0, base: 0, decryptMult: 1, stabilityMult: 1,
+      observation, stability, maxStability, inactiveReason: 'cloaked',
+    };
+  }
+  if (!operational) {
+    return {
+      total: 0, base: 0, decryptMult: 1, stabilityMult: 1,
+      observation, stability, maxStability, inactiveReason: 'unoperational',
+    };
+  }
+  const base = SCP_ECONOMY.tierCycleStipend[ad.tier] || 45;
+  const decryptMult = 1 + observation * 0.15;
+  const stabilityMult = stability >= maxStability ? 1.2 : stability <= 1 ? 0.75 : 1.0;
+  const total = Math.round(base * decryptMult * stabilityMult);
+  return {
+    total,
+    base,
+    decryptMult,
+    stabilityMult,
+    observation,
+    stability,
+    maxStability,
+    inactiveReason: null,
+  };
 }
 
 export function computeAnomalyCycleStipend(card, { wing = null, auroraBoosted = false, cloaked = false } = {}) {

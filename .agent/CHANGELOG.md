@@ -2,6 +2,23 @@
 
 ## 2026-12-04
 
+### v0.21.0 UI Shell Overhaul — Prison-Architect Chrome, Catalog-Paper Tips & System Fonts
+- **Market Research**: Studied Lobotomy Corporation, Prison Architect (classic + 2), SCP: Site Director, SCP: New Management, SCP Architect X, Papers Please, Citizen Sleeper, Control and Obra Dinn, plus two live browser screenshot rounds and three style demos; three earlier directions (archival print, terminal, brutalist) were rejected by the user.
+- **Tokens & Components (`css/tokens.css`, `css/pa-shared.css`)**: Added chrome/card palettes and system-only font stacks; buttons, backdrops, close buttons and window shells lost their radius, blur, gradients and hover lift.
+- **HUD (`index.html`, `css/pa.css`, `js/pa-app.js`)**: Replaced the clipped pill row with left speed controls, a centered status strip (danger segments + icon/number pairs with semantic colors) and right entry buttons with badges; all entries are reachable at 1280px.
+- **Bottom Toolbar**: Blueprint square buttons with labels, red emergency blocks, dark sub-tool palette, and horizontal scrolling rows on mobile.
+- **Dossier Windows**: Tech, Ops, Codex and Save modals share one tab bar and use catalog-paper sheets with hard edges.
+- **Tips**: Ticker, briefing banner, context pill and every `title` tooltip now render as catalog cards (red top rule, call number, punched hole, hard shadow); `setupTooltips` keeps `aria-label` for accessibility.
+- **Icon Rebuild (`js/sigils.js`)**: Replaced the 1.65px etched outlines with 47 solid pictograms on the same 24 grid (2.6px line weight, 1–3 solid shapes each) after the user reported they were unreadable at 16px; added `facility`, `cctv` and `shield` and reassigned the toolbar so no two buttons share a glyph.
+- **Verification**: 54/54 files passing `node --check`, **80/80 permanent `node:test` checks**, `git diff --check`, 0-emoji scan, and desktop/mobile Chrome screenshots with 0 console errors and no horizontal overflow. Dossier tab switching is verified statically only.
+
+### v0.20.0 Phase C — Manual Save Slots, JSON Export/Import, Confirmed New Run & Difficulty Presets
+- **DOM-Free Slot Manager & Envelopes (`js/save-slots.js`)**: Added 4 manual slots (`archive_zero_pa_slot_1..4`) holding validated v9 payloads inside `archive-zero-save-slot` envelopes, `archive-zero-save-export` envelopes for JSON export, import validation (bare v9 snapshots accepted; unknown or too-new envelopes, non-JSON and >4 MB payloads rejected), slot listing with `empty`/`ok`/`corrupt`/`error` states, quota-safe writes and deterministic export filenames.
+- **Difficulty Presets (`js/difficulty-registry.js`)**: Added 4 declarative presets (`intern` / `standard` / `hardened` / `apocalypse`) scaling initial funds, stipend, upkeep, cycle containment pressure (clamped to ≤0.97 so it stays a probability), fieldwork SAN drain and raider HP, plus optional raid reinforcements; persisted in `archive_zero_pa_settings_v1` and inside every run snapshot.
+- **Save Manager, Confirmed New Run & Staged Loads (`js/pa-app.js`, `index.html`, `css/pa.css`)**: Extracted `buildRunSnapshot()` shared by autosave and slots, added `suppressAutoSave` so staged loads and new runs cannot be overwritten by `pagehide`/periodic writes, slot save/load/export/delete with two-step arming, JSON import into a chosen slot, a real New Run confirmation dialog with difficulty selection (replacing the double-click arming), difficulty rows in the Objectives popover, and topmost-modal focus trapping.
+- **Raid Scaling & Schema (`js/goi-events.js`, `js/save-game.js`)**: `createCiRaidSquad` accepts backward-compatible `extraRoles` / `hpMult`, and `normalizeRunSnapshot` validates the optional `difficulty` field.
+- **Verification**: **80/80 permanent `node:test` checks across 18 files** (+13 new in `difficulty-registry.test.mjs` and `save-slots.test.mjs`), 54/54 files passing `node --check`, `git diff --check`, 0-emoji check, and two temporary zero-dependency Chrome CDP runs (0 console errors) covering slot save/load/export/import/delete, invalid-import rejection, confirmed new run on `hardened` (₵198 start), difficulty persistence and slot independence from the autosave.
+
 ### v0.18.1 Three-Level Bottom Toolbar Taxonomy (Category → Subcategory → Tool)
 - **Declarative Toolbar Registry (`js/registries/toolbar-registry.js`)**: Extracted bottom build/facility/staff/protocol menus into a pure 3-level hierarchy: `选择` / `建造`（结构墙地、门禁闸口、房间划区） / `设施`（电力管网、收容与安保、站点设备） / `编制`（人员征召、执勤调度） / `协议`（战术消耗）.
 - **Compact UI & Interaction (`index.html`, `js/pa-app.js`, `css/pa.css`)**: Added subcategory tabs (`.pa-subcat-bar`) with item counts, color-coded room-zone dots, inline active-tool description strip (`.pa-tool-hint`), per-category subcategory memory, click-to-collapse on active category, and scoped auto-Utilities view (`设施 → 电力管网` only).
@@ -188,3 +205,7 @@
 ### Notes
 
 - Created `checkpoint-2026-12-03-201613.md` checkpoint (35 modified/untracked file(s)).
+
+### Notes
+
+- Created `checkpoint-2026-12-04-111157.md` checkpoint (25 modified/untracked file(s)).

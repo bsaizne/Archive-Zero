@@ -1,6 +1,6 @@
 # PROJECT INDEX
 
-> Synced to v0.18.1. Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
+> Synced to v0.21.0. Source code is authoritative; archived legacy prototypes were removed in v0.17.0.
 
 ## Active Entry & Runtime
 
@@ -27,12 +27,14 @@
 | Containment | `containment-rules.js`, `registries/containment-registry.js` | DOM-free resolver for declared traits, facilities, interactions and run mutations. |
 | Research | `anomaly-research.js` | Idempotent partial-save migration, pure Inspector/card selectors, unknown-first disclosure and persistent evidence logs. |
 | Economy | `economy-transactions.js`, `registries/facility-registry.js` | Deterministic insight spending, settlement guards, upkeep/stipend parameters. |
-| Saves | `save-game.js` | Defensive `56×36` run/meta normalization (`rooms`, `deployment`, `grants`, `raiders`, `goiState`) and schema checks (`archive_zero_pa_v9`, `archive_zero_pa_meta_v1`). |
+| Saves | `save-game.js` | Defensive `56×36` run/meta normalization (`rooms`, `deployment`, `grants`, `raiders`, `goiState`, `difficulty`) and schema checks (`archive_zero_pa_v9`, `archive_zero_pa_meta_v1`). |
+| Save Slots & JSON | `save-slots.js` | 4 manual slots (`archive_zero_pa_slot_1..4`), slot/export envelopes, import validation, quota-safe writes and export filenames. |
+| Difficulty | `difficulty-registry.js` | 4 declarative run presets (`intern` / `standard` / `hardened` / `apocalypse`) with multiplier helpers for funds, stipend, upkeep, pressure, SAN drain and raids. |
 | Clock | `simulation-clock.js` | Fixed 1/60 simulation steps with backlog cap and rate-based probability. |
 | Topology cache | `topology-cache.js` | Structural FNV signatures and WeakMap containment A* cache keyed against `SITE_ANCHORS.entranceTiles`. |
 | Staff | `staff-rules.js` | Shared SAN-zero death/withdrawal/collapse outcomes and order cleanup (including raider & station orders). |
 | GoI & Raids | `goi-events.js`, `registries/events-registry.js` | Pure GoI consequence state machine (GOC standing/ultimatum, MC&D heat/fallout, Blood Moon modifiers, multi-airlock CI raid squads) wired via `eventBus`. |
-| Tests | `tests/*.test.mjs` | 57 permanent zero-dependency `node:test` checks; run `node --test tests/*.test.mjs`. |
+| Tests | `tests/*.test.mjs` | 80 permanent zero-dependency `node:test` checks across 18 files; run `node --test tests/*.test.mjs`. |
 
 ## Content, Registries & Shared Presentation
 
@@ -40,7 +42,7 @@
 - `registries/packs-registry.js` — Active anomaly catalog export (`ALL_ANOMALIES`, deliberately excludes dormant originals).
 - `registries/original-anomalies-registry.js` — **6 dormant originals**, preserved outside active acquisition/Codex. `original-pixel-art.js` retains their procedural art.
 - Active app registries: `toolbar-registry.js`, `rooms-registry.js`, `events-registry.js`, `tech-tree-registry.js`, `facility-registry.js`, `packs-registry.js`, `recipes-registry.js`, `meta-ui-registry.js`, `containment-registry.js`, `anomaly-art-registry.js`.
-- Shared presentation JS: `card.js`, `pixel-art.js`, `audio.js`, `sigils.js`, `data.js` (`pack.js` remains unused/dormant).
+- Shared presentation JS: `card.js`, `pixel-art.js`, `audio.js`, `sigils.js` (47 solid pictograms, rebuilt in v0.21.0), `data.js` (`pack.js` remains unused/dormant).
 - Art rules: Style A, procedural Canvas/SVG only, 0 external images and 0 emoji; `.archival-card .card-face` remains the inline-size query container.
 
 ## Stylesheets (`css/`)
@@ -51,7 +53,8 @@
 
 - `anomaly-research.test.mjs` (5), `economy-transactions.test.mjs` (4), `goi-events.test.mjs` (7), `grants-intake.test.mjs` (2), `meta-store.test.mjs` (2), `power-grid.test.mjs` (3), `recipes-registry.test.mjs` (4).
 - `rooms-deployment.test.mjs` (3), `save-game.test.mjs` (3), `server.test.mjs` (5), `simulation-clock.test.mjs` (3), `staff-rules.test.mjs` (3), `toolbar-registry.test.mjs` (2), `topology-cache.test.mjs` (5), `world-topology.test.mjs` (7).
-- Total: **59 checks / 15 files**.
+- Phase C: `difficulty-registry.test.mjs` (5), `save-slots.test.mjs` (8).
+- Total: **80 checks / 18 files**.
 
 ## Agent Context
 

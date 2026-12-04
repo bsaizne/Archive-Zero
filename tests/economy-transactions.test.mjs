@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spendInsights, getCycleSettlementGuard, claimMaintenanceReward } from '../js/economy-transactions.js';
+import {
+  spendInsights,
+  getCycleSettlementGuard,
+  claimMaintenanceReward,
+  evaluateDeficitOutcome,
+  MAX_CONSECUTIVE_DEFICITS,
+} from '../js/economy-transactions.js';
+import {
+  computeSiteUpkeep,
+  computeSiteUpkeepBreakdown,
+  computeCellStipendBreakdown,
+} from '../js/registries/facility-registry.js';
 
 test('insight payment deducts only the requested pool', () => {
   const original = { reality: 5, memetic: 4, antimeme: 3, entity: 2 };
@@ -44,4 +55,57 @@ test('manual cycle settlement rejects early and duplicate submissions', () => {
   assert.equal(getCycleSettlementGuard({ ...base, cycleElapsed: 35 }, true).ok, true);
   assert.equal(getCycleSettlementGuard({ ...base, lastSettledCycle: 3, cycleElapsed: 35 }, true).ok, false);
   assert.equal(getCycleSettlementGuard({ ...base, cycleElapsed: 35, gameOver: true }, true).ok, false);
+});
+
+test('site upkeep breakdown scales by real staff, power load, and F2 discount without cycle tax', () => {
+  const staff = [
+    { kind: 'agent', state: 'idle' },
+    { kind: 'engineer', state: 'idle' },
+    { kind: 'dclass', state: 'idle' },
+    { kind: 'dclass', state: 'dead' },
+  ];
+  const lowCycle = computeSiteUpkeep({ cycle: 1, anomalyCount: 1, staffCount: 3 });
+  const highCycle = computeSiteUpkeep({ cycle: 25, anomalyCount: 1, staffCount: 3 });
+  assert.equal(lowCycle, highCycle);
+
+  const bd = computeSiteUpkeepBreakdown({
+    staff,
+    powerSummary: { totalLoad: 125 },
+    occupiedCount: 2,
+    generatorCount: 1,
+    techMods: { upkeepDiscountMult: 0.85 },
+  });
+  // base 10 + cells 8 + staff (12+8+4=24) + power round(125*0.08)=10 + gen 4 = 56; 56*0.85 = 47.6 -> 48
+  assert.equal(bd.staffTotal, 24);
+  assert.equal(bd.powerMaintenance, 10);
+  assert.equal(bd.subtotal, 56);
+  assert.equal(bd.total, 48);
+  assert.equal(bd.discountSaved, 8);
+});
+
+test('cell stipend reflects observation decryption, stability quality, and inactive states', () => {
+  const baseCell = {
+    anomaly: { anomalyData: { tier: 'ZAYIN', observation: 0, stability: 2, maxStability: 3, breached: false } },
+  };
+  assert.equal(computeCellStipendBreakdown(baseCell).total, 45);
+  const fullCell = {
+    anomaly: { anomalyData: { tier: 'ZAYIN', observation: 3, stability: 3, maxStability: 3, breached: false } },
+  };
+  // 45 * 1.45 * 1.2 = 78.3 -> 78
+  assert.equal(computeCellStipendBreakdown(fullCell).total, 78);
+  const lowStab = {
+    anomaly: { anomalyData: { tier: 'ZAYIN', observation: 0, stability: 1, maxStability: 3, breached: false } },
+  };
+  // 45 * 0.75 = 33.75 -> 34
+  assert.equal(computeCellStipendBreakdown(lowStab).total, 34);
+  assert.equal(computeCellStipendBreakdown(fullCell, { operational: false }).total, 0);
+  assert.equal(computeCellStipendBreakdown(fullCell, { cloaked: true }).total, 0);
+});
+
+test('consecutive deficits escalate from warning to ultimatum to mandatory takeover', () => {
+  assert.equal(MAX_CONSECUTIVE_DEFICITS, 3);
+  assert.deepEqual(evaluateDeficitOutcome(1), { stage: 'warning', gameOver: false, humeDelta: -0.10, stabilityHit: true });
+  assert.deepEqual(evaluateDeficitOutcome(2, { hasActiveBreach: false }), { stage: 'ultimatum', gameOver: false, humeDelta: -0.12, stabilityHit: true });
+  assert.equal(evaluateDeficitOutcome(2, { hasActiveBreach: true }).gameOver, true);
+  assert.equal(evaluateDeficitOutcome(3, { hasActiveBreach: false }).gameOver, true);
 });

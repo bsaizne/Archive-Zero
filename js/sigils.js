@@ -1,64 +1,71 @@
-/* Custom Etched Copperplate / Archival Geometric SVG Sigils — ZERO EMOJI SYSTEM */
+/* ARCHIVE ZERO v0.21.0 — Solid pictogram icon set (zero emoji, zero external images).
+   Rebuilt from the original etched outlines: at 16px a 1.65px outline with 4-6 inner detail lines
+   blurred into noise, so every glyph is now a solid silhouette on the same 24 grid with a 2.6px line weight. */
 
-const SVG_BASE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const SVG_BASE = 'viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"';
+const LINE = 'fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"';
+const BOLD = 'fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"';
 
 export const SIGILS = {
-  // Verbs (Large etched geometric emblems)
-  work: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/><path d="M12 8.8L14.8 13.6H9.2Z" stroke-width="1.2"/></svg>`,
-  study: `<svg ${SVG_BASE}><circle cx="9.5" cy="12" r="6"/><circle cx="14.5" cy="12" r="6"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><path d="M12 3v2M12 19v2"/></svg>`,
-  unseal: `<svg ${SVG_BASE}><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 8.5h16" stroke-dasharray="2.2 2"/><circle cx="12" cy="14" r="3"/><path d="M12 11v-2M9.5 14H8M16 14h-1.5"/></svg>`,
-  talk: `<svg ${SVG_BASE}><path d="M12 20V9"/><circle cx="12" cy="7" r="2"/><path d="M7.5 10.5a6.5 6.5 0 0 1 0-7M16.5 3.5a6.5 6.5 0 0 1 0 7"/><path d="M4.5 13a10 10 0 0 1 0-11M19.5 2a10 10 0 0 1 0 11"/><path d="M8 20h8"/></svg>`,
-  time: `<svg ${SVG_BASE}><path d="M6.5 3h11M6.5 21h11"/><path d="M8 3c0 4.8 4 6.2 4 9s-4 4.2-4 9"/><path d="M16 3c0 4.8-4 6.2-4 9s4 4.2 4 9"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
-  breach: `<svg ${SVG_BASE}><polygon points="12,2.5 21,7.5 21,16.5 12,21.5 3,16.5 3,7.5"/><path d="M12 7v5.5"/><circle cx="12" cy="16.2" r="1.1" fill="currentColor"/><path d="M5.5 5.5l2.5 2.5M18.5 5.5L16 8M5.5 18.5L8 16M18.5 18.5L16 16" stroke-width="1.2"/></svg>`,
+  // Verbs
+  work: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zm0 4.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/><rect x="10.4" y="1" width="3.2" height="5"/><rect x="10.4" y="18" width="3.2" height="5"/><rect x="1" y="10.4" width="5" height="3.2"/><rect x="18" y="10.4" width="5" height="3.2"/></svg>`,
+  study: `<svg ${SVG_BASE}><circle cx="6.8" cy="15" r="5.5"/><circle cx="17.2" cy="15" r="5.5"/><rect x="5" y="4.5" width="4" height="6.5"/><rect x="15" y="4.5" width="4" height="6.5"/><rect x="9" y="11" width="6" height="3"/></svg>`,
+  unseal: `<svg ${SVG_BASE}><path ${LINE} d="M6 2.5h8l5 5v14H6z"/><circle cx="12" cy="15" r="3.4"/></svg>`,
+  talk: `<svg ${SVG_BASE}><path d="M3 3.5h18v12H11l-5 4.5V15.5H3z"/></svg>`,
+  time: `<svg ${SVG_BASE}><path d="M5 2h14v3.4c0 3.2-2.8 5.2-4.8 6.6 2 1.4 4.8 3.4 4.8 6.6V22H5v-3.4c0-3.2 2.8-5.2 4.8-6.6C7.8 10.6 5 8.6 5 5.4z"/></svg>`,
+  breach: `<svg ${SVG_BASE}><polygon points="12,1.5 14.5,6 19.4,4.6 18,9.5 22.5,12 18,14.5 19.4,19.4 14.5,18 12,22.5 9.5,18 4.6,19.4 6,14.5 1.5,12 6,9.5 4.6,4.6 9.5,6"/></svg>`,
 
-  // Aspects (12-14px crisp occult/technical glyphs)
-  anomaly: `<svg ${SVG_BASE}><polygon points="12,3 20,19 4,19"/><circle cx="12" cy="13.5" r="2.2"/></svg>`,
-  personnel: `<svg ${SVG_BASE}><circle cx="12" cy="8" r="3.5"/><path d="M5.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M12 14v6"/></svg>`,
-  energy: `<svg ${SVG_BASE}><polygon points="12,2.5 18,12 12,21.5 6,12"/><circle cx="12" cy="12" r="2.2"/></svg>`,
-  protocol: `<svg ${SVG_BASE}><path d="M12 3l7.5 3.5V12c0 4.8-3.2 7.8-7.5 9.5C7.7 19.8 4.5 16.8 4.5 12V6.5L12 3z"/><path d="M9 12h6M12 9v6"/></svg>`,
-  ego: `<svg ${SVG_BASE}><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/></svg>`,
-  pouch: `<svg ${SVG_BASE}><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M5 8h14"/><circle cx="12" cy="14" r="2.5"/></svg>`,
-  clue: `<svg ${SVG_BASE}><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/></svg>`,
-  danger: `<svg ${SVG_BASE}><path d="M12 3l9 17H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r="0.9" fill="currentColor"/></svg>`,
-  suppression: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="7.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`,
-  memetic: `<svg ${SVG_BASE}><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 6v2M12 16v2"/></svg>`,
-  fear: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="8"/><path d="M8.5 9.5l2 2-2 2M15.5 9.5l-2 2 2 2M8.5 16c1.5-1.4 5.5-1.4 7 0"/></svg>`,
-  archive: `<svg ${SVG_BASE}><path d="M4 6h16v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V6z"/><path d="M3 3.5h18v2.5H3z"/><path d="M9.5 11h5"/></svg>`,
+  // Aspects
+  anomaly: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 1.5L22.5 12 12 22.5 1.5 12zm0 6.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>`,
+  personnel: `<svg ${SVG_BASE}><circle cx="12" cy="7" r="4.6"/><path d="M3 21.5c0-5 4-8 9-8s9 3 9 8z"/></svg>`,
+  energy: `<svg ${SVG_BASE}><path d="M14.5 1.5L4 13.5h6.5L8.5 22.5 20 9.5h-6.5z"/></svg>`,
+  protocol: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 1.5l8.5 3v6.8c0 5.2-3.6 9-8.5 11.2-4.9-2.2-8.5-6-8.5-11.2V4.5zm-1.5 6v2.8H7.7v3h2.8v2.8h3v-2.8h2.8v-3h-2.8V7.5z"/></svg>`,
+  ego: `<svg ${SVG_BASE}><path d="M12 1l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/></svg>`,
+  pouch: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M2 5.5h20v13H2zm10 3.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z"/></svg>`,
+  clue: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M5 1.5h9.5L20 7v15.5H5zm3 7.5v2.4h9V9zm0 4.6v2.4h9v-2.4zm0 4.6v2.2h5.5v-2.2z"/></svg>`,
+  danger: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 2l10.5 19.5h-21zm-1.4 6.5v6.2h2.8V8.5zm0 8v2.8h2.8v-2.8z"/></svg>`,
+  suppression: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zm0 4.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/><rect x="10.6" y="1" width="2.8" height="5"/><rect x="10.6" y="18" width="2.8" height="5"/><rect x="1" y="10.6" width="5" height="2.8"/><rect x="18" y="10.6" width="5" height="2.8"/></svg>`,
+  memetic: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 4.5c5.2 0 9.2 4.3 10.5 7.5C21.2 15.2 17.2 19.5 12 19.5S2.8 15.2 1.5 12C2.8 8.8 6.8 4.5 12 4.5zm0 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>`,
+  fear: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zM8.4 8a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zm7.2 0a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM7 15.2h10v2.4H7z"/></svg>`,
+  archive: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M2 3.5h20v5H2zm2.5 6.5h15v10.5h-15zm4.5 3v2.6h6v-2.6z"/></svg>`,
 
-  // Protocols & Tools
-  sra: `<svg ${SVG_BASE}><circle cx="12" cy="5.5" r="2"/><path d="M12 7.5V20M7 11h10M5.5 15.5c1.5 3 4 4.5 6.5 4.5s5-1.5 6.5-4.5"/></svg>`,
-  mirror: `<svg ${SVG_BASE}><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
-  faraday: `<svg ${SVG_BASE}><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/></svg>`,
-  amnestics: `<svg ${SVG_BASE}><path d="M9.5 3h5M10.5 3v4.5L6.5 18a2 2 0 0 0 1.8 2.8h7.4a2 2 0 0 0 1.8-2.8L13.5 7.5V3"/><path d="M8.5 14.5h7"/></svg>`,
-  mnestics: `<svg ${SVG_BASE}><path d="M9 3h6M10 3v3.5L6 13.5a6.2 6.2 0 0 0 12 0L14 6.5V3"/><path d="M7.5 13.5s1.8-2.5 4.5-2.5 4.5 2.5 4.5 2.5-1.8 2.5-4.5 2.5-4.5-2.5-4.5-2.5z"/><circle cx="12" cy="13.5" r="1.2" fill="currentColor"/></svg>`,
+  // Protocols & tools
+  sra: `<svg ${SVG_BASE}><circle cx="12" cy="4.5" r="3"/><rect x="10.7" y="6" width="2.6" height="15"/><rect x="6.5" y="9.5" width="11" height="2.6"/><path d="M3 13.5h3.4c0 3.4 2.4 5.6 5.6 5.6s5.6-2.2 5.6-5.6H21c0 5.4-3.9 8.8-9 8.8s-9-3.4-9-8.8z"/></svg>`,
+  mirror: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M2.5 2.5h19v19h-19zm9.5 4.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>`,
+  faraday: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M2.5 2.5h19v19h-19zm4 4v11h3.5v-11zm7.5 0v11h3.5v-11z"/></svg>`,
+  amnestics: `<svg ${SVG_BASE}><path d="M9 2h6v2.4h-1.3v4L19 18.2c1.1 2-.4 3.8-2.6 3.8H7.6c-2.2 0-3.7-1.8-2.6-3.8l5.3-9.8v-4H9z"/></svg>`,
+  mnestics: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M12 1.5c4.2 5.2 7 8.6 7 12.2a7 7 0 0 1-14 0c0-3.6 2.8-7 7-12.2zm0 8.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4z"/></svg>`,
+  wrench: `<svg ${SVG_BASE}><path d="M20.8 6.4l-3.4 3.4-3-3 3.4-3.4a5.8 5.8 0 0 0-7.4 7.2L2.8 18.2l3 3 7.6-7.6a5.8 5.8 0 0 0 7.4-7.2z"/></svg>`,
+  upgrade: `<svg ${SVG_BASE}><path d="M12 1.5l9 10h-5.5v7.5h-7V11.5H3z"/><rect x="4.5" y="20" width="15" height="2.5"/></svg>`,
+  rest: `<svg ${SVG_BASE}><path d="M8.5 2h7v6.5H22v7h-6.5V22h-7v-6.5H2v-7h6.5z"/></svg>`,
+  dispatch: `<svg ${SVG_BASE}><path d="M2 9.5h12.5V4.5L22 12l-7.5 7.5v-5H2z"/></svg>`,
 
-  // Weather Icons
-  clear: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>`,
-  dusk: `<svg ${SVG_BASE}><path d="M18 14.5A7.5 7.5 0 0 1 9.5 6a7.5 7.5 0 1 0 8.5 8.5z"/></svg>`,
-  rain: `<svg ${SVG_BASE}><path d="M6.5 13.5a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 17.8 7a3.5 3.5 0 0 1-.3 6.5H6.5z"/><path d="M8.5 16.5l-1 3.5M12.5 16.5l-1 3.5M16.5 16.5l-1 3.5"/></svg>`,
-  aurora: `<svg ${SVG_BASE}><path d="M3 16c3-6 5-10 9-10s4 8 9 2"/><path d="M3 20c3-4 6-7 9-7s5 5 9 0" stroke-dasharray="2 2"/></svg>`,
-  embers: `<svg ${SVG_BASE}><path d="M12 3c2.5 3.5 5 6.2 5 10a5 5 0 0 1-10 0c0-2.5 1.3-4.6 2.5-6.5.5 1.5 1.5 2 2.5 2-.5-2 0-4 0-5.5z"/></svg>`,
+  // Weather
+  clear: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="5.2"/><rect x="10.6" y="1" width="2.8" height="4.2"/><rect x="10.6" y="18.8" width="2.8" height="4.2"/><rect x="1" y="10.6" width="4.2" height="2.8"/><rect x="18.8" y="10.6" width="4.2" height="2.8"/><circle cx="4.8" cy="4.8" r="1.7"/><circle cx="19.2" cy="4.8" r="1.7"/><circle cx="4.8" cy="19.2" r="1.7"/><circle cx="19.2" cy="19.2" r="1.7"/></svg>`,
+  dusk: `<svg ${SVG_BASE}><path d="M14.5 2A10 10 0 1 0 22 14.5 7.8 7.8 0 0 1 14.5 2z"/></svg>`,
+  rain: `<svg ${SVG_BASE}><path d="M7 14.5a5 5 0 0 1 .5-10A6.5 6.5 0 0 1 19.5 7 3.8 3.8 0 0 1 19 14.5z"/><rect x="6.6" y="16.5" width="2.6" height="5.5" rx="1.3"/><rect x="10.7" y="17.5" width="2.6" height="5.5" rx="1.3"/><rect x="14.8" y="16.5" width="2.6" height="5.5" rx="1.3"/></svg>`,
+  aurora: `<svg ${SVG_BASE}><path d="M2 8c3-4 6-4 9 0s6 4 9 0v4.5c-3 4-6 4-9 0s-6-4-9 0z"/><path d="M2 15.5c3-4 6-4 9 0s6 4 9 0V20c-3 4-6 4-9 0s-6-4-9 0z"/></svg>`,
+  embers: `<svg ${SVG_BASE}><path d="M12 1.5c3.6 4.2 6.8 7.6 6.8 12.4a6.8 6.8 0 0 1-13.6 0c0-2.6 1-4.7 2.6-6.2.3 2.1 1.3 3.2 2.7 3.4C10.2 8 10.8 5 12 1.5z"/></svg>`,
 
-  // HUD / Utility Icons
-  pause: `<svg ${SVG_BASE}><rect x="6" y="5" width="4" height="14" rx="0.8"/><rect x="14" y="5" width="4" height="14" rx="0.8"/></svg>`,
-  play: `<svg ${SVG_BASE}><polygon points="7,5 19,12 7,19"/></svg>`,
-  fast: `<svg ${SVG_BASE}><polygon points="4,5 12,12 4,19"/><polygon points="12,5 20,12 12,19"/></svg>`,
-  center: `<svg ${SVG_BASE}><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>`,
-  magnet: `<svg ${SVG_BASE}><path d="M6 5v7a6 6 0 0 0 12 0V5"/><path d="M4.5 5h4v4h-4zM15.5 5h4v4h-4z"/></svg>`,
-  split: `<svg ${SVG_BASE}><path d="M16 4h4v4M14 10l6-6M8 4H4v4M10 10L4 4M12 20v-7"/></svg>`,
-  check: `<svg ${SVG_BASE}><polyline points="5,12.5 10,17.5 19,7"/></svg>`,
-  close: `<svg ${SVG_BASE}><path d="M6 6l12 12M18 6L6 18"/></svg>`,
-  tidy: `<svg ${SVG_BASE}><rect x="3.5" y="4" width="7" height="7" rx="1"/><rect x="13.5" y="4" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="7" height="6.5" rx="1"/></svg>`,
-  reset: `<svg ${SVG_BASE}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>`,
-  door: `<svg ${SVG_BASE}><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M12 3v18"/><circle cx="9.5" cy="12" r="0.9" fill="currentColor"/><circle cx="14.5" cy="12" r="0.9" fill="currentColor"/></svg>`,
-  lock: `<svg ${SVG_BASE}><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg>`,
-  unlock: `<svg ${SVG_BASE}><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.6"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg>`,
-  elevator: `<svg ${SVG_BASE}><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9.5 10l2.5-3 2.5 3M9.5 14l2.5 3 2.5-3"/></svg>`,
-  bulkhead: `<svg ${SVG_BASE}><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16M9 3v18M15 3v18" stroke-width="1.2"/></svg>`,
-  wrench: `<svg ${SVG_BASE}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.8-2.8 2.2-2.6z"/></svg>`,
-  upgrade: `<svg ${SVG_BASE}><path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/><path d="M6 20h12"/></svg>`,
-  rest: `<svg ${SVG_BASE}><path d="M4 12h4l2-4 3 8 2-4h5"/></svg>`,
-  dispatch: `<svg ${SVG_BASE}><path d="M5 12h12M13 6l6 6-6 6"/></svg>`,
+  // HUD / utility
+  pause: `<svg ${SVG_BASE}><rect x="5" y="3.5" width="5.2" height="17"/><rect x="13.8" y="3.5" width="5.2" height="17"/></svg>`,
+  play: `<svg ${SVG_BASE}><path d="M6 3l15 9-15 9z"/></svg>`,
+  fast: `<svg ${SVG_BASE}><path d="M2 3l9.5 9L2 21z"/><path d="M12.5 3l9.5 9-9.5 9z"/></svg>`,
+  center: `<svg ${SVG_BASE}><path d="M4 2.5l16.5 9.2-7.3 1.7L10.5 20.5z"/></svg>`,
+  magnet: `<svg ${SVG_BASE}><path d="M3.5 3h5.2v9a3.3 3.3 0 0 0 6.6 0V3h5.2v9a8.5 8.5 0 0 1-17 0z"/></svg>`,
+  split: `<svg ${SVG_BASE}><rect x="10.7" y="10" width="2.6" height="12"/><path d="M12 11L3 4h5l4 3.5z"/><path d="M12 11l9-7h-5l-4 3.5z"/></svg>`,
+  check: `<svg ${SVG_BASE}><path ${BOLD} d="M3.5 12.5l5.5 5.5L20.5 6"/></svg>`,
+  close: `<svg ${SVG_BASE}><path ${BOLD} d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></svg>`,
+  tidy: `<svg ${SVG_BASE}><rect x="2.5" y="2.5" width="8.5" height="8.5"/><rect x="13" y="2.5" width="8.5" height="8.5"/><rect x="2.5" y="13" width="8.5" height="8.5"/><rect x="13" y="13" width="8.5" height="8.5"/></svg>`,
+  reset: `<svg ${SVG_BASE}><path ${LINE} d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M21 2.5v7h-7z"/></svg>`,
+  door: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M4.5 1.5h15v21h-15zm9.5 9.5a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z"/></svg>`,
+  lock: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M4.5 10h15v11.5h-15zm7.5 4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/><path ${LINE} d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>`,
+  unlock: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M4.5 10h15v11.5h-15zm7.5 4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/><path ${LINE} d="M8 10V7.5a4 4 0 0 1 7.6-1.7"/></svg>`,
+  elevator: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M3.5 1.5h17v21h-17zM12 5l4.5 5.5h-9zm0 14l-4.5-5.5h9z"/></svg>`,
+  bulkhead: `<svg ${SVG_BASE}><path fill-rule="evenodd" d="M2.5 1.5h19v21h-19zm3 3.5v14h13V5zm2 4v2.4h9V9zm0 5v2.4h9V14z"/></svg>`,
+  facility: `<svg ${SVG_BASE}><path d="M12 2l10 7v13h-6v-7H8v7H2V9z"/></svg>`,
+  cctv: `<svg ${SVG_BASE}><path d="M2 7h13v9H2z"/><path d="M15 9.5l7-3v10l-7-3z"/><rect x="5" y="16" width="3" height="5"/></svg>`,
+  shield: `<svg ${SVG_BASE}><path d="M12 1.5l8.5 3v6.8c0 5.2-3.6 9-8.5 11.2-4.9-2.2-8.5-6-8.5-11.2V4.5z"/></svg>`,
 };
 
 export function sigil(name, cls = 'sigil-ico') {

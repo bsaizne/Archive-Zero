@@ -8,10 +8,11 @@ export const EVENT_DEFS = {
     description: 'O5 指挥部已核准 SITE-09 的紧急征调申请。以下资源仅可签收一项，回执将在本周期末归档。',
     weight: 12,
     minCycle: 1,
+    dismissible: true,
     choices: [
-      { id: 'funds', label: '签收应急预算', detail: '启用监督者特别拨款，补充站点周转资金。' },
-      { id: 'dclass', label: '接收 D 级人员', detail: '押运批次已待命，人员档案随密封清单移交。' },
-      { id: 'repairs', label: '调派检修班组', detail: '优先修复受损收容设备，恢复设施运行余量。', cost: 45 },
+      { id: 'funds', label: '签收应急预算', detail: '启用监督者特别拨款，补充站点周转资金。', tags: ['+预算'] },
+      { id: 'dclass', label: '接收 D 级人员', detail: '押运批次已待命，人员档案随密封清单移交。', tags: ['+人员'] },
+      { id: 'repairs', label: '调派检修班组', detail: '优先修复受损收容设备，恢复设施运行余量。', cost: 45, tags: ['修复设施'] },
     ],
   },
   personnel_convoy: {
@@ -21,10 +22,11 @@ export const EVENT_DEFS = {
     description: '外部车队已通过身份核验，停车坪封锁程序生效。请按当前收容压力指定本次交接编制。',
     weight: 11,
     minCycle: 1,
+    dismissible: true,
     choices: [
-      { id: 'dclass', label: '接收 D 级编队', detail: '补充低风险作业人力，押运记录转入人事黑档。', cost: 40 },
-      { id: 'agent', label: '签收外勤特工', detail: '调入一名受训特工，负责异常调查与现场处置。', cost: 85 },
-      { id: 'mtf', label: '申请 MTF 驻守', detail: '机动特遣小组下车列队，重火力装备同步入库。', cost: 140 },
+      { id: 'dclass', label: '接收 D 级编队', detail: '补充低风险作业人力，押运记录转入人事黑档。', cost: 40, tags: ['+2 D级'] },
+      { id: 'agent', label: '签收外勤特工', detail: '调入一名受训特工，负责异常调查与现场处置。', cost: 85, tags: ['+1 特工'] },
+      { id: 'mtf', label: '申请 MTF 驻守', detail: '机动特遣小组下车列队，重火力装备同步入库。', cost: 140, tags: ['+1 MTF'] },
     ],
   },
   anomaly_transfer: {
@@ -34,9 +36,10 @@ export const EVENT_DEFS = {
     description: '邻近站点收容区超载，申请将一项已编级异常转入 SITE-09。转运风险与周期津贴随附件报送。',
     weight: 9,
     minCycle: 2,
+    dismissible: true,
     choices: [
-      { id: 'accept', label: '核准接收', detail: '开放隔离气闸，按押运序列办理异常入站交接。', cost: 60 },
-      { id: 'decline', label: '拒绝转运', detail: '以收容余量不足为由退回公函，本站不承担责任。' },
+      { id: 'accept', label: '核准接收', detail: '开放隔离气闸，按押运序列办理异常入站交接。', cost: 60, tags: ['+新异常', '+长期津贴'] },
+      { id: 'decline', label: '拒绝转运', detail: '以收容余量不足为由退回公函，本站不承担责任。', tags: ['无消耗'] },
     ],
   },
   equipment_fault: {
@@ -59,8 +62,8 @@ export const EVENT_DEFS = {
     weight: 7,
     minCycle: 3,
     choices: [
-      { id: 'accept', label: '开放稽查通道', detail: '按外交规程提交档案，允许观察团进入指定区域。' },
-      { id: 'bribe', label: '递交秘密捐赠', detail: '通过中间账户安排预算，促使稽查报告提前结案。', cost: 120 },
+      { id: 'accept', label: '开放稽查通道', detail: '按外交规程提交档案，允许观察团进入指定区域。', tags: ['影响GOC声誉'] },
+      { id: 'bribe', label: '递交秘密捐赠', detail: '通过中间账户安排预算，促使稽查报告提前结案。', cost: 120, tags: ['GOC声誉-1', '2周期后有后续'] },
     ],
   },
   black_market: {
@@ -70,10 +73,11 @@ export const EVENT_DEFS = {
     description: '一份带有拍卖行火漆的清单出现在值班终端。货物来源不予说明，款项只接受一次性结清。',
     weight: 7,
     minCycle: 2,
+    dismissible: true,
     choices: [
-      { id: 'protocols', label: '购入禁忌协议', detail: '买下封装在铅盒中的收容文档，来源栏已被焚毁。', cost: 110 },
-      { id: 'ego', label: '竞投 E.G.O 样本', detail: '签收一支标有身份切片的冷藏安瓿，检验结果概不保证。', cost: 65 },
-      { id: 'decline', label: '焚毁报价单', detail: '切断匿名信道并销毁密件，不与卖方建立账目。' },
+      { id: 'protocols', label: '购入禁忌协议', detail: '买下封装在铅盒中的收容文档，来源栏已被焚毁。', cost: 110, tags: ['+药剂', '黑市热度+1', '2周期后有后续'] },
+      { id: 'ego', label: '竞投 E.G.O 样本', detail: '签收一支标有身份切片的冷藏安瓿，检验结果概不保证。', cost: 65, tags: ['+E.G.O', '黑市热度+1', '2周期后有后续'] },
+      { id: 'decline', label: '焚毁报价单', detail: '切断匿名信道并销毁密件，不与卖方建立账目。', tags: ['黑市热度-1'] },
     ],
   },
   anomaly_whisper: {
@@ -84,9 +88,10 @@ export const EVENT_DEFS = {
     weight: 10,
     minCycle: 2,
     requiresOccupied: true,
+    dismissible: true,
     choices: [
-      { id: 'fortify', label: '加固收容屏蔽', detail: '追加认知滤波与物理密封，阻断低语继续外泄。', cost: 90 },
-      { id: 'observe', label: '保持隐蔽监听', detail: '不干预声源，持续记录语句以换取研究线索。' },
+      { id: 'fortify', label: '加固收容屏蔽', detail: '追加认知滤波与物理密封，阻断低语继续外泄。', cost: 90, tags: ['稳度+1', '门禁加固'] },
+      { id: 'observe', label: '保持隐蔽监听', detail: '不干预声源，持续记录语句以换取研究线索。', tags: ['+1洞察', '+₵45', '稳度-1', '2周期后有后续'] },
     ],
   },
   research_breakthrough: {
@@ -96,9 +101,10 @@ export const EVENT_DEFS = {
     description: '交叉实验已产出可复现结果，研究主管等待发布指令。公开成果可换取声望，也可能引来不必要的注视。',
     weight: 8,
     minCycle: 2,
+    dismissible: true,
     choices: [
-      { id: 'publish', label: '发布内部论文', detail: '向基金会研究网络公开数据，按规程登记学术贡献。' },
-      { id: 'classified', label: '列入机密档案', detail: '压低密级流通范围，将关键结论锁入 SITE-09 黑档。' },
+      { id: 'publish', label: '发布内部论文', detail: '向基金会研究网络公开数据，按规程登记学术贡献。', tags: ['+₵65', '2周期后有后续'] },
+      { id: 'classified', label: '列入机密档案', detail: '压低密级流通范围，将关键结论锁入 SITE-09 黑档。', tags: ['+1洞察', '+密文'] },
     ],
   },
   ci_entrance_raid: {
@@ -157,7 +163,35 @@ export const EVENT_DEFS = {
     choices: [
       { id: 'pay_settlement', label: '结清审计罚金与尾款', detail: '动用站点预算平息内务调查并结清黑市尾款，彻底抹除交易流水热度。', cost: 115 },
       { id: 'surrender_asset', label: '上缴库存抵账', detail: '交出 1 份线索、记忆药剂或闲置 E.G.O 作为审计交代（无库存时改扣 ₵85 并对一名外勤问询扣 SAN）。' },
-      { id: 'burn_channel', label: '焚毁账本并拒付', detail: '强行销毁黑市凭证并切断匿名频道；不花预算，但激怒地下武装立即从入口发动报复突袭。' },
+      { id: 'burn_channel', label: '焚毁账本并拒付', detail: '强行销毁黑市凭证并切断匿名频道；不花预算，但激怒地下武装立即从入口发动报复突袭。', tags: ['触发突袭'] },
+    ],
+  },
+  whisper_echo: {
+    id: 'whisper_echo',
+    kicker: '监听室 // 后续破译回响',
+    title: '低语频段破译回响',
+    description: '此前持续监听的异常低语经过两班次频谱降噪，析出了一段可读的收容规律编码，同时声源开始尝试回呼监听台。',
+    weight: 5,
+    minCycle: 2,
+    followupOnly: true,
+    tags: ['followup'],
+    choices: [
+      { id: 'compile_report', label: '汇总机密科研简报', detail: '切断实时直连并提交已译文本，直接获取 +2 领域洞察与 1 份机密密文。', tags: ['+2洞察', '+密文'] },
+      { id: 'deep_trace', label: '深挖低语源头频段', detail: '承受轻微收容波动强行反演声源，换取 O5 专项拨款 +₵110 与 +1 洞察，但一间收容室稳度 -1。', tags: ['+₵110', '+1洞察', '稳度-1'] },
+    ],
+  },
+  paper_repercussion: {
+    id: 'paper_repercussion',
+    kicker: '外联部 // 学界与外部注视',
+    title: '公开论文引发外部注视',
+    description: 'SITE-09 此前发布的内部论文在多站学术通报中获得高度引用，O5 核拨了成果嘉奖，但部分数据指纹疑似被外部情报网捕捉。',
+    weight: 5,
+    minCycle: 2,
+    followupOnly: true,
+    tags: ['followup'],
+    choices: [
+      { id: 'secure_citation', label: '核拨成果并加固保密', detail: '动用 ₵45 对外网节点进行脱敏封锁，仍保留 O5 成果嘉奖 +₵140 与 GOC 信誉 +1。', cost: 45, tags: ['+₵140', 'GOC+1'] },
+      { id: 'open_symposium', label: '全公开学术答辩', detail: '省下保密经费并收获 +₵150 与 +1 洞察，但情报外泄将在下周期招致混沌分裂者突袭。', tags: ['+₵150', '+1洞察', '下周期突袭'] },
     ],
   },
 };

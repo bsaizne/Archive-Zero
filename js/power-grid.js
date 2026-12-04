@@ -11,6 +11,8 @@ export const POWER_CONSUMER_LOAD = {
   camera: 10,
   security: 20,
   research_desk: 20,
+  damper: 15,
+  cryo_vent: 15,
 };
 
 export function getConsumerLoad(type) {

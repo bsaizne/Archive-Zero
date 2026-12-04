@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyStaffSanDamage } from '../js/staff-rules.js';
+import {
+  STAFF_BASE_HP,
+  ensureStaffVitals,
+  computeStaffMorale,
+  applyStaffPhysicalDamage,
+  applyStaffSanDamage,
+} from '../js/staff-rules.js';
 
 test('SAN damage clamps at zero without mutating the input', () => {
   const staff = { kind:'agent',san:10,state:'moving',path:[{tx:1,ty:1}] };
@@ -22,4 +28,29 @@ test('collapse and withdrawal clear every active order', () => {
   assert.equal(result.staff.state, 'idle');
   assert.deepEqual(result.staff.path, []);
   for (const key of ['targetCellId','targetBreachId','targetBedId','targetJobId']) assert.equal(result.staff[key], null);
+});
+
+test('physical vitals, morale scaling, and E.G.O physical damage reduction behave deterministically', () => {
+  const legacyAgent = ensureStaffVitals({ id: 'a1', kind: 'agent', san: 100, maxSan: 100 });
+  assert.equal(legacyAgent.maxHp, STAFF_BASE_HP.agent);
+  assert.equal(legacyAgent.hp, STAFF_BASE_HP.agent);
+  assert.equal(computeStaffMorale(legacyAgent).level, 'steady');
+
+  const armored = applyStaffPhysicalDamage({ ...legacyAgent, equippedEgo: { name: '护甲' } }, 100, { combat: true });
+  assert.equal(armored.outcome, 'active');
+  assert.ok(Math.abs(armored.damage - 55) < 1e-9);
+  assert.ok(Math.abs(armored.staff.hp - 55) < 1e-9);
+
+  const shaken = computeStaffMorale({ kind: 'agent', hp: 30, maxHp: 110, san: 90, maxSan: 100 });
+  assert.equal(shaken.level, 'shaken');
+  assert.equal(shaken.dpsMult, 0.8);
+
+  const mtfDown = applyStaffPhysicalDamage({ kind: 'mtf', hp: 10, maxHp: 170, san: 100, maxSan: 120, targetRaiderId: 'r1' }, 25, { combat: true, highRisk: true });
+  assert.equal(mtfDown.outcome, 'withdrawn');
+  assert.equal(mtfDown.staff.hp, 0);
+  assert.equal(mtfDown.staff.targetRaiderId, null);
+
+  const dclassDown = applyStaffPhysicalDamage({ kind: 'dclass', hp: 10, maxHp: 70 }, 15, { combat: true });
+  assert.equal(dclassDown.outcome, 'dead');
+  assert.equal(dclassDown.staff.state, 'dead');
 });

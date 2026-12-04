@@ -31,6 +31,8 @@ const OBJECT_DURATIONS = {
   security: 3,
   research_desk: 2.8,
   armory_rack: 2.6,
+  damper: 2.5,
+  cryo_vent: 2.6,
 };
 
 export function getConstructionSpec(tool) {

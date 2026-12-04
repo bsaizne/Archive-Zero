@@ -87,6 +87,8 @@ function buildEnvironment(world, cell, sraRadiusMult) {
     coveredBySra: isCoveredBy(world, cell, 'sra', sraRadiusMult),
     coveredByFaraday: isCoveredBy(world, cell, 'faraday', 1),
     coveredByCamera: isCoveredBy(world, cell, 'camera', 1),
+    coveredByDamper: isCoveredBy(world, cell, 'damper', 1),
+    coveredByCryo: isCoveredBy(world, cell, 'cryo_vent', 1),
     lightOn: cell.lightOn !== false,
     isolated: Boolean(cell.isolated),
     sealed: intact && doors.every((door) => door.mode === 'locked'),
@@ -120,6 +122,7 @@ export function evaluateContainment(world, cell, { sraRadiusMult = 1 } = {}) {
     humePerPulse: 0,
     cycleStabilityDelta: 0,
     recoveryChanceBonus: 0,
+    environment: null,
     factors: [],
   };
   if (!cell?.anomaly || !anomalyData) return result;
@@ -128,6 +131,7 @@ export function evaluateContainment(world, cell, { sraRadiusMult = 1 } = {}) {
   if (mutation) applyEffect(result, mutation.effect, { id: mutation.id, label: mutation.label, kind: 'mutation' });
 
   const environment = buildEnvironment(world, cell, sraRadiusMult);
+  result.environment = environment;
   CONTAINMENT_FACILITY_RULES.forEach((rule) => {
     if (matchesTraits(traitSet, rule.target) && matchesEnvironment(environment, rule.when)) {
       applyEffect(result, rule.effect, { id: rule.id, label: rule.label, kind: 'facility' });
@@ -158,6 +162,16 @@ export function evaluateContainment(world, cell, { sraRadiusMult = 1 } = {}) {
       });
     }
   });
+
+  if (environment.coveredByCryo && result.factors.some((f) => f.id === 'embers-aurora-runaway')) {
+    result.cycleStabilityDelta = Math.max(0, result.cycleStabilityDelta);
+    result.factors.push({
+      id: 'cryo-neutralize-runaway',
+      label: '低温喷淋中和余烬×圣光失控',
+      kind: 'facility',
+      effect: { cycleStabilityDelta: 0 },
+    });
+  }
 
   return result;
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GRID_W, GRID_H, SITE_ANCHORS, T_WALL, T_FLOOR,
-  createInitialSiteWorld, findPath, tryZoneContainmentCell, getCellAt, getCellDoors,
+  createInitialSiteWorld, findPath, findBlockingLockedDoors, tryZoneContainmentCell, getCellAt, getCellDoors,
   getDoorVisualState,
 } from '../js/pa-world.js';
 import { applyConstructionJob, validateConstructionJob } from '../js/construction.js';
@@ -105,4 +105,18 @@ test('broken multi-door groups lose sealed containment effects', () => {
   const evaluation = evaluateContainment(world, cell);
   assert.equal(evaluation.factors.some((factor) => factor.id === 'bureaucratic-sealed'), false);
   assert.equal(evaluation.factors.some((factor) => factor.id === 'bureaucratic-open'), true);
+});
+
+test('findBlockingLockedDoors locates locked doors and tempUnlockLeft unblocks staff while still blocking breaches', () => {
+  const world = createInitialSiteWorld(null);
+  world.lockdown = true;
+  const blocked = findBlockingLockedDoors(world, 27.5, 5.5, 27.5, 28.2);
+  assert.ok(blocked.length >= 1);
+  assert.equal(findPath(world, 27.5, 5.5, 27.5, 28.2, { actorKind: 'staff' }), null);
+
+  blocked.forEach((d) => { d.tempUnlockLeft = 10; });
+  const staffPath = findPath(world, 27.5, 5.5, 27.5, 28.2, { actorKind: 'staff' });
+  assert.ok(staffPath && staffPath.length > 0);
+  const breachPath = findPath(world, 27.5, 5.5, 27.5, 28.2, { actorKind: 'breach' });
+  assert.equal(breachPath, null);
 });

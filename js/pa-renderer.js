@@ -15,6 +15,7 @@ import {
   DOOR_SPECS,
   OBJECT_SPECS,
   inBounds,
+  getDoorAt,
   getDoorVisualState,
   getCellTiles,
 } from './pa-world.js';
@@ -316,17 +317,25 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
     const cy = (obj.ty + 0.5) * S;
     const spec = OBJECT_SPECS[obj.type];
 
-    // Field radius ring for SRA / Faraday (subtle in normal view, vivid in Utilities view!)
-    if ((obj.type === 'sra' || obj.type === 'faraday') && obj.powered && !obj.damaged) {
+    // Field radius ring for SRA / Faraday / Damper / Cryo Vent (subtle in normal view, vivid in Utilities view!)
+    if ((obj.type === 'sra' || obj.type === 'faraday' || obj.type === 'damper' || obj.type === 'cryo_vent') && obj.powered && !obj.damaged) {
       const rTiles = spec.radius * (obj.type === 'sra' ? sraRadiusMult : 1);
       const rPx = rTiles * S;
       ctx.save();
-      ctx.fillStyle = obj.type === 'sra'
-        ? (utilitiesView ? 'rgba(54, 134, 232, 0.14)' : 'rgba(54, 134, 232, 0.045)')
-        : (utilitiesView ? 'rgba(138, 86, 224, 0.14)' : 'rgba(138, 86, 224, 0.045)');
-      ctx.strokeStyle = obj.type === 'sra'
-        ? (utilitiesView ? 'rgba(84, 168, 255, 0.85)' : 'rgba(47, 109, 184, 0.34)')
-        : (utilitiesView ? 'rgba(176, 128, 255, 0.85)' : 'rgba(125, 76, 201, 0.34)');
+      const fillMap = {
+        sra: utilitiesView ? 'rgba(54, 134, 232, 0.14)' : 'rgba(54, 134, 232, 0.045)',
+        faraday: utilitiesView ? 'rgba(138, 86, 224, 0.14)' : 'rgba(138, 86, 224, 0.045)',
+        damper: utilitiesView ? 'rgba(45, 138, 118, 0.15)' : 'rgba(45, 138, 118, 0.045)',
+        cryo_vent: utilitiesView ? 'rgba(58, 142, 196, 0.15)' : 'rgba(58, 142, 196, 0.045)',
+      };
+      const strokeMap = {
+        sra: utilitiesView ? 'rgba(84, 168, 255, 0.85)' : 'rgba(47, 109, 184, 0.34)',
+        faraday: utilitiesView ? 'rgba(176, 128, 255, 0.85)' : 'rgba(125, 76, 201, 0.34)',
+        damper: utilitiesView ? 'rgba(72, 194, 166, 0.88)' : 'rgba(45, 138, 118, 0.34)',
+        cryo_vent: utilitiesView ? 'rgba(110, 198, 248, 0.88)' : 'rgba(58, 142, 196, 0.34)',
+      };
+      ctx.fillStyle = fillMap[obj.type];
+      ctx.strokeStyle = strokeMap[obj.type];
       ctx.lineWidth = utilitiesView ? 2 : 1.25;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
@@ -523,6 +532,47 @@ function drawObjects(ctx, world, tick, utilitiesView, sraRadiusMult) {
         ctx.fillStyle = '#d9a441';
         ctx.fillRect(sx + 1.2, cy - 2, 3, 2.5);
       }
+    } else if (obj.type === 'damper') {
+      const online = obj.powered && !obj.damaged;
+      ctx.fillStyle = 'rgba(16, 24, 24, 0.22)';
+      ctx.beginPath();
+      ctx.arc(cx + 1, cy + 1, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2e4a44';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = obj.overloaded ? '#ff524d' : online ? '#72d8bf' : '#657874';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      // Acoustic baffle rings
+      ctx.strokeStyle = online ? 'rgba(168, 242, 222, 0.8)' : 'rgba(160, 175, 170, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = online ? '#7bf0d2' : '#465250';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obj.type === 'cryo_vent') {
+      const online = obj.powered && !obj.damaged;
+      ctx.fillStyle = 'rgba(16, 24, 34, 0.22)';
+      ctx.fillRect(cx - 11, cy - 10, 23, 22);
+      ctx.fillStyle = '#29455c';
+      ctx.fillRect(cx - 11, cy - 11, 22, 22);
+      ctx.strokeStyle = obj.overloaded ? '#ff524d' : online ? '#7bd3ff' : '#5f7386';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(cx - 11, cy - 11, 22, 22);
+      // Twin cryo nozzle heads
+      [-5, 5].forEach((ox) => {
+        ctx.fillStyle = online ? '#bceaff' : '#667686';
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = online ? '#e5f7ff' : '#4a5a68';
+      ctx.fillRect(cx - 6, cy - 8, 12, 2.5);
     }
 
     if (obj.damaged) {
@@ -991,19 +1041,23 @@ function drawTopDownStaff(ctx, st, selectedId, tick) {
 
   ctx.restore();
 
-  // Compact SAN micro-bar & label
+  // Compact HP (top) & SAN (bottom) micro-bars
+  const maxHp = Math.max(1, Number(st.maxHp || 100));
+  const hpPct = Math.max(0, Math.min(1, Number(st.hp ?? maxHp) / maxHp));
   const sanPct = Math.max(0, Math.min(1, st.san / (st.maxSan || 100)));
-  ctx.fillStyle = 'rgba(18, 16, 24, 0.78)';
-  ctx.fillRect(px - 11, py - 18, 22, 3.5);
-  ctx.fillStyle = sanPct < 0.35 ? '#ff4a4a' : sanPct < 0.65 ? '#e7b54a' : '#4cc793';
-  ctx.fillRect(px - 10, py - 17, 20 * sanPct, 1.8);
+  ctx.fillStyle = 'rgba(18, 16, 24, 0.82)';
+  ctx.fillRect(px - 11, py - 21, 22, 6);
+  ctx.fillStyle = hpPct < 0.35 ? '#ff4a4a' : hpPct < 0.65 ? '#e7b54a' : '#58c97a';
+  ctx.fillRect(px - 10, py - 20, 20 * hpPct, 1.8);
+  ctx.fillStyle = sanPct < 0.35 ? '#ff4a4a' : sanPct < 0.65 ? '#e7b54a' : '#5caeff';
+  ctx.fillRect(px - 10, py - 17.5, 20 * sanPct, 1.8);
 
   if (st.state === 'fieldwork' || st.state === 'building') {
     const fwPct = Math.min(1, (st.workElapsed || 0) / (st.workDuration || 5));
     ctx.fillStyle = 'rgba(24, 20, 34, 0.85)';
-    ctx.fillRect(px - 15, py - 24, 30, 4.5);
+    ctx.fillRect(px - 15, py - 27, 30, 4.5);
     ctx.fillStyle = '#f1c253';
-    ctx.fillRect(px - 14, py - 23, 28 * fwPct, 2.5);
+    ctx.fillRect(px - 14, py - 26, 28 * fwPct, 2.5);
   }
 }
 
@@ -1375,7 +1429,7 @@ function drawEventMarkers(ctx, markers, tick) {
   });
 }
 
-function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult = 1) {
+function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult = 1, world = null) {
   if (!hoverTile || !inBounds(hoverTile.tx, hoverTile.ty)) return;
   const S = TILE_SIZE;
   const px = hoverTile.tx * S;
@@ -1391,6 +1445,31 @@ function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMul
     ctx.strokeStyle = 'rgba(214, 164, 71, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(px + 1, py + 1, S - 2, S - 2);
+    const hoverDoor = world ? getDoorAt(world, hoverTile.tx, hoverTile.ty) : null;
+    if (hoverDoor) {
+      const stateLabel = hoverDoor.broken
+        ? '破损(点按抢修)'
+        : (hoverDoor.tempUnlockLeft || 0) > 0
+          ? `临时放行 ${Math.ceil(hoverDoor.tempUnlockLeft)}s`
+          : hoverDoor.mode === 'locked'
+            ? '已锁死(点按放行)'
+            : '自动(点按锁死)';
+      const tip = `${hoverDoor.label || '安保门'} · ${Math.ceil(hoverDoor.hp)}/${hoverDoor.maxHp} · ${stateLabel}`;
+      ctx.save();
+      ctx.font = 'bold 9.5px "JetBrains Mono", sans-serif';
+      const tw = ctx.measureText(tip).width + 14;
+      const bx = px + S / 2 - tw / 2;
+      const by = py - 22;
+      ctx.fillStyle = 'rgba(28, 24, 34, 0.92)';
+      ctx.fillRect(bx, by, tw, 17);
+      ctx.strokeStyle = 'rgba(231, 201, 139, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, tw, 17);
+      ctx.fillStyle = '#f8f2e4';
+      ctx.textAlign = 'center';
+      ctx.fillText(tip, px + S / 2, by + 11.5);
+      ctx.restore();
+    }
     return;
   }
 
@@ -1401,13 +1480,20 @@ function drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMul
   ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
   ctx.strokeRect(px + 1, py + 1, S - 2, S - 2);
 
-  // Preview radius for SRA / Faraday placement!
-  if (activeTool === 'obj_sra' || activeTool === 'obj_faraday') {
-    const spec = OBJECT_SPECS[activeTool === 'obj_sra' ? 'sra' : 'faraday'];
-    ctx.strokeStyle = activeTool === 'obj_sra' ? 'rgba(66, 148, 240, 0.85)' : 'rgba(154, 96, 240, 0.85)';
+  // Preview radius for SRA / Faraday / Damper / Cryo Vent placement!
+  if (activeTool === 'obj_sra' || activeTool === 'obj_faraday' || activeTool === 'obj_damper' || activeTool === 'obj_cryo_vent') {
+    const objKey = activeTool.slice(4);
+    const spec = OBJECT_SPECS[objKey];
+    const strokeByType = {
+      sra: 'rgba(66, 148, 240, 0.85)',
+      faraday: 'rgba(154, 96, 240, 0.85)',
+      damper: 'rgba(68, 186, 156, 0.85)',
+      cryo_vent: 'rgba(92, 186, 240, 0.85)',
+    };
+    ctx.strokeStyle = strokeByType[objKey] || 'rgba(66, 148, 240, 0.85)';
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.arc(px + S / 2, py + S / 2, spec.radius * (activeTool === 'obj_sra' ? sraRadiusMult : 1) * S, 0, Math.PI * 2);
+    ctx.arc(px + S / 2, py + S / 2, spec.radius * (objKey === 'sra' ? sraRadiusMult : 1) * S, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -1518,7 +1604,7 @@ export function renderSiteCanvas(canvas, {
   drawWorldFx(ctx, fxList, now);
 
   // 8. Build / Tool Hover Ghost Cursor
-  drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult);
+  drawHoverGhost(ctx, hoverTile, activeTool, pendingAnomaly, sraRadiusMult, world);
 
   ctx.restore();
 
