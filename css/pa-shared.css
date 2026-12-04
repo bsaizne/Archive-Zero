@@ -2054,3 +2054,90 @@ body::before {
 #techModal .tech-node-btn { margin-top: auto; padding: 7px 8px; font-size: 11.5px; font-weight: 800; }
 #techModal .tech-connector { flex: 0 0 44px; }
 
+/* ===== True tree: compact node pips + rails + detail strip (#techModal) ===== */
+#techModal .tech-branches-grid { display: flex; flex-direction: column; gap: 14px; }
+
+#techModal .tech-lane-track {
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 12px 6px;
+}
+
+/* node pip */
+#techModal .tech-pip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px 9px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(20,34,58,0.95), rgba(12,20,36,0.95));
+  border: 1.6px solid rgba(90,150,220,0.4);
+  color: #cfe0f5;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s, box-shadow 0.16s, border-color 0.16s;
+  box-shadow: inset 0 0 14px rgba(40,90,160,0.18);
+}
+#techModal .tech-pip:hover { transform: translateY(-2px); }
+#techModal .tech-pip-dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: #55617a; box-shadow: 0 0 6px rgba(120,150,190,0.5);
+  flex: 0 0 auto;
+}
+#techModal .tech-pip-body { display: flex; flex-direction: column; line-height: 1.12; }
+#techModal .tech-pip-code { font-family: var(--mono); font-size: 10px; font-weight: 800; color: #8fb4dc; letter-spacing: .04em; }
+#techModal .tech-pip-name { font-size: 12.5px; font-weight: 800; color: #eaf2ff; white-space: nowrap; }
+
+#techModal .tech-pip.is-locked { opacity: 0.66; }
+#techModal .tech-pip.is-unlocked {
+  background: linear-gradient(180deg, rgba(20,52,44,0.96), rgba(12,32,26,0.96));
+  border-color: #3fd39a; box-shadow: 0 0 14px rgba(60,220,150,0.45), inset 0 0 16px rgba(40,160,110,0.22);
+}
+#techModal .tech-pip.is-unlocked .tech-pip-dot { background: #4fe0a4; box-shadow: 0 0 10px #4fe0a4; }
+#techModal .tech-pip.is-ready {
+  background: linear-gradient(180deg, rgba(48,40,16,0.96), rgba(30,24,10,0.96));
+  border-color: #e8c65a; box-shadow: 0 0 16px rgba(240,200,90,0.5);
+  animation: techReadyPulse 2.2s ease-in-out infinite;
+}
+#techModal .tech-pip.is-ready .tech-pip-dot { background: #f2cf62; box-shadow: 0 0 10px #f2cf62; }
+#techModal .tech-pip.is-selected { outline: 2px solid #6fb6ff; outline-offset: 2px; }
+
+/* rails between pips */
+#techModal .tech-rail {
+  flex: 1 1 auto;
+  min-width: 46px;
+  height: 3px;
+  align-self: center;
+  position: relative;
+  background: linear-gradient(90deg, rgba(90,150,220,0.18), rgba(90,150,220,0.5), rgba(90,150,220,0.18));
+  border-radius: 3px;
+}
+#techModal .tech-rail::after {
+  content: ''; position: absolute; right: -1px; top: 50%; transform: translateY(-50%);
+  border-left: 9px solid rgba(120,180,240,0.75); border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+  filter: drop-shadow(0 0 4px rgba(90,150,220,0.8));
+}
+#techModal .tech-rail.is-passed { height: 4px; background: linear-gradient(90deg, #2f8f6a, #5fe0a8, #2f8f6a); box-shadow: 0 0 10px rgba(80,220,160,0.8); }
+#techModal .tech-rail.is-passed::after { border-left-color: #7df0bd; }
+#techModal .tech-rail.is-blocked { opacity: 0.5; }
+
+/* detail strip */
+#techModal .tech-detail-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 16px; border-radius: 10px;
+  background: rgba(12,22,40,0.9);
+  border: 1px solid rgba(80,140,210,0.4);
+  box-shadow: inset 0 0 20px rgba(30,70,130,0.22);
+  min-height: 58px; flex-wrap: wrap;
+}
+#techModal .tech-detail-hint { color: #7e97b8; font-size: 12px; }
+#techModal .tech-detail-main { flex: 1 1 320px; }
+#techModal .tech-detail-head { font-size: 13.5px; color: #eaf2ff; display: flex; align-items: center; gap: 8px; }
+#techModal .tech-detail-desc { font-size: 11.5px; color: #9fb7d6; margin-top: 4px; line-height: 1.45; }
+#techModal .tech-detail-side { display: flex; align-items: center; gap: 12px; }
+#techModal .tech-detail-cost { font-family: var(--mono); font-size: 12px; font-weight: 800; color: #e3b866; white-space: nowrap; }
+#techModal .tech-detail-side .tech-node-btn { min-width: 96px; }
+

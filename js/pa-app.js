@@ -5198,8 +5198,30 @@ function openTechModal() {
   `;
 
   grid.innerHTML = '';
-  // Tree layout: one horizontal lane per branch, tier 1 -> 2 -> 3 left to right, with
-  // connector rails between nodes coloured by the state of the prerequisite (unlocked / ready / locked).
+  // True tree layout: each branch is a horizontal node chain T1 -> T2 -> T3.
+  // Nodes are compact pips (state dot + code + short name); a shared detail strip below
+  // shows the selected node's description + research action. Coloured rails link the chain.
+  let selected = state._techSelected && getTechNode(state._techSelected) ? state._techSelected : null;
+  const detail = document.createElement('div');
+  detail.className = 'tech-detail-strip';
+  const renderDetail = () => {
+    const node = selected ? getTechNode(selected) : null;
+    if (!node) { detail.innerHTML = '<span class="tech-detail-hint">点击节点查看详情并研发</span>'; return; }
+    const unlocked = state.unlockedTechs.has(node.id);
+    const chk = canUnlockTech(node.id, { funds: state.funds, insights: state.insights, unlockedTechs: state.unlockedTechs, clearance });
+    detail.innerHTML = `
+      <div class="tech-detail-main">
+        <div class="tech-detail-head"><span class="tech-node-code">${node.id}</span> <strong>${node.name}</strong> <span class="tech-node-tier">T${node.tier}</span></div>
+        <div class="tech-detail-desc">${node.summary}</div>
+      </div>
+      <div class="tech-detail-side">
+        <div class="tech-detail-cost">₵${node.costFunds} · 洞察${node.insightCost}</div>
+        <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>${unlocked ? '已激活' : chk.ok ? '立即研发' : chk.reason}</button>
+      </div>
+    `;
+    if (!unlocked && chk.ok) detail.querySelector('button').addEventListener('click', () => unlockTechNode(node.id));
+  };
+
   TECH_BRANCHES.forEach((branch) => {
     const lane = document.createElement('div');
     lane.className = 'tech-lane';
@@ -5219,25 +5241,21 @@ function openTechModal() {
         const prev = laneNodes[idx - 1];
         const prevUnlocked = state.unlockedTechs.has(prev.id);
         const conn = document.createElement('div');
-        conn.className = `tech-connector ${prevUnlocked ? 'is-passed' : 'is-blocked'}`;
-        conn.setAttribute('aria-hidden', 'true');
+        conn.className = `tech-rail ${prevUnlocked ? 'is-passed' : 'is-blocked'}`;
         track.appendChild(conn);
       }
-      const card = document.createElement('div');
-      card.className = `tech-node ${stateCls}`;
-      card.title = node.summary;
-      card.innerHTML = `
-        <div class="tech-node-top"><span class="tech-node-code">${node.id}</span><span class="tech-node-tier">T${node.tier}</span></div>
-        <div class="tech-node-title">${node.name}</div>
-        <div class="tech-node-cost">₵${node.costFunds} · 洞察${node.insightCost}</div>
-        <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>${unlocked ? '已激活' : chk.ok ? '研发' : chk.reason}</button>
-      `;
-      if (!unlocked && chk.ok) card.querySelector('button').addEventListener('click', () => unlockTechNode(node.id));
-      track.appendChild(card);
+      const pip = document.createElement('button');
+      pip.type = 'button';
+      pip.className = `tech-pip ${stateCls}${selected === node.id ? ' is-selected' : ''}`;
+      pip.innerHTML = `<span class="tech-pip-dot"></span><span class="tech-pip-body"><span class="tech-pip-code">${node.id}</span><span class="tech-pip-name">${node.name}</span></span>`;
+      pip.addEventListener('click', () => { state._techSelected = node.id; sound.playClick(); openTechModal(); });
+      track.appendChild(pip);
     });
     lane.appendChild(track);
     grid.appendChild(lane);
   });
+  grid.appendChild(detail);
+  renderDetail();
 
   const cap = getTechNode('Z0');
   const capUnlocked = state.unlockedTechs.has('Z0');
