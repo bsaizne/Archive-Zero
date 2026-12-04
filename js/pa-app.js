@@ -5202,25 +5202,45 @@ function openTechModal() {
   `;
 
   grid.innerHTML = '';
+  // Tree layout: one horizontal lane per branch, tier 1 -> 2 -> 3 left to right, with
+  // connector rails between nodes coloured by the state of the prerequisite (unlocked / ready / locked).
   TECH_BRANCHES.forEach((branch) => {
-    const col = document.createElement('div');
-    col.className = 'tech-branch-col';
-    col.innerHTML = `<div class="tech-branch-head" style="color:${branch.accent};"><span>${branch.name}</span><span style="font-size:10px;opacity:0.78;">${branch.insightLabel}</span></div>`;
-    TECH_NODES.filter((n) => n.branch === branch.id).forEach((node) => {
+    const lane = document.createElement('div');
+    lane.className = 'tech-lane';
+    lane.style.setProperty('--lane-accent', branch.accent);
+    const laneNodes = TECH_NODES.filter((n) => n.branch === branch.id).sort((a, b) => a.tier - b.tier);
+    const head = document.createElement('div');
+    head.className = 'tech-lane-head';
+    head.innerHTML = `<span class="tech-lane-title">${branch.name}</span><span class="tech-lane-sub">${branch.insightLabel}</span>`;
+    lane.appendChild(head);
+    const track = document.createElement('div');
+    track.className = 'tech-lane-track';
+    laneNodes.forEach((node, idx) => {
       const unlocked = state.unlockedTechs.has(node.id);
       const chk = canUnlockTech(node.id, { funds: state.funds, insights: state.insights, unlockedTechs: state.unlockedTechs, clearance });
+      const stateCls = unlocked ? 'is-unlocked' : chk.ok ? 'is-ready' : 'is-locked';
+      if (idx > 0) {
+        const prev = laneNodes[idx - 1];
+        const prevUnlocked = state.unlockedTechs.has(prev.id);
+        const conn = document.createElement('div');
+        conn.className = `tech-connector ${prevUnlocked ? 'is-passed' : 'is-blocked'}`;
+        conn.setAttribute('aria-hidden', 'true');
+        track.appendChild(conn);
+      }
       const card = document.createElement('div');
-      card.className = `tech-node-card ${unlocked ? 'is-unlocked' : chk.ok ? 'is-ready' : 'is-locked'}`;
+      card.className = `tech-node ${stateCls}`;
+      card.title = node.summary;
       card.innerHTML = `
-        <div class="tech-node-meta"><span class="tech-node-code">${node.id}</span><span class="tech-node-cost">₵${node.costFunds} · 洞察${node.insightCost}</span></div>
+        <div class="tech-node-top"><span class="tech-node-code">${node.id}</span><span class="tech-node-tier">T${node.tier}</span></div>
         <div class="tech-node-title">${node.name}</div>
-        <div class="tech-node-desc">${node.summary}</div>
-        <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>${unlocked ? '已研发激活' : chk.ok ? '立即研发' : chk.reason}</button>
+        <div class="tech-node-cost">₵${node.costFunds} · 洞察${node.insightCost}</div>
+        <button class="tech-node-btn ${unlocked ? 'done' : chk.ok ? 'ready' : ''}" ${unlocked || !chk.ok ? 'disabled' : ''}>${unlocked ? '已激活' : chk.ok ? '研发' : chk.reason}</button>
       `;
       if (!unlocked && chk.ok) card.querySelector('button').addEventListener('click', () => unlockTechNode(node.id));
-      col.appendChild(card);
+      track.appendChild(card);
     });
-    grid.appendChild(col);
+    lane.appendChild(track);
+    grid.appendChild(lane);
   });
 
   const cap = getTechNode('Z0');

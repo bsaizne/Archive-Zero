@@ -264,4 +264,11 @@
 - **Rejected**: Any cash payout from observation/event events; trading anomalies or people.
 - **Status**: Implemented and verified (135/135 checks, uncommitted) on 2026-12-04; headless-verified, no console errors.
 
+## 41. Tech Tree Redrawn As a Real Tree (Lanes x Tiers + Prerequisite Rails)
+- **Decision**: Replace the four stacked column of tech cards with a tree layout: one horizontal lane per branch, tier 1 -> 2 -> 3 nodes left to right, joined by connector rails whose colour reflects the prerequisite state (passed = solid green, blocked = dashed grey). Node state stays tri-modal (is-unlocked green / is-ready gold / is-locked grey) and each node shows a Tn tier badge, name, cost and action button. A narrow-screen fallback stacks the nodes and drops the rails.
+- **Reason**: The user said the tech tree 'does not look like a tech tree at all, and is very cramped and ugly'. The old 4-column list had no visible prerequisite progression; a lanes-times-tiers layout with connecting rails reads as a real branching tech tree.
+- **Alternatives**: A star-map layout (rejected for now as heavier); SVG absolute-positioned graph (rejected because CSS flex rails are responsive and simpler); keep columns and just widen (rejected: still not tree-like).
+- **Rejected**: Removing the per-node cost/insight info or the capstone block; changing unlock rules or costs.
+- **Status**: Implemented and verified (135/135 checks, uncommitted) on 2026-12-04; headless-verified (4 lanes, 12 nodes render, no console errors).
+
 
