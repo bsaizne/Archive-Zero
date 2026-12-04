@@ -175,3 +175,56 @@ export function evaluateContainment(world, cell, { sraRadiusMult = 1 } = {}) {
 
   return result;
 }
+
+/* ---------- recurring protocol upkeep (#39) ----------
+   Each anomaly declares in anomalyData.protocols the protocols required to hold it stable.
+   While a required protocol is provided the cell holds; a missing protocol costs stability
+   every containment pulse. This makes "keeping the anomaly contained" an ongoing cost, not
+   just breach-day first aid. Pure function: depends only on world geometry + optional stock. */
+
+const PROTOCOL_LABELS = {
+  sra: '斯克兰顿稳定锚覆盖',
+  faraday: '法拉第屏蔽笼覆盖',
+  mirror: '持续观测/监控值守',
+  amnestics: 'A级记忆删除剂库存',
+  mnestics: 'W级记忆强化剂库存',
+};
+
+function protocolSatisfied(world, cell, protocol, inventory) {
+  switch (protocol) {
+    case 'sra':
+      return isCoveredBy(world, cell, 'sra', 1);
+    case 'faraday':
+      return isCoveredBy(world, cell, 'faraday', 1) || Boolean(cell?.isolated);
+    case 'mirror': {
+      // Continuous observation: an intact camera within cover radius, or an intact security station.
+      // Power is ideal but not required — a wired camera still records; lose it only if destroyed.
+      const center = cellCenter(cell);
+      const camCovered = (world?.objects || []).some((o) => {
+        if (o.type !== 'camera' || o.damaged) return false;
+        const radius = OBJECT_SPECS.camera?.radius || 0;
+        return Math.hypot(o.tx + 0.5 - center.x, o.ty + 0.5 - center.y) <= radius;
+      });
+      const secOnline = (world?.objects || []).some((o) => o.type === 'security' && !o.damaged);
+      return camCovered || secOnline;
+    }
+    case 'amnestics':
+      return Number(inventory?.amnestics || 0) > 0;
+    case 'mnestics':
+      return Number(inventory?.mnestics || 0) > 0;
+    default:
+      return true;
+  }
+}
+
+export function getMissingProtocols(world, cell, inventory) {
+  const ad = cell?.anomaly?.anomalyData;
+  const required = Array.isArray(ad?.protocols) ? ad.protocols : [];
+  const missing = [];
+  for (const protocol of required) {
+    if (!protocolSatisfied(world, cell, protocol, inventory)) {
+      missing.push({ id: protocol, label: PROTOCOL_LABELS[protocol] || protocol });
+    }
+  }
+  return missing;
+}

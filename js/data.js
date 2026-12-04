@@ -73,7 +73,7 @@ export const INITIAL_ANOMALIES = [
     observation: 1,
     breached: false,
     metaTrait: 'weather-spread',
-    protocols: [],
+    protocols: ['faraday'],
     quote: '“请再听我讲完这一页睡前故事……千万不要看我背后的拉链。”',
     rules: [
       { text: '向相邻收容间散发诡异温顺的【异常圣光】，令邻格作业额外产出能源。', revealed: true },
@@ -105,7 +105,7 @@ export const INITIAL_ANOMALIES = [
     observation: 1,
     breached: false,
     metaTrait: 'memetic',
-    protocols: [],
+    protocols: ['faraday'],
     quote: '“它戴着上一名阵亡 D 级人员的工牌，贴着防弹玻璃生硬地笑着拍门。”',
     rules: [
       { text: '高危拟态实体：未置于【B2 隔离翼】或【法拉第屏蔽笼】时，会向邻格扩散模因污染！', revealed: true },
@@ -137,7 +137,7 @@ export const INITIAL_ANOMALIES = [
     observation: 0,
     breached: false,
     metaTrait: 'antimeme',
-    protocols: ['sra'],
+    protocols: ['sra', 'mnestics'],
     quote: '“它只是一只普通四层铁皮柜。但每个清点完抽屉的特工，都忘了自己为何站在这里。”',
     rules: [
       { text: '强逆模因与休谟黑洞：1 周期未触碰将从视野中淡隐，需【W级记忆强化剂】显影并搭配稳定锚收容。', revealed: false },
@@ -173,7 +173,7 @@ export const PACK_POOL = [
     observation: 1,
     breached: false,
     metaTrait: 'refiner',
-    protocols: [],
+    protocols: ['sra'],
     quote: '“旋钮刻着粗、均、精、极四档。把 D 级人员、能源或协议放进去，听齿轮替你做决定。”',
     rules: [
       { text: 'Thaumiel 机密工具异常：在【交叉研究】中可精炼 D 级人员、PE-能源箱与收容协议！', revealed: true },
@@ -205,7 +205,7 @@ export const PACK_POOL = [
     observation: 1,
     breached: false,
     metaTrait: null,
-    protocols: [],
+    protocols: ['mirror'],
     quote: '“1984 年拆来的旧红电话亭。接起垂落的话筒，对面是昨天的你哀求千万别开门。”',
     rules: [
       { text: '在漏液潮湿环境下铃声更频密，产出稳定且极易与旧物交叉产生线索。', revealed: true },
@@ -237,7 +237,7 @@ export const PACK_POOL = [
     observation: 1,
     breached: false,
     metaTrait: null,
-    protocols: [],
+    protocols: ['mirror'],
     quote: '“监控灯光每闪烁 0.1 秒，这具缠满黑钢筋的石膏像就会朝观察窗转过半寸。”',
     rules: [
       { text: '标准凝视收容对象：作业时附加【双人凝视协议】或【记忆删除剂】最为稳妥。', revealed: true },
@@ -269,7 +269,7 @@ export const PACK_POOL = [
     observation: 0,
     breached: false,
     metaTrait: 'memetic',
-    protocols: [],
+    protocols: ['faraday', 'amnestics'],
     quote: '“穿上它，你会跳出令人落泪的绝世舞姿——直到双脚磨成白骨仍不肯停下。”',
     rules: [
       { text: '具有强烈精神诱惑（模因辐射），必须隔离于 B2 翼或置于屏蔽笼下。', revealed: false },
@@ -301,7 +301,7 @@ export const PACK_POOL = [
     observation: 0,
     breached: false,
     metaTrait: 'weather-spread',
-    protocols: [],
+    protocols: ['sra'],
     quote: '“熔融白蜡与鸟骨雕成的微笑圣像。垂落的蜡泪能愈合伤口，也会把你变成它的信徒。”',
     rules: [
       { text: '向周围散发浓郁的【异常圣光】共鸣，使附近收容作业额外产出能源。', revealed: false },
@@ -333,7 +333,7 @@ export const PACK_POOL = [
     observation: 0,
     breached: false,
     metaTrait: 'memetic',
-    protocols: [],
+    protocols: ['faraday', 'mnestics'],
     quote: '“焊死在收容室地面的铁门下是永无尽头的漆黑混凝土阶梯，底部传来微弱哭声。”',
     rules: [
       { text: '兼具极低休谟与强模因辐射，务必置于 B2 隔离翼并搭配稳定锚收容。', revealed: false },

@@ -236,24 +236,7 @@ export const RECIPE_REGISTRY = [
     },
   },
 
-  // 11. GoI Sell High-Risk WAW/ALEPH Anomaly -> ₵240 + MTF
-  {
-    id: 'goi_sell_keter',
-    discoveryLabel: '向外部组织转交高危异常',
-    verb: ['talk'],
-    priority: 90,
-    match({ cards }) {
-      const c = cards[0];
-      return Boolean(c?.kind === 'anomaly' && (c.tier === 'WAW' || c.tier === 'ALEPH'));
-    },
-    execute({ cards, verb, api }) {
-      const envoy = cards[0];
-      api.consumeTarget?.(envoy);
-      api.addFunds(240);
-      api.spawnMtf(verb.x + 110, verb.y + 100, 'MTF 雇佣特遣队');
-      api.log(`[黑市交割] 已将高危异常 ${envoy.name} 移交外部组织，换回 +₵240 预算与 MTF 增援！`, 'good');
-    },
-  },
+  // (Removed) GoI Sell High-Risk anomaly -> cash: anomalies are never sold off-site (#39).
 
   // 12. GoI Trade Clue/Codex -> MTF Reinforcement
   {

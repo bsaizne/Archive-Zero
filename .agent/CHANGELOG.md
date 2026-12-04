@@ -2,6 +2,15 @@
 
 ## 2026-12-04
 
+### 经营循环重做 — 禁止卖异常 / 协议转为日常维持 / 研究产出经济（未发版）
+- **删除叛卖（`js/pa-app.js`、`js/registries/recipes-registry.js`）**：`runTalkOp` 对在押异常的「移交换钱」分支改为拒绝（`[收容纪律] 在押异常不可移交或出售`）；删除 `goi_sell_keter` 配方（黑市交割 240+MTF）。收容物不再能以任何形式出售。
+- **协议=日常维持（`js/containment-rules.js`、`js/pa-app.js`、`js/data.js`）**：新增 `getMissingProtocols`，为 10 个异常各声明必需协议（sra/faraday/mirror/amnestics/mnestics，依据其档案规则分配）；周期结算中每缺 1 项协议扣 1 稳定度——维持收容成为持续成本，协议不再是突破后才有用的摆设。
+- **研究产出经济（新增 `js/economy-research.js`）**：值守研究分析室中，满解密(3/3)在押异常每周期产出研究拨款 + 按域概率补给协议（memetic→A级、antimeme→W级），形成「收容→研究→协议/资源→维持收容」闭环，使满员良好运营的监狱严格优于空监狱。
+- **UI**：`index.html` 研究/外交弹窗标题与说明去掉「转交高危异常换巨额预算」的误导文案。
+- **测试**：新增 `tests/protocol-upkeep.test.mjs`(5)、`tests/economy-research.test.mjs`(7)，更新 `tests/recipes-registry.test.mjs`（配方数 -1，卖异常改为「不可出售」断言）；全套 **130/130** 通过；无头浏览器验证跨周期资金增长、无控制台异常。
+
+## 2026-12-04
+
 ### 人物与收容物建模重置 — RimWorld 式 8 向骨架动作（未发版）
 - **新模块（`js/actor-rig.js`）**：新增纯前端骨架渲染器。人物拆为头 / 躯干 / 双臂 / 双腿分件，按 `angle` 量化到 8 向俯视，行走时按步态相位交替摆腿、反相摆臂，静止时呼吸脉冲；朝向经 `facingDepth` 区分正/背面（面朝上时头发覆盖+手臂置于身后）。零依赖、零外部图、零 emoji，纯 Risograph 扁平墨线。导出纯函数 `quantizeOctant / octantVector / facingDepth / gaitPhase / limbSwing / breathe / paletteFor / anomalyIdleTransform` 供测试。
 - **接入（`js/pa-renderer.js`）**：`drawTopDownStaff` 与 `drawTopDownRaider` 的人形部分改为调用 `drawActorRig`（特工/MTF/工程师/D级/袭击者各有专属调色板），保留视锥、选择环、EGO 光环、阴影、HP/SAN 条、工作进度条、名称牌等叠加层。删除旧的椭圆躯干+圆头几何体。

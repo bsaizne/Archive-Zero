@@ -22,8 +22,9 @@ const anomaly = (overrides = {}) => ({
 });
 
 test('active mode count excludes unsupported legacy-only recipes', () => {
-  assert.equal(getTotalRecipeCount(), 16);
-  assert.equal(getTotalRecipeCount('pa'), 12);
+  // #39 removed the sell-anomaly recipe, so each count drops by one.
+  assert.equal(getTotalRecipeCount(), 15);
+  assert.equal(getTotalRecipeCount('pa'), 11);
 });
 
 test('PA rejects mega-anchor output instead of silently deleting it', () => {
@@ -43,13 +44,16 @@ test('E.G.O extraction is one-shot per anomaly', () => {
   assert.equal(api.calls.spawned.filter((spec) => spec.kind === 'ego').length, 1);
 });
 
-test('high-risk sale consumes the exact target before rewarding once', () => {
-  const card = anomaly();
-  const api = apiMock();
-  const verb = { kind: 'talk', slots: [{ card }] };
-  assert.equal(matchAndExecuteRecipe(verb, api, { mode: 'pa' }), true);
-  assert.deepEqual(api.calls.consumed, [card]);
-  assert.equal(api.calls.funds, 240);
+test('a high-risk anomaly can never be sold for cash (#39)', () => {
+  // Talk on a WAW/ALEPH anomaly must not match, consume, or pay out — anomalies are never handed over.
+  for (const tier of ['WAW', 'ALEPH']) {
+    const card = anomaly({ tier });
+    const api = apiMock();
+    const verb = { kind: 'talk', slots: [{ card }] };
+    assert.equal(matchAndExecuteRecipe(verb, api, { mode: 'pa' }), false, tier + ' must not be sellable');
+    assert.deepEqual(api.calls.consumed, [], tier + ' must not be consumed');
+    assert.equal(api.calls.funds, 0, tier + ' must not pay out');
+  }
 });
 
 test('diagnoseStudyAttempt gives non-spoiler diagnostics without leaking recipe names', () => {

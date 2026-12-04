@@ -116,7 +116,9 @@ import {
 import {
   prepareAnomalyContainment,
   evaluateContainment,
+  getMissingProtocols,
 } from './containment-rules.js';
+import { applyResearchYield } from './economy-research.js';
 import {
   ensureAnomalyResearch,
   advanceAnomalyResearch,
@@ -4768,7 +4770,31 @@ function resolveTimeCycle(manual = false) {
       if (isCellCoveredBy(c, 'sra')) chance *= (1 - techMods.sraProtectChance);
       if (Math.random() < chance) adjustCellStability(c, -1, bloodMoon.active ? '血月周期收容压迫' : '周期收容压迫');
       if (!ad.breached && containment.cycleStabilityDelta !== 0) adjustCellStability(c, containment.cycleStabilityDelta, '异常特性与邻近联动');
+      // #39: protocols are recurring upkeep — every missing required protocol bleeds stability.
+      if (!ad.breached) {
+        const missing = getMissingProtocols(state.world, c, state.inventory);
+        if (missing.length > 0) {
+          adjustCellStability(c, -missing.length, `协议维持缺失（${missing.map((m) => m.label).join('、')}）`);
+        }
+      }
     });
+  }
+
+  // #39: research economy — contained, fully-studied anomalies in a manned lab yield funds + protocol top-ups.
+  if (!state.gameOver) {
+    const manned = getMannedResearchRooms(state.world, state.staff).length > 0;
+    if (manned) {
+      let researchFunds = 0;
+      let protocolDrops = 0;
+      getOccupiedCells().forEach((c) => {
+        if (c.anomaly?.anomalyData?.breached) return;
+        const y = applyResearchYield(c, state, { manned: true });
+        if (y) { researchFunds += y.funds; if (y.protocol) protocolDrops += 1; }
+      });
+      if (researchFunds > 0) {
+        pushTicker(`[研究产出] 值守分析室对满解密异常见习产出研究拨款 +₵${researchFunds}${protocolDrops ? ` · 协议补给 ×${protocolDrops}` : ''}。`, 'good');
+      }
+    }
   }
 
   if (!state.gameOver) eventBus.emit('cycleSettled', { cycle: state.cycle, net, hadDeficit });
@@ -5409,12 +5435,8 @@ function runTalkOp() {
     if (it.src === 'clue') state.inventory.clues = state.inventory.clues.filter((x) => x.id !== it.clue.id);
     sound.playReveal('HE');
   } else if (it.src === 'cell') {
-    const ad = it.cell.anomaly.anomalyData;
-    const gain = ad.tier === 'ALEPH' ? 240 : ad.tier === 'WAW' ? 185 : 135;
-    it.cell.anomaly = null;
-    state.funds += gain;
-    sound.playStamp();
-    pushTicker(`[异常转交] 已移交 ${ad.name} 腾出 ${it.cell.id}，获预算 +₵${gain}！`, 'good');
+    // Anomalies are never handed over for cash — the whole point of the site is to keep them contained.
+    pushTicker('[收容纪律] 在押异常不可移交或出售；请继续收容并通过研究产出获得资源。', 'warn');
   } else {
     pushTicker('[外交未成交] 没有匹配的组织协议，未获得或消耗资源。', 'info');
   }

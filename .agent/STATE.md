@@ -37,7 +37,7 @@ Older milestones (M0–M4, map expansion #32, single-agent delivery #31, v0.21.0
 
 ## Current Decision
 
-- Locked **Prison Architect Core Skeleton (100×80, #32) × SCP Unknown-First Containment** with the 6 original anomalies dormant, plus Phase C slot/difficulty (#28), the v0.21.0 shell language (#29), the two-floor plan (#30, M0–M5 done), single-agent delivery (#31), the outdoor surface palette (#34), the terrain cache (#35), D-class supervision (#36, tier A), reachable-first construction dispatch (#37, underground expansion rolls outward from the frontier) and a RimWorld-style 8-direction skeletal actor rig with anomaly idle motion (#38).
+- Locked **Prison Architect Core Skeleton (100×80, #32) × SCP Unknown-First Containment** with the 6 original anomalies dormant, plus Phase C slot/difficulty (#28), the v0.21.0 shell language (#29), the two-floor plan (#30, M0–M5 done), single-agent delivery (#31), the outdoor surface palette (#34), the terrain cache (#35), D-class supervision (#36, tier A), reachable-first construction dispatch (#37, underground expansion rolls outward from the frontier) a RimWorld-style 8-direction skeletal actor rig with anomaly idle motion (#38) and a containment-economy rework (#39: no selling anomalies; protocols as recurring upkeep; research-yield income).
 
 ## Next Actions
 
@@ -67,4 +67,4 @@ Older milestones (M0–M4, map expansion #32, single-agent delivery #31, v0.21.0
 
 ## Last Updated
 
-2026-12-04 20:38
+2026-12-04 21:16
