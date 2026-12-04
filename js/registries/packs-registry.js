@@ -16,7 +16,7 @@ export const PACK_DEFS = {
     stockPerCycle: 2,
     tier: 'TETH',
     badge: 'Z / T / H',
-    desc: '普鲁士蓝转运袋：向总部申请接管 1 只 ZAYIN–HE 稳健异常（扩充周期津贴）+ 1 份随机收容协议。',
+    desc: '接管 1 只 ZAYIN–HE 稳健异常（扩充周期津贴）+ 1 份随机收容协议。',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['ZAYIN', 'TETH', 'HE'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -39,7 +39,7 @@ export const PACK_DEFS = {
     stockPerCycle: 2,
     tier: 'TETH',
     badge: '保命装备',
-    desc: '橄榄灰后勤箱：不出异常！专出 2 份随机收容设备（稳定锚/屏蔽笼/删除剂/W级强化剂）+ 安保人员支援。',
+    desc: '含 2 份随机收容设备 + 安保人员支援，不含异常。',
     roll(rng = Math.random) {
       const protoA = PROTOCOLS[Math.floor(rng() * PROTOCOLS.length)];
       const protoB = PROTOCOLS[(PROTOCOLS.indexOf(protoA) + 1 + Math.floor(rng() * 2)) % PROTOCOLS.length];
@@ -68,7 +68,7 @@ export const PACK_DEFS = {
     stockPerCycle: 1,
     tier: 'WAW',
     badge: 'W / A 高补贴',
-    desc: '暗红黄铜封袋：必出 WAW / ALEPH 高额津贴异常（₵165–₵260/周期）+ 1 份协议，初始稳度偏低！',
+    desc: '必出 WAW/ALEPH 高津贴异常 + 1 份协议，初始稳度偏低。',
     roll(rng = Math.random) {
       const pool = ALL_ANOMALIES.filter((a) => ['WAW', 'ALEPH'].includes(a.tier));
       const anom = structuredClone(pool[Math.floor(rng() * pool.length)]);
@@ -92,7 +92,7 @@ export const PACK_DEFS = {
     stockPerCycle: 1,
     tier: 'HE',
     badge: 'GoI 珍品',
-    desc: '绛紫烫金黑市袋：高概率出 914 转化炉 / 机密科研拨款 / 禁忌密文，也可能夹带认知污染陷阱！',
+    desc: '高概率出 914 转化炉 / 科研拨款 / 禁忌密文，或夹带认知污染。',
     roll(rng = Math.random) {
       const r = rng();
       if (r < 0.4) {

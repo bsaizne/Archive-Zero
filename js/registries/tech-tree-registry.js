@@ -26,7 +26,7 @@ export const TECH_NODES = [
     insightType: 'reality',
     insightCost: 1,
     prereqs: [],
-    summary: '解锁【斯克兰顿稳定锚】明码直购（R=260px 蓝色稳态力场）。',
+    summary: '解锁斯克兰顿稳定锚采购（R=260 稳态力场）。',
     unlocks: ['buy_sra'],
   },
   {
@@ -38,7 +38,7 @@ export const TECH_NODES = [
     insightType: 'reality',
     insightCost: 2,
     prereqs: ['R1'],
-    summary: '全站稳定锚半径 +35%（一锚镇多怪），稳定锚抵御周期掉稳概率翻倍。',
+    summary: '稳定锚半径 +35%，抵周期掉稳概率翻倍。',
     unlocks: [],
   },
   {
@@ -50,7 +50,7 @@ export const TECH_NODES = [
     insightType: 'reality',
     insightCost: 3,
     prereqs: ['R2'],
-    summary: '被稳定锚覆盖的异常每周期结束有 65% 概率自动恢复稳定度 +1，休谟缓回加速。',
+    summary: '稳定锚覆盖异常每周期 65% 概率回稳 +1，休谟缓回加速。',
     unlocks: [],
   },
 
@@ -64,7 +64,7 @@ export const TECH_NODES = [
     insightType: 'cognitive',
     insightCost: 1,
     prereqs: [],
-    summary: '解锁【法拉第屏蔽笼】明码直购（R=240px 净化邻格模因乱码与污染）。',
+    summary: '解锁法拉第屏蔽笼采购（R=240 净化邻格模因污染）。',
     unlocks: ['buy_faraday'],
   },
   {
@@ -76,7 +76,7 @@ export const TECH_NODES = [
     insightType: 'cognitive',
     insightCost: 2,
     prereqs: ['M1'],
-    summary: '解锁【记忆删除剂】与【W级记忆强化剂】直购；显影锁定时长翻倍。',
+    summary: '解锁记忆删除剂与 W 级强化剂采购；显影锁定时长翻倍。',
     unlocks: ['buy_amnestics', 'buy_mnestics'],
   },
   {
@@ -88,7 +88,7 @@ export const TECH_NODES = [
     insightType: 'cognitive',
     insightCost: 3,
     prereqs: ['M2'],
-    summary: '屏蔽笼覆盖异常完全免疫模因掉稳；逆模因淡化速度减半。',
+    summary: '屏蔽笼覆盖异常免疫模因掉稳；逆模因淡化减半。',
     unlocks: [],
   },
 
@@ -102,7 +102,7 @@ export const TECH_NODES = [
     insightType: 'entity',
     insightCost: 1,
     prereqs: [],
-    summary: '解锁【站点特工】明码直招；全员现场巡检 SAN 损耗 -20%。',
+    summary: '解锁站点特工招募；全员巡检 SAN 损耗 -20%。',
     unlocks: ['hire_agent'],
   },
   {
@@ -114,7 +114,7 @@ export const TECH_NODES = [
     insightType: 'entity',
     insightCost: 2,
     prereqs: ['C1'],
-    summary: '解锁将 E.G.O 拖至特工身上武装：巡检 +50%、SAN 损耗减半、镇压大幅免伤。',
+    summary: '解锁 E.G.O 特工武装：巡检 +50%、SAN 损耗减半、镇压免伤。',
     unlocks: ['equip_ego'],
   },
   {
@@ -126,7 +126,7 @@ export const TECH_NODES = [
     insightType: 'entity',
     insightCost: 3,
     prereqs: ['C2'],
-    summary: '解锁【MTF 九尾狐机动队】直招；突破镇压处置奖金 +50%，免于高危阵亡。',
+    summary: '解锁 MTF 九尾狐招募；镇压奖金 +50%，免高危阵亡。',
     unlocks: ['hire_mtf'],
   },
 
@@ -140,7 +140,7 @@ export const TECH_NODES = [
     insightType: 'any',
     insightCost: 1,
     prereqs: [],
-    summary: '解锁 B1 观测翼与 B2 铅壁隔离翼的 Lv.2/Lv.3 设施强化与津贴增幅。',
+    summary: '解锁 B1 观测翼 / B2 铅壁翼 Lv.2–3 强化与津贴增幅。',
     unlocks: ['wing_upgrades'],
   },
   {
@@ -152,7 +152,7 @@ export const TECH_NODES = [
     insightType: 'any',
     insightCost: 3,
     prereqs: ['F1'],
-    summary: 'B3 心理休养室回 SAN 速率翻倍（+30 SAN/秒），周期维护费减免 15%。',
+    summary: 'B3 休养室回 SAN 翻倍，维护费 -15%。',
     unlocks: [],
   },
   {
@@ -164,7 +164,7 @@ export const TECH_NODES = [
     insightType: 'any',
     insightCost: 5,
     prereqs: ['F2'],
-    summary: '每周期每只异常稳定度首次跌至 1 时，自动触发一次应急拦截并锁定稳度！',
+    summary: '异常稳度首次跌至 1 时自动应急拦截锁定。',
     unlocks: [],
   },
 
@@ -179,7 +179,7 @@ export const TECH_NODES = [
     insightCost: 8,
     prereqs: ['R2', 'M2', 'C2', 'F2'],
     minClearance: 5,
-    summary: '四线合流终极协议：永久稳固 SITE-09 现实锚点，达成主线通关并开启无尽扩张模式！',
+    summary: '四线合流终极协议：稳固 SITE-09 现实锚点，主线通关并开启无尽模式。',
     unlocks: ['victory_archive_zero'],
   },
 ];

@@ -82,13 +82,13 @@ export const SCP_ECONOMY = {
   },
   // Direct Procurement Catalog (gated by Tech Tree!)
   procurementCatalog: [
-    { id: 'dclass', kind: 'personnel', label: 'D 级人员 ×2', cost: 45, upkeepDelta: 12, reqTech: null, desc: '廉价消耗人员：可巡检低危怪或应急阻挡低危突破（会牺牲；每周期维护 +₵12）。' },
-    { id: 'sra', kind: 'protocol', protoId: 'sra', label: '斯克兰顿稳定锚', cost: 75, reqTech: 'R1', desc: 'R=260px 蓝色稳态力场，保护多只怪物不掉稳。' },
-    { id: 'faraday', kind: 'protocol', protoId: 'faraday', label: '法拉第屏蔽笼', cost: 70, reqTech: 'M1', desc: 'R=240px 净化周围模因乱码与精神污染。' },
-    { id: 'agent', kind: 'personnel', label: '站点特工 ×1', cost: 95, upkeepDelta: 6, reqTech: 'C1', desc: '专业收容员，可穿戴 E.G.O、巡检解密与镇压突破（每周期维护 +₵6）。' },
-    { id: 'amnestics', kind: 'protocol', protoId: 'amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', desc: '拖至怪物回稳+1 / 拖至特工满SAN / 应急压制突破。' },
-    { id: 'mnestics', kind: 'protocol', protoId: 'mnestics', label: 'W级记忆强化剂', cost: 65, reqTech: 'M2', desc: '显影锁定逆模因，破解逆模因隐身突破的唯一钥匙。' },
-    { id: 'mtf', kind: 'personnel', label: 'MTF 九尾狐联队', cost: 165, upkeepDelta: 6, reqTech: 'C3', desc: '重装机动特遣队，无惧高危突破的王牌战力（每周期维护 +₵6）。' },
+    { id: 'dclass', kind: 'personnel', label: 'D 级人员 ×2', cost: 45, upkeepDelta: 12, reqTech: null, desc: '消耗型外勤 · 低危巡检/阻挡 · 维护 +₵12' },
+    { id: 'sra', kind: 'protocol', protoId: 'sra', label: '斯克兰顿稳定锚', cost: 75, reqTech: 'R1', desc: 'R=260 休谟稳态力场 · 抑制掉稳' },
+    { id: 'faraday', kind: 'protocol', protoId: 'faraday', label: '法拉第屏蔽笼', cost: 70, reqTech: 'M1', desc: 'R=240 模因屏蔽 · 净化邻格污染' },
+    { id: 'agent', kind: 'personnel', label: '站点特工 ×1', cost: 95, upkeepDelta: 6, reqTech: 'C1', desc: '收容员 · E.G.O/巡检/镇压 · 维护 +₵6' },
+    { id: 'amnestics', kind: 'protocol', protoId: 'amnestics', label: 'A级记忆删除剂', cost: 55, reqTech: 'M2', desc: '回稳 +1 / 满 SAN / 压制突破' },
+    { id: 'mnestics', kind: 'protocol', protoId: 'mnestics', label: 'W级记忆强化剂', cost: 65, reqTech: 'M2', desc: '显影锁定逆模因隐身' },
+    { id: 'mtf', kind: 'personnel', label: 'MTF 九尾狐联队', cost: 165, upkeepDelta: 6, reqTech: 'C3', desc: '重装机动队 · 高危突破镇压 · 维护 +₵6' },
   ],
   wingUpgrades: {
     B1: {

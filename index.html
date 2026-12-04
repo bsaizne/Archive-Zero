@@ -20,12 +20,12 @@
       <button class="hud-sq active" id="btnSpeed1" title="正常速度">1×</button>
       <button class="hud-sq" id="btnSpeed2" title="2 倍速">2×</button>
       <button class="hud-sq" id="btnSpeed3" title="3 倍速">3×</button>
-      <button class="hud-sq hud-floor-btn" id="btnFloorToggle" type="button" aria-pressed="false" title="切换楼层（当前 B1 地下）· 快捷键 F"><span class="hud-ico" data-ico="elevator"></span><b>B1</b></button>
+      <button class="hud-sq hud-floor-btn" id="btnFloorToggle" type="button" aria-pressed="false" title="切换楼层 · F""><span class="hud-ico" data-ico="elevator"></span><b>B1</b></button>
     </div>
 
     <header class="hud-status">
       <div class="hud-brand"><b>SITE-09</b><span>ARCHITECT</span><i class="hud-version" id="appVersionBadge">v0.21.0</i></div>
-      <div class="hud-floor" id="floorIndicator" title="当前楼层：B1 地下（按 F 或点击左上角楼层按钮切换）">
+      <div class="hud-floor" id="floorIndicator" title="当前楼层：B1 地下">
         <span class="hud-ico" data-ico="elevator"></span><b>B1</b><span class="hud-floor-name">地下</span>
       </div>
       <div class="hud-group" role="group" aria-label="状态">
@@ -34,19 +34,19 @@
           <span class="hud-segs" id="dangerSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
           <b id="dangerVal">稳定</b>
         </div>
-        <div class="hud-stat" title="35 秒班次结算：核拨收容津贴并扣除真实薪资与电费">
+        <div class="hud-stat" title="每班次结算收容津贴与运维支出">
           <span class="hud-ico" data-ico="time"></span><b id="cycleNum">01</b>
           <span class="hud-cyclebar"><i id="cycleBarFill" style="width: 12%"></i></span><b id="cycleSecLeft">35s</b>
         </div>
       </div>
       <div class="hud-group" role="group" aria-label="资源">
         <div class="hud-stat" title="站点预算"><span class="hud-ico" data-ico="pouch"></span><b class="ok" id="fundsVal">₵220</b></div>
-        <button class="hud-stat hud-stat-btn" id="btnOpenLedger" type="button" title="点击查看站点实时收支账本（津贴、薪资、电费与编制调整）">
+        <button class="hud-stat hud-stat-btn" id="btnOpenLedger" type="button" title="站点收支账本">
           <span class="hud-ico" data-ico="clue"></span><b class="ok" id="netInVal">+54</b><b class="bad" id="netOutVal">-48</b>
         </button>
-        <div class="hud-stat" title="全站电网实时负荷 / 供电容量（超载会跳闸，增建电容或发电机扩容）"><span class="hud-ico" data-ico="energy"></span><b id="powerLoadVal">125/145</b></div>
+        <div class="hud-stat" title="电网负荷/容量 · 超载跳闸"><span class="hud-ico" data-ico="energy"></span><b id="powerLoadVal">125/145</b></div>
         <div class="hud-stat" title="休谟指数"><span class="hud-ico" data-ico="sra"></span><b id="humeVal">0.96 Hm</b></div>
-        <div class="hud-stat" title="四维科研洞察（现实 / 模因 / 逆模因 / 实体）"><span class="hud-ico" data-ico="study"></span><b id="insightSummary">0·0·0·0</b></div>
+        <div class="hud-stat" title="科研洞察 · 现实/模因/逆模因/实体"><span class="hud-ico" data-ico="study"></span><b id="insightSummary">0·0·0·0</b></div>
       </div>
     </header>
 
@@ -75,14 +75,14 @@
       <div style="display:flex;gap:6px;" id="paContextActions"></div>
     </div>
 
-    <div class="paused-indicator" id="pausedPill">已暂停 — 可从容画墙建室、布线供电与布置防爆门<span class="desktop-only-hint">（按 Space 继续）</span></div>
+    <div class="paused-indicator" id="pausedPill">已暂停<span class="desktop-only-hint"> · Space 继续</span></div>
     <div class="mobile-zoom-pill" id="mobileZoomPill" aria-label="地图缩放控制">
       <button id="btnZoomOut" type="button" aria-label="缩小地图">−</button>
       <button id="btnZoomCenter" type="button" aria-label="地图居中">居中</button>
       <button id="btnZoomIn" type="button" aria-label="放大地图">+</button>
     </div>
     <div class="kclass-banner" id="kclassBanner">
-      <span id="kclassBannerText">CK 级现实重构预警 — 站点休谟濒临崩溃！请立刻修复发电机/稳定锚或镇压突破</span>
+      <span id="kclassBannerText">CK 级现实重构 — 休谟临界，立即恢复供能或镇压突破</span>
       <strong id="kclassCountdown">20.0s</strong>
     </div>
 
@@ -100,10 +100,10 @@
       </div>
 
       <div class="pa-emergency-dock">
-        <button class="pa-switch-btn" id="btnUtilities" title="快捷键 U：切换电力电缆与稳定锚/法拉第力场蓝图视图">管网 [U]</button>
-        <button class="pa-switch-btn" id="btnSurveillance" title="快捷键 V：查看员工视野与通电 CCTV 覆盖范围">监控 [V]</button>
-        <button class="pa-switch-btn" id="btnDeployment" title="快捷键 D：切换区域部署视图（左键+1 / 右键-1 分配驻守特工与 MTF）">部署 [D]</button>
-        <button class="pa-lockdown-btn" id="btnLockdown" title="一键锁死全站防爆门与通电远程隔离闸！">紧急封锁</button>
+        <button class="pa-switch-btn" id="btnUtilities" title="管网视图 [U]">管网 [U]</button>
+        <button class="pa-switch-btn" id="btnSurveillance" title="监控视图 [V]">监控 [V]</button>
+        <button class="pa-switch-btn" id="btnDeployment" title="部署视图 [D] · 左键+1 / 右键-1">部署 [D]</button>
+        <button class="pa-lockdown-btn" id="btnLockdown" title="全站门禁封锁">紧急封锁</button>
       </div>
     </div>
 
@@ -160,7 +160,7 @@
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 COMMAND TERMINAL // 交叉实验与 O5 外联</div>
           <h3 style="margin:3px 0 0;font-size:18px;">交叉研究台（<span id="opsRecipeTotal">12</span> 项纯密教零剧透配方） &amp; O5 外交情报</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">投入满解密（3/3）异常可逆向提取 E.G.O 武装；组合特定异常、协议或密文可触发隐藏配方。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">满解密异常可提取 E.G.O；异常、协议与密文组合触发隐秘配方。</p>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
           <div style="border:1px solid rgba(34,27,37,0.3);background:var(--paper-pure);padding:12px;display:flex;flex-direction:column;gap:8px;">
@@ -197,7 +197,7 @@
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);font-weight:700;letter-spacing:0.08em;">SITE-09 PERMANENT ARCHIVE</div>
           <h3 style="margin:3px 0 0;font-size:17px;">站点博物档案馆（纯密教无剧透记录）</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">仅登记已收容过的异常档案与已试出的隐秘实验数量。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">登记已收容异常与已解隐秘实验。</p>
         </div>
         <div class="codex-stats-row" id="codexStatsRow"></div>
         <div class="codex-grid" id="codexGrid"></div>
@@ -225,9 +225,9 @@
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 CONTAINMENT R&amp;D // 异常机理逆向科技树</div>
           <h3 style="margin:3px 0 0;font-size:18px;">基金会收容科技树（预算 ₵ + 四维科研洞察双条件解锁）</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">派特工进入收容室现场巡检揭开黑条产出洞察，点亮科技解锁高级设备与全站被动。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">特工巡检解密产出洞察，解锁高级设备与全站被动。</p>
         </div>
-        <div class="tech-insight-guide" id="techInsightGuide">洞察来源：特工巡检解密 +1~2 · 建【研究分析室】派特工坐岗每 18s 产出 +1 洞察与 +₵25 · 调度电报事件</div>
+        <div class="tech-insight-guide" id="techInsightGuide">洞察来源：巡检解密 +1~2 · 研究分析室坐岗每 18s +1 洞察 · 调度电报</div>
         <div class="tech-resources-bar" id="techResourcesBar"></div>
         <div class="tech-branches-grid" id="techBranchesGrid"></div>
         <div class="tech-capstone-wrap" id="techCapstoneMount"></div>
@@ -239,7 +239,7 @@
       <div class="codex-modal-box" style="max-width:490px;text-align:center;border-color:var(--gold);">
         <div style="font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:800;letter-spacing:0.12em;">ARCHIVE ZERO // PROTOCOL ACTIVATED</div>
         <h2 style="margin:6px 0 8px;font-size:21px;color:var(--ink);">零号归档协议已启动 — SITE-09 主线通关！</h2>
-        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.58;color:var(--ink-soft);">O5 议会正式授予你 SITE-09 终身主管权限。你可以继续进入无尽模式扩建更宏大的地下收容设施！</p>
+        <p style="margin:0 0 14px;font-size:12.5px;line-height:1.58;color:var(--ink-soft);">O5 议会授予 SITE-09 终身主管权限。可进入无尽模式持续扩建。</p>
         <div class="codex-stats-row" id="victoryStats"></div>
         <div style="display:flex;gap:10px;margin-top:16px;">
           <button class="btn btn-primary" id="btnContinueEndless" style="flex:1;justify-content:center;padding:10px;">进入无尽扩张模式</button>
@@ -272,7 +272,7 @@
         <div class="codex-head">
           <div style="font-family:var(--mono);font-size:10.5px;color:var(--blueprint-blue);font-weight:800;letter-spacing:0.08em;">SITE-09 ARCHIVE CONTROL // 手动存档槽位与 JSON 导入导出</div>
           <h3 style="margin:3px 0 0;font-size:17px;">存档管理（4 个手动槽位 · 自动档实时写入）</h3>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">手动槽位与自动档相互独立；载入槽位会替换当前站点进度，请先保存或导出需要保留的进度。</p>
+          <p style="margin:4px 0 0;font-size:12px;color:var(--muted);">手动槽位与自动档独立；载入将覆盖当前进度。</p>
         </div>
         <div class="save-current-card" id="saveCurrentSummary"></div>
         <div class="save-slot-list" id="saveSlotList"></div>
@@ -303,7 +303,7 @@
         </div>
         <div class="newrun-warning" id="newRunWarning"></div>
         <div class="difficulty-list" id="newRunDifficultyList" role="radiogroup" aria-label="主管难度"></div>
-        <p class="newrun-hint">如需保留当前进度，请先取消，并在【存档管理】保存到槽位或导出 JSON。</p>
+        <p class="newrun-hint">开启新局将覆盖当前进度；如需保留，请先存档或导出。</p>
         <div class="newrun-actions">
           <button class="btn" id="btnCancelNewRun" type="button">取消</button>
           <button class="btn btn-danger" id="btnConfirmNewRun" type="button">确认开启新局</button>
