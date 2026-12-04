@@ -2253,3 +2253,17 @@ body.pa-mode .desk-ticker { bottom: 92px; }
   .briefing-banner,
   .pa-context-pill { top: 74px; }
 }
+
+/* O5/GoI diplomacy intel panel (#39) */
+.diplo-panel{ border:1px solid rgba(34,27,37,0.3); background:var(--paper-pure); padding:12px; display:flex; flex-direction:column; gap:8px; }
+.diplo-factions{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.diplo-faction-cell{ display:flex; flex-direction:column; gap:1px; padding:6px 8px; background:rgba(34,27,37,0.04); border-radius:5px; border-left:3px solid rgba(34,27,37,0.18); }
+.diplo-faction-cell small{ font-family:var(--mono); font-size:9.5px; letter-spacing:.04em; color:var(--muted); text-transform:uppercase; }
+.diplo-faction-cell strong{ font-size:12.5px; }
+.diplo-tone-good{ color:#215b46; }
+.diplo-tone-warn{ color:#a3431f; }
+.diplo-tone-neutral{ color:var(--ink-soft); }
+.diplo-actions{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:2px; }
+.diplo-actions .btn{ justify-content:center; padding:8px; }
+.diplo-note{ font-size:10.5px; line-height:1.45; color:var(--ink-soft); }
+

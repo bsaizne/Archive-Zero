@@ -119,6 +119,7 @@ import {
   getMissingProtocols,
 } from './containment-rules.js';
 import { applyResearchYield } from './economy-research.js';
+import { getFactionView, planGocGoodwill, planForecast } from './diplomacy.js';
 import {
   ensureAnomalyResearch,
   advanceAnomalyResearch,
@@ -2954,12 +2955,11 @@ function chooseActiveEvent(choiceId) {
     } else {
       const domain = getAnomalyDomain(ad);
       state.insights[domain] += 1;
-      state.funds += 45;
       adjustCellStability(whisperCell, -1, '隐蔽监听异常低语');
-      result = `监听获得 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1 与研究拨款 ₵45，但目标稳定度下降。`;
+      result = `监听获得 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1（无可变现拨款），但目标稳定度下降。`;
     }
   } else if (def.id === 'research_breakthrough') {
-    if (choiceId === 'publish') { state.funds += 65; result = '内部论文已发布，研究拨款 +₵65。'; }
+    if (choiceId === 'publish') { const dm = ['reality','memetic','antimeme','entity'][Math.floor(Math.random()*4)]; state.insights[dm] = (state.insights[dm] || 0) + 2; result = `内部论文已发布，回收 ${DOMAIN_META[dm]?.short || '异常'}洞察 +2（研究产出不计现金）。`; }
     else {
       const domains = Object.keys(state.insights);
       const domain = domains[Math.floor(Math.random() * domains.length)];
@@ -3062,22 +3062,21 @@ function chooseActiveEvent(choiceId) {
       state.inventory.clues.push({ id: uid('clue'), name: '低语破译频谱简报', tier: 'HE' });
       result = `低语破译简报已归档，获 ${DOMAIN_META[domain]?.short || '异常'}洞察 +2 与 1 份机密密文。`;
     } else {
-      state.funds += 110;
-      state.insights[domain] += 1;
+      state.insights[domain] += 2;
       const targetCell = getOccupiedCells().find((c) => !c.anomaly.anomalyData.breached);
       if (targetCell) adjustCellStability(targetCell, -1, '深挖低语源头频段');
-      result = `反演声源获专项拨款 +₵110 与 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1，但引发收容稳度波动。`;
+      result = `反演声源获 ${DOMAIN_META[domain]?.short || '异常'}洞察 +2（无可变现拨款），但引发收容稳度波动。`;
     }
   } else if (def.id === 'paper_repercussion') {
     if (choiceId === 'secure_citation') {
-      state.funds += 140;
-      result = '已支出 ₵45 封锁外网节点并获 O5 学术嘉奖 +₵140，GOC 信誉 +1。';
+      const dm = ['reality','memetic','antimeme','entity'][Math.floor(Math.random()*4)];
+      state.insights[dm] = (state.insights[dm] || 0) + 2;
+      result = `已支出 ₵45 封锁外网节点，回收 ${DOMAIN_META[dm]?.short || '异常'}洞察 +2，GOC 信誉 +1（学术产出不计现金）。`;
     } else {
-      state.funds += 150;
       const domains = Object.keys(state.insights);
       const domain = domains[Math.floor(Math.random() * domains.length)];
-      state.insights[domain] += 1;
-      result = `公开答辩收获 +₵150 与 ${DOMAIN_META[domain]?.short || '异常'}洞察 +1，但外部情报暴露（下周期警惕分裂者突袭）。`;
+      state.insights[domain] += 2;
+      result = `公开答辩回收 ${DOMAIN_META[domain]?.short || '异常'}洞察 +2（不计现金），但外部情报暴露（下周期警惕分裂者突袭）。`;
     }
   }
 
@@ -3127,9 +3126,10 @@ function stepTimedEvents(simDt) {
         && getOccupiedCells().every((c) => isContainmentCellOperational(state.world, c));
       state.goiState = recordGocInspectionOutcome(state.goiState, safe, state.cycle, { strict: false });
       if (safe) {
-        state.funds += 100;
-        appendEventLog('GOC 稽查', '站点通过安全核查，获得合作拨款 ₵100。');
-        pushTicker('[GOC 稽查通过] 安全记录合格，合作拨款 +₵100。', 'good');
+        const dm = ['reality','entity'][Math.floor(Math.random()*2)];
+        state.insights[dm] = (state.insights[dm] || 0) + 2;
+        appendEventLog('GOC 稽查', `站点通过安全核查，回收 ${DOMAIN_META[dm]?.short || dm}洞察 +2（合作情报配额，不计现金）。`);
+        pushTicker(`[GOC 稽查通过] 安全记录合格，${DOMAIN_META[dm]?.short || dm}洞察 +2。`, 'good');
       } else {
         state.funds = Math.max(0, state.funds - 60);
         const cell = getOccupiedCells()[0];
@@ -3145,12 +3145,11 @@ function stepTimedEvents(simDt) {
         && getOccupiedCells().every((c) => isContainmentCellOperational(state.world, c));
       state.goiState = recordGocInspectionOutcome(state.goiState, safe, state.cycle, { strict: true });
       if (safe) {
-        state.funds += 150;
         const domain = Math.random() < 0.5 ? 'reality' : 'entity';
-        state.insights[domain] += 1;
+        state.insights[domain] = (state.insights[domain] || 0) + 3;
         sound.playReveal('WAW');
-        appendEventLog('GOC 高压复核', `通过最终复核，获外交拨款 +₵150 与 ${DOMAIN_META[domain]?.short || domain}洞察 +1。`);
-        pushTicker(`[GOC 复核通过 +₵150] 站点安全评级恢复，${DOMAIN_META[domain]?.short || domain}洞察 +1！`, 'good');
+        appendEventLog('GOC 高压复核', `通过最终复核，回收 ${DOMAIN_META[domain]?.short || domain}洞察 +3（外交情报配额，不计现金）。`);
+        pushTicker(`[GOC 复核通过] 站点安全评级恢复，${DOMAIN_META[domain]?.short || domain}洞察 +3！`, 'good');
       } else {
         state.funds = Math.max(0, state.funds - 110);
         state.hume = Math.max(0.05, state.hume - 0.08);
@@ -3162,19 +3161,19 @@ function stepTimedEvents(simDt) {
         pushTicker('[GOC 复核失败 -₵110] 站点未能维持安全基线，遭到重罚与收容震荡！', 'warn');
       }
     } else if (timed.type === 'blood_moon') {
-      const stipend = timed.mitigated ? 45 : 75;
-      state.funds += stipend;
+      // #39: no cash from events. A survived blood moon yields observation insight only.
       let insightNote = '';
+      const gain = timed.mitigated ? 1 : 2;
       if (!timed.mitigated) {
         const domains = Object.keys(state.insights);
         const domain = domains[Math.floor(Math.random() * domains.length)];
-        state.insights[domain] += 1;
-        insightNote = `，并回收 ${DOMAIN_META[domain]?.short || domain}洞察 +1`;
+        state.insights[domain] += gain;
+        insightNote = `，回收 ${DOMAIN_META[domain]?.short || domain}洞察 +${gain}`;
       }
-      eventBus.emit('bloodMoonEnded', { timed, stipend });
+      eventBus.emit('bloodMoonEnded', { timed, stipend: 0 });
       sound.playUnlock();
-      appendEventLog('血月异常共振', `猩红月相退去，获危境观测津贴 +₵${stipend}${insightNote}。`);
-      pushTicker(`[血月退散 +₵${stipend}] 站点渡过猩红月相共振${insightNote}！`, 'good');
+      appendEventLog('血月异常共振', `猩红月相退去（无拨款），${insightNote || '观测平稳'}。`);
+      pushTicker(`[血月退散] 站点渡过猩红月相共振${insightNote}！`, 'good');
     }
     eventBus.emit('siteTimedEventResolved', timed);
     updateHUD();
@@ -5297,7 +5296,6 @@ function populateOpsModalOptions() {
   const html = opts.length ? opts.map((o) => `<option value="${o.key}">${o.label}</option>`).join('') : '<option value="">（暂无样本）</option>';
   if ($('opsSlotA')) $('opsSlotA').innerHTML = html;
   if ($('opsSlotB')) $('opsSlotB').innerHTML = `<option value="">（无样本 B）</option>${html}`;
-  if ($('opsTalkSelect')) $('opsTalkSelect').innerHTML = html;
 
   const box = $('opsDiscoveredBox');
   if (box) {
@@ -5326,6 +5324,7 @@ function setOpsStudyFeedback(tone, text) {
 function openOpsModal() {
   sound.playClick();
   populateOpsModalOptions();
+  renderDiploPanel();
   setOpsStudyFeedback(null, '');
   $('opsModal')?.classList.add('open');
 }
@@ -5427,20 +5426,61 @@ function runStudyOp() {
   scheduleSave();
 }
 
-function runTalkOp() {
-  const it = resolveOpsTarget($('opsTalkSelect')?.value);
-  if (!it) return;
-  const matched = matchAndExecuteRecipe({ kind: 'talk', x: 0, y: 0, slots: [{ key: 'envoy', card: it.card }] }, buildRecipeApi(), { mode: 'pa' });
-  if (matched) {
-    if (it.src === 'clue') state.inventory.clues = state.inventory.clues.filter((x) => x.id !== it.clue.id);
-    sound.playReveal('HE');
-  } else if (it.src === 'cell') {
-    // Anomalies are never handed over for cash — the whole point of the site is to keep them contained.
-    pushTicker('[收容纪律] 在押异常不可移交或出售；请继续收容并通过研究产出获得资源。', 'warn');
-  } else {
-    pushTicker('[外交未成交] 没有匹配的组织协议，未获得或消耗资源。', 'info');
+function renderDiploPanel() {
+  const host = $('diploFactions');
+  if (!host) return;
+  const view = getFactionView(state.goiState);
+  const cell = (label, f) => `<div class="diplo-faction-cell"><small>${label}</small><strong class="diplo-tone-${f.tone}">${f.label}</strong></div>`;
+  host.innerHTML = [
+    cell('GOC', view.goc),
+    cell('黑市', view.blackMarket),
+    cell('混沌分裂者', view.chaosInsurgency),
+    cell('蛇之手', view.serpentHand),
+  ].join('');
+  const gw = planGocGoodwill(state.goiState, state.funds);
+  const gwBtn = $('btnDiploGoodwill');
+  if (gwBtn) {
+    gwBtn.disabled = !gw.ok;
+    gwBtn.textContent = `向 GOC 交好（₵${gw.cost}）`;
+    gwBtn.title = gw.reason || '消耗预算提升 GOC 关系，撤销在途通牒。';
   }
-  $('opsModal')?.classList.remove('open');
+  const fc = planForecast(state.goiState, state.insights);
+  const fcBtn = $('btnDiploForecast');
+  if (fcBtn) {
+    fcBtn.disabled = !fc.ok;
+    fcBtn.textContent = '情报预判（洞察 1）';
+    fcBtn.title = fc.reason || '消耗 1 点洞察，预报下一次外部威胁。';
+  }
+}
+
+function handleDiploGoodwill() {
+  const plan = planGocGoodwill(state.goiState, state.funds);
+  if (!plan.ok) { pushTicker(plan.reason || '当前无法交好。', 'warn'); return; }
+  state.funds -= plan.cost;
+  state.goiState = normalizeGoiState(state.goiState);
+  state.goiState.gocStanding = Math.min(5, Number(state.goiState.gocStanding || 0) + plan.standingDelta);
+  if (plan.disarmUltimatum) {
+    state.goiState.gocUltimatumArmed = false;
+    state.goiState.pendingFollowups = state.goiState.pendingFollowups.filter((f) => f.defId !== 'goc_ultimatum');
+  }
+  sound.playStamp();
+  pushTicker(`[外交交好] 已向 GOC 递交合作档案（-₵${plan.cost}），关系改善 +${plan.standingDelta}${plan.disarmUltimatum ? '，在途通牒已撤销' : ''}。`, 'good');
+  renderDiploPanel();
+  updateHUD();
+  scheduleSave();
+}
+
+function handleDiploForecast() {
+  const plan = planForecast(state.goiState, state.insights);
+  if (!plan.ok) { pushTicker(plan.reason || '无法预判。', 'warn'); return; }
+  // spend 1 insight from the richest domain
+  const doms = ['reality', 'memetic', 'antimeme', 'entity'];
+  const richest = doms.reduce((a, b) => (Number(state.insights[b] || 0) > Number(state.insights[a] || 0) ? b : a), 'reality');
+  state.insights[richest] = Math.max(0, Number(state.insights[richest] || 0) - 1);
+  sound.playReveal('HE');
+  const t = plan.threat;
+  pushTicker(`[情报预判] 破译外部通讯：${t.label}（预计第 ${t.dueCycle} 周期）。已消耗 1 点洞察。`, 'good');
+  renderDiploPanel();
   updateHUD();
   scheduleSave();
 }
@@ -6278,7 +6318,8 @@ function bindEvents() {
   $('btnCloseOps')?.addEventListener('click', () => $('opsModal')?.classList.remove('open'));
   $('opsModal')?.addEventListener('click', (e) => { if (e.target === $('opsModal')) $('opsModal').classList.remove('open'); });
   $('btnRunStudy')?.addEventListener('click', runStudyOp);
-  $('btnRunTalk')?.addEventListener('click', runTalkOp);
+  $('btnDiploGoodwill')?.addEventListener('click', handleDiploGoodwill);
+  $('btnDiploForecast')?.addEventListener('click', handleDiploForecast);
 
   $('btnOpenCodex')?.addEventListener('click', openCodexModal);
   $('btnCloseCodex')?.addEventListener('click', () => $('codexModal')?.classList.remove('open'));

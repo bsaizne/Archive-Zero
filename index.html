@@ -169,11 +169,14 @@
             <select style="padding:7px;border:1px solid rgba(34,27,37,0.3);background:var(--paper-pure);" id="opsSlotB"></select>
             <button class="btn btn-primary" id="btnRunStudy" style="margin-top:auto;justify-content:center;padding:8px;">执行交叉研究</button>
           </div>
-          <div style="border:1px solid rgba(34,27,37,0.3);background:var(--paper-pure);padding:12px;display:flex;flex-direction:column;gap:8px;">
-            <h4 style="margin:0;font-size:14px;" id="opsTalkTitle">O5 / GoI 外交调度</h4>
-            <select style="padding:7px;border:1px solid rgba(34,27,37,0.3);background:var(--paper-pure);" id="opsTalkSelect"></select>
-            <div style="font-size:11px;line-height:1.45;color:var(--ink-soft);">在押异常不可移交或出售——凭机密密文可向总部征召 MTF 增援；收容与研究的持续产出才是站点预算的根本。</div>
-            <button class="btn btn-gold" id="btnRunTalk" style="margin-top:auto;justify-content:center;padding:8px;">发起外交联络</button>
+          <div class="diplo-panel" id="diploPanel">
+            <h4 style="margin:0;font-size:14px;">O5 / GoI 外交情报台</h4>
+            <div class="diplo-factions" id="diploFactions"></div>
+            <div class="diplo-actions">
+              <button class="btn" id="btnDiploGoodwill" type="button">向 GOC 交好</button>
+              <button class="btn" id="btnDiploForecast" type="button">情报预判</button>
+            </div>
+            <div class="diplo-note">外交是关系与情报博弈，不买卖异常或人员。收容表现决定派系态度。</div>
           </div>
         </div>
         <div class="ops-feedback" id="opsStudyFeedback" aria-live="polite" hidden></div>

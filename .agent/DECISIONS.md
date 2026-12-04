@@ -257,4 +257,11 @@
 - **Rejected**: Selling or trading anomalies in any form; auto-selling; stripping protocols out of the game.
 - **Status**: Implemented and verified (130/130 checks, uncommitted) on 2026-12-04: sell-anomaly removed from both runTalkOp and the goi_sell_keter recipe; protocols added to all 10 active anomalies as recurring upkeep (missing protocol drains stability each cycle, new js/containment-rules.js getMissingProtocols); new js/economy-research.js yields funds + protocol re-supply for fully-decrypted anomalies in a manned lab. Headless-verified (cycles advance, no console errors).
 
+## 40. Events Pay No Cash; Diplomacy Is Intel/Relationship (Not Trading)
+- **Decision**: (a) Event outcomes no longer pay cash: blood moon, anomaly-whisper, whisper-echo, research paper, GOC inspection/strict-inspection now yield insight / protocols / stability instead of funds (blood moon pays nothing, insight only). (b) The diplomacy panel stops being a pick-a-sample / hand-it-over form. It becomes an O5/GoI intel board (new js/diplomacy.js): four faction standings (GOC, black market, Chaos Insurgency, Serpent's Hand) derived from existing goiState, plus two non-trading actions: court GOC with budget to raise standing / disarm an incoming ultimatum, and spend insight to forecast the next scheduled external threat.
+- **Reason**: The user rejected the diplomacy as 'too lame, exchange people, exchange goods', and asked that blood-moon/low-whisper events stop minting cash. Diplomacy must be about relationships and intel under containment performance.
+- **Alternatives**: Keep cash for inspection events (rejected); pure read-only dashboard (rejected); any buy/sell-based diplomacy (rejected).
+- **Rejected**: Any cash payout from observation/event events; trading anomalies or people.
+- **Status**: Implemented and verified (135/135 checks, uncommitted) on 2026-12-04; headless-verified, no console errors.
+
 
